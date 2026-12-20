@@ -7974,6 +7974,184 @@ index 0000000000000000000000000000000000000000..1d3f2a7616ce6371ad9a0de5132419db
 +.script-house__tabs button {min-height:40px;border:1px solid #526171;border-radius:4px;background:#18212a;color:#b8c4d0;font:inherit;cursor:pointer;}
 +.script-house__tabs button[aria-pressed="true"] {background:#1e3835;border-color:#70bea8;color:#b2e8d1;}
 +</style>
+diff --git a/src/components/own-game/BlackHoleVisual.vue b/src/components/own-game/BlackHoleVisual.vue
+new file mode 100644
+index 0000000000000000000000000000000000000000..585f9b2c7281606f0f3899fc25196f0e81c2be14
+--- /dev/null
++++ b/src/components/own-game/BlackHoleVisual.vue
+@@ -0,0 +1,172 @@
++<script>
++// Our own black hole drawing for the 블랙홀 panel (owner, 2026-12-21): a dark core with an ember rim and
++// particles drifting inward. It only paints a canvas of fixed size, so it adds no DOM changes or layout shifts.
++// State: 0 idle, 1 first hole active, 2 both active; permanent = steady glow; inverted = drift outward.
++// At most 120 particles; the loop stops while the tab is hidden or the canvas is off screen; reduced motion
++// draws one still frame.
++const MAX_PARTICLES = 120;
++const HEIGHT = 260;
++
++export default {
++  name: "BlackHoleVisual",
++  props: {
++    level: { type: Number, default: 0 },
++    permanent: Boolean,
++    inverted: Boolean,
++  },
++  beforeCreate() {
++    this.particles = [];
++    this.frame = 0;
++    this.visible = false;
++    this.lastTime = 0;
++  },
++  mounted() {
++    this.reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
++    this.onVisibility = () => this.schedule();
++    document.addEventListener("visibilitychange", this.onVisibility);
++    this.observer = typeof IntersectionObserver === "function"
++      ? new IntersectionObserver(entries => {
++        this.visible = entries.some(e => e.isIntersecting);
++        this.schedule();
++      })
++      : null;
++    if (this.observer) this.observer.observe(this.$refs.canvas);
++    else this.visible = true;
++    this.resize();
++    // Follow the box width (the panel can change width without a window resize).
++    this.sizer = typeof ResizeObserver === "function"
++      ? new ResizeObserver(() => { if (this.$refs.canvas.clientWidth !== this.width) { this.resize(); this.draw(0); } })
++      : null;
++    if (this.sizer) this.sizer.observe(this.$refs.canvas);
++    this.seed();
++    this.schedule();
++  },
++  beforeDestroy() {
++    cancelAnimationFrame(this.frame);
++    this.frame = 0;
++    document.removeEventListener("visibilitychange", this.onVisibility);
++    if (this.sizer) this.sizer.disconnect();
++    if (this.observer) this.observer.disconnect();
++  },
++  watch: {
++    level() { this.schedule(); },
++    permanent() { this.schedule(); },
++    inverted() { this.schedule(); },
++  },
++  methods: {
++    resize() {
++      const canvas = this.$refs.canvas;
++      if (!canvas) return;
++      const ratio = Math.min(window.devicePixelRatio || 1, 2);
++      const width = canvas.clientWidth || 320;
++      this.width = width;
++      this.height = HEIGHT;
++      canvas.width = Math.round(width * ratio);
++      canvas.height = Math.round(HEIGHT * ratio);
++      this.ctx = canvas.getContext("2d");
++      this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
++    },
++    seed() {
++      this.particles = Array.from({ length: MAX_PARTICLES }, () => this.spawn(Math.random()));
++    },
++    // A particle lives on a spiral: radius shrinks (or grows when inverted) while its angle turns.
++    spawn(place) {
++      const outer = Math.hypot(this.width || 320, HEIGHT) / 2;
++      return {
++        angle: Math.random() * Math.PI * 2,
++        radius: 34 + place * (outer - 34),
++        speed: 0.6 + Math.random() * 0.8,
++        size: 0.6 + Math.random() * 1.4,
++        warm: Math.random(),
++      };
++    },
++    schedule() {
++      const running = this.visible && !document.hidden;
++      if (this.reduced || !running) {
++        cancelAnimationFrame(this.frame);
++        this.frame = 0;
++        if (this.reduced && this.visible) this.draw(0);
++        return;
++      }
++      if (!this.frame) {
++        this.lastTime = 0;
++        this.frame = requestAnimationFrame(t => this.tick(t));
++      }
++    },
++    tick(time) {
++      this.frame = 0;
++      if (!this.visible || document.hidden || this.reduced) return;
++      const dt = this.lastTime ? Math.min(0.05, (time - this.lastTime) / 1000) : 0;
++      this.lastTime = time;
++      this.draw(dt, time / 1000);
++      this.frame = requestAnimationFrame(t => this.tick(t));
++    },
++    draw(dt, seconds = 0) {
++      const ctx = this.ctx;
++      if (!ctx) return;
++      const w = this.width, h = this.height, cx = w / 2, cy = h / 2;
++      const energy = this.permanent ? 2.4 : [0.35, 1.3, 2.2][Math.min(2, Math.max(0, this.level))];
++      const direction = this.inverted ? -1 : 1;
++      const outer = Math.hypot(w, h) / 2;
++      const core = 30;
++
++      ctx.clearRect(0, 0, w, h);
++      const bg = ctx.createRadialGradient(cx, cy, core, cx, cy, outer);
++      bg.addColorStop(0, "rgba(60,22,26,0.55)");
++      bg.addColorStop(1, "rgba(12,9,11,0)");
++      ctx.fillStyle = bg;
++      ctx.fillRect(0, 0, w, h);
++
++      // Particles: inward spiral, faster and brighter with more energy; outward when inverted.
++      for (const p of this.particles) {
++        const pull = (14 + 1600 / Math.max(p.radius, 20)) * p.speed * energy;
++        p.radius -= direction * pull * dt;
++        p.angle += direction * (0.25 + 22 / Math.max(p.radius, 20)) * p.speed * energy * dt;
++        if (p.radius < core + 2) Object.assign(p, this.spawn(0.85 + Math.random() * 0.15));
++        else if (p.radius > outer) Object.assign(p, this.spawn(Math.random() * 0.08));
++        const x = cx + Math.cos(p.angle) * p.radius;
++        const y = cy + Math.sin(p.angle) * p.radius * 0.62;
++        const near = 1 - Math.min(1, (p.radius - core) / (outer - core));
++        const alpha = Math.min(0.9, (0.18 + near * 0.6) * (0.55 + energy * 0.3));
++        ctx.fillStyle = p.warm > 0.5 ? `rgba(226,140,96,${alpha})` : `rgba(198,96,104,${alpha})`;
++        ctx.beginPath();
++        ctx.arc(x, y, p.size * (0.7 + near * 0.8), 0, Math.PI * 2);
++        ctx.fill();
++      }
++
++      // Rim: soft crimson and ember ring; pulses gently unless permanent (steady glow).
++      const pulse = this.permanent ? 1 : 0.85 + 0.15 * Math.sin(seconds * (1 + energy));
++      const rimStrength = Math.min(1, (0.3 + energy * 0.28) * pulse);
++      const rim = ctx.createRadialGradient(cx, cy, core * 0.8, cx, cy, core * (2.1 + energy * 0.35));
++      rim.addColorStop(0, `rgba(181,84,92,${rimStrength})`);
++      rim.addColorStop(0.35, `rgba(214,124,86,${rimStrength * 0.55})`);
++      rim.addColorStop(1, "rgba(181,84,92,0)");
++      ctx.fillStyle = rim;
++      ctx.beginPath();
++      ctx.arc(cx, cy, core * (2.1 + energy * 0.35), 0, Math.PI * 2);
++      ctx.fill();
++
++      // Core: near-black disc.
++      const hole = ctx.createRadialGradient(cx, cy, 0, cx, cy, core);
++      hole.addColorStop(0, "#050304");
++      hole.addColorStop(0.85, "#0b0608");
++      hole.addColorStop(1, "rgba(11,6,8,0.6)");
++      ctx.fillStyle = hole;
++      ctx.beginPath();
++      ctx.arc(cx, cy, core, 0, Math.PI * 2);
++      ctx.fill();
++    },
++  },
++};
++</script>
++
++<template>
++  <div class="bh-visual" aria-hidden="true">
++    <canvas ref="canvas" class="bh-visual__canvas" />
++  </div>
++</template>
++
++<style scoped>
++.bh-visual { height:260px; margin:8px 0 0; border-radius:8px; overflow:hidden; background:#0c090b; width:100%; contain:layout paint; }
++.bh-visual__canvas { display:block; width:100%; height:260px; }
++</style>
 diff --git a/src/components/own-game/ControlPanels.vue b/src/components/own-game/ControlPanels.vue
 new file mode 100644
 index 0000000000000000000000000000000000000000..cefb86941ecb03bedeaff5396742e25f87556ff2
@@ -8730,10 +8908,10 @@ index 0000000000000000000000000000000000000000..9e60ab0d9634792f096c0e176d967c5c
 +</style>
 diff --git a/src/components/own-game/ExpansionPanels.vue b/src/components/own-game/ExpansionPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..ca2ec645733831c4644a39463f8c1c937a3dd091
+index 0000000000000000000000000000000000000000..0b027379127cd55e0d0afbdd33e3b8947f0ea42b
 --- /dev/null
 +++ b/src/components/own-game/ExpansionPanels.vue
-@@ -0,0 +1,1152 @@
+@@ -0,0 +1,1148 @@
 +<script>
 +import { formatWallet, gameProductionPause } from "@/own-game/production-status.mjs";
 +import { productionMeter } from "@/own-game/production-meter.mjs";
@@ -8746,7 +8924,7 @@ index 0000000000000000000000000000000000000000..ca2ec645733831c4644a39463f8c1c93
 +import { getDilationGainPerSecond, getTachyonGain, getTachyonReq, startDilatedEternity } from "@/core/dilation";
 +import { eternity } from "@/core/eternity";
 +import { breakInfinity, gainedEternityPoints, getGameSpeedupForDisplay, getTTPerSecond } from "@/game";
-+import { getReplicantiInterval, replicantiGalaxy, replicantiMult } from "@/core/replicanti";
++import { getReplicantiInterval, replicantiCap, replicantiGalaxy, replicantiMult } from "@/core/replicanti";
 +import { TimeTheoremPurchaseType, TimeTheorems } from "@/core/time-theorems";
 +import { BREAK, DILATION, ESCAPE, EXPANSION_TITLES, STUDY_NAMES, TRANSCEND } from "@/own-game/expansion-labels.mjs";
 +import { effectLine } from "@/own-game/upgrade-effect.mjs";
@@ -8963,8 +9141,10 @@ index 0000000000000000000000000000000000000000..ca2ec645733831c4644a39463f8c1c93
 +        timeMult: DilationUpgrade.tdMultReplicanti.isBought ? fmt(DilationUpgrade.tdMultReplicanti.effectValue) : "",
 +        extraPurchases: EternityChallenge(8).isRunning ? player.eterc8repl : null,
 +        next: fmt(Decimal.NUMBER_MAX_VALUE), autoActive: buyer.isActive, canAuto: buyer.isUnlocked && canAct,
-+        best: fmt(player.records.thisReality.maxReplicanti), toCap: this.echoTimeToCap(),
-+        extraSources: this.echoExtraSources(),
++        // The engine's two conditional lines: the raised cap (Mors infinity reward) and the alchemy EX multiplier.
++        raisedCap: this.echoRaisedCap(),
++        ipMult: AlchemyResource.exponential.amount > 0 && !Pelle.isDoomed
++          ? fmt(Replicanti.amount.powEffectOf(AlchemyResource.exponential)) : "",
 +        canRelay: galaxies.canBuyMore && !RealityUpgrade(6).isLockingMechanics && canAct,
 +        upgrades: Object.keys(replicate).map(id => {
 +          const u = ReplicantiUpgrade[id];
@@ -8978,27 +9158,17 @@ index 0000000000000000000000000000000000000000..ca2ec645733831c4644a39463f8c1c93
 +        })
 +      });
 +    },
-+    // Time to the 1.80e308 cap at the current growth, as the engine's replicanti text estimates it.
-+    echoTimeToCap() {
-+      const updateMs = player.options.updateRate;
-+      const perTick = Decimal.divide(getGameSpeedupForDisplay() * updateMs * Math.log(player.replicanti.chance + 1),
-+        getReplicantiInterval()).dividedBy(Math.LN10).toNumber();
-+      if (!(perTick > 0)) return "";
-+      const log = Replicanti.amount.log10();
-+      if (log >= LOG10_MAX_VALUE) return Replicanti.isUncapped ? "1.80e308 넘음 · 상한 해제" : "한계 도달";
-+      const seconds = (LOG10_MAX_VALUE - log) / (perTick * 1000 / updateMs);
-+      return Number.isFinite(seconds) ? `한계까지 약 ${TimeSpan.fromSeconds(seconds).toStringShort()}` : "";
-+    },
-+    // Where the extra (free) replicanti galaxies come from: studies 225 and 226, the Mors bonus, study 303's factor.
-+    echoExtraSources() {
-+      const parts = [];
-+      for (const id of [225, 226]) {
-+        const study = TimeStudy(id);
-+        if (study.isBought) parts.push(`연구 ${id} +${formatInt(Math.floor(study.effectValue))}`);
-+      }
-+      if (Effarig.bonusRG > 0) parts.push(`Mors +${formatInt(Effarig.bonusRG)}`);
-+      if (TimeStudy(303).isBought) parts.push(`연구 303 ×${formatFloat(TimeStudy(303).effectValue, 2)}`);
-+      return parts.join(" · ");
++    echoRaisedCap() {
++      if (!EffarigUnlock.infinity.isUnlocked || PelleRifts.vacuum.milestones[1].canBeApplied) return null;
++      const cap = replicantiCap();
++      const mult = cap.div(Decimal.NUMBER_MAX_VALUE);
++      return {
++        cap: fmt(cap),
++        mult: TimeStudy(31).canBeApplied
++          ? `기본 ×${fmt(mult.pow(1 / TimeStudy(31).effectValue))} · 연구 31 뒤 ×${fmt(mult)}` : `×${fmt(mult)}`,
++        bonus: formatInt(Effarig.bonusRG),
++        next: fmt(Decimal.NUMBER_MAX_VALUE.pow(Effarig.bonusRG + 2)),
++      };
 +    },
 +    studyView(base, canAct) {
 +      const rate = ["real-time","ending","waiting"].includes(gameProductionPause()) ? DC.D0 :
@@ -9364,9 +9534,13 @@ index 0000000000000000000000000000000000000000..ca2ec645733831c4644a39463f8c1c93
 +          <b>증식체 해금</b><strong>{{ view.echo.cost }} EX</strong>
 +        </button>
 +        <template v-else>
++          <p v-if="view.echo.raisedCap" class="xp-echo-cap">
++            Mors 무한 보상 · 연구 192 없이 상한 {{ view.echo.raisedCap.cap }} ({{ view.echo.raisedCap.mult }})<br>
++            추가 증식 연쇄 {{ view.echo.raisedCap.bonus }}개 · 상한 {{ view.echo.raisedCap.next }}에 닿으면 1개 더
++          </p>
 +          <div class="xp-echo-read"><span>증식 신호</span><strong>{{ view.echo.amount }}</strong>
 +            <small class="xp-echo-flow">{{ view.echo.flow }}</small><small>무한 연산 ×{{ view.echo.mult }}</small><small v-if="view.echo.timeMult">시간 연산 ×{{ view.echo.timeMult }}</small>
-+            <small>이번 초신성 최고 {{ view.echo.best }}</small><small v-if="view.echo.toCap">{{ view.echo.toCap }}</small>
++            <small v-if="view.echo.ipMult">EX ×{{ view.echo.ipMult }}</small>
 +          </div>
 +          <div class="xp-echo-bank">
 +            <div v-for="u in view.echo.upgrades" :key="u.id">
@@ -9382,7 +9556,6 @@ index 0000000000000000000000000000000000000000..ca2ec645733831c4644a39463f8c1c93
 +          <article class="xp-progress xp-relay">
 +            <header><b>증식 연쇄</b><span>{{ view.echo.bought }}<template v-if="view.echo.extra"> + {{ view.echo.extra }}</template> / {{ view.echo.max }}</span></header>
 +            <progress :max="Math.max(1, view.echo.max)" :value="view.echo.bought" aria-label="증식 연쇄" />
-+            <small v-if="view.echo.extra" class="xp-relay-extra">추가 {{ view.echo.extra }}개 · {{ view.echo.extraSources || "효과" }}</small>
 +            <button type="button" :disabled="!view.echo.canRelay" @click="echo('relay')">연결 · {{ view.echo.next }} 신호</button>
 +            <button v-if="view.echo.canAuto" type="button" :aria-pressed="String(view.echo.autoActive)" @click="echo('auto')">
 +              자동 연결 {{ view.echo.autoActive ? "켜짐" : "꺼짐" }}
@@ -9885,6 +10058,7 @@ index 0000000000000000000000000000000000000000..ca2ec645733831c4644a39463f8c1c93
 +.xp[data-board="time-rules"] .xp-study-dialog h3{margin:0 0 7px;color:#dac5ef}
 +.xp[data-board="time-rules"] .xp-study-dialog p{margin:4px 0;white-space:normal;overflow-wrap:anywhere}
 +.xp[data-board="time-rules"] .xp-study-dialog button{display:block;margin:9px 0 0 auto;min-width:60px;background:#2d2237}
++.xp-echo-cap{margin:6px 0 0;text-align:center;font-size:11px;line-height:1.45;color:#c9b8d6}
 +</style>
 diff --git a/src/components/own-game/InstallGame.vue b/src/components/own-game/InstallGame.vue
 new file mode 100644
@@ -9977,7 +10151,7 @@ index 0000000000000000000000000000000000000000..1352d5a3bacb12fa44da6aa4d33d6419
 +</style>
 diff --git a/src/components/own-game/OperationsPanel.vue b/src/components/own-game/OperationsPanel.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..55b5a3565e3a82f7a68e2ca7550e758c5d423d8f
+index 0000000000000000000000000000000000000000..06d86e5048360ca4bb8ee0173575eed375299f30
 --- /dev/null
 +++ b/src/components/own-game/OperationsPanel.vue
 @@ -0,0 +1,676 @@
@@ -10372,7 +10546,7 @@ index 0000000000000000000000000000000000000000..55b5a3565e3a82f7a68e2ca7550e758c
 +      <div class="ops-main-heading"><h2>기본 연산기</h2><p>10개 설치 배율 ×{{ compact(buyMultiplier) }}</p><small v-if="!clock">틱레이트 {{ tickRate }} TPS</small></div>
 +    </div>
 +    <div v-if="continuum" class="ops-price-guide">
-+      <p>연속 연산 · 구매 수는 보유 파괴력으로 자동 계산</p>
++      <p>연속 구매가 모든 연산기의 생산량을 결정합니다.</p>
 +    </div>
 +    <div
 +      class="ops-labels"
@@ -10410,9 +10584,9 @@ index 0000000000000000000000000000000000000000..55b5a3565e3a82f7a68e2ca7550e758c
 +            <small>{{ r.lockReason }}</small>
 +          </template>
 +          <template v-else>
-+            <b v-if="continuum" :title="'연속 구매 ' + r.continuumCount">연속 {{ compact(r.continuumCount) }}</b>
++            <b v-if="continuum" :title="'연속 구매 ' + r.continuumCount">{{ compact(r.continuumCount) }}</b>
 +            <b v-else :title="r.price">{{ r.priceShort }}</b>
-+            <small v-if="continuum">연속 구매 · 자동</small>
++            <small v-if="continuum">연속 구매</small>
 +            <small v-else>{{ r.quantity }}개 · {{ r.unit }}</small>
 +          </template>
 +        </button>
@@ -10659,10 +10833,10 @@ index 0000000000000000000000000000000000000000..55b5a3565e3a82f7a68e2ca7550e758c
 +</style>
 diff --git a/src/components/own-game/OwnGameShell.vue b/src/components/own-game/OwnGameShell.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..4f8a82ec6e8b743138b6c4c54a4eeb82c505b959
+index 0000000000000000000000000000000000000000..1b8799f48a22a5852e4d983d8022aa65dab44515
 --- /dev/null
 +++ b/src/components/own-game/OwnGameShell.vue
-@@ -0,0 +1,972 @@
+@@ -0,0 +1,975 @@
 +<script>
 +import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import OperationsPanel from "./OperationsPanel";
@@ -10696,7 +10870,7 @@ index 0000000000000000000000000000000000000000..4f8a82ec6e8b743138b6c4c54a4eeb82
 +import { visibleMenu, readEngineMenuGates, UTILITY, EXPANSION, SEAL, FIRST, FINAL } from "@/own-game/menu-map.mjs";
 +import ShopTab from "@/components/tabs/shop/ShopTab";
 +import { STORE_KEY, catalogItem, readDemo } from "@/continuation/supporter-store.mjs";
-+import { isAtlasReview, isCompleteReview, isDemoShopLane, isOwnerDevice, isSnapshotLane, lane, laneKey, laneSpeed } from "@/continuation";
++import { isAtlasReview, isCompleteReview, isDemoShopLane, isOwnerDevice, isPreArmageddonReview, isSnapshotLane, lane, laneKey, laneSpeed } from "@/continuation";
 +import {
 +  PROTOCOLS, FOCUSES, TARGETS, createWorldState, normalizeWorldState, createCompletedWorldReview,
 +  advanceWorlds, actWorld, worldRates, canStabilize,
@@ -10823,6 +10997,7 @@ index 0000000000000000000000000000000000000000..4f8a82ec6e8b743138b6c4c54a4eeb82
 +    },
 +    scopeLabel() {
 +      if (isDemoShopLane) return "시험 상점 · 별도 저장";
++      if (isPreArmageddonReview) return "Armageddon 직전 완성 검토 · 별도 저장";
 +      if (isAtlasReview) return "전체 시안 검토 · 별도 저장";
 +      if (isCompleteReview) return "첫 임무 완료 검토 · 별도 저장";
 +      if (this.lane === "escape-review") return "첫 폭발 이후부터 체험 · 별도 저장";
@@ -11064,7 +11239,8 @@ index 0000000000000000000000000000000000000000..4f8a82ec6e8b743138b6c4c54a4eeb82
 +          "초신성 진입", "", "", detail);
 +      }
 +      this.updateHoleRow();
-+      this.runStatus = Pelle.isDoomed ? player.dilation.active ? "Armageddon 현실 · 시간 붕괴" : "Armageddon 현실" :
++      this.runStatus = Pelle.isDoomed ?
++        player.dilation.active ? "Armageddon 진행 중 · 엔딩까지 나갈 수 없음 · 시간 붕괴" : "Armageddon 진행 중 · 엔딩까지 나갈 수 없음" :
 +        player.dilation.active ? "시간 붕괴 중" : "";
 +      if (tiles.length !== this.prestigeTiles.length ||
 +          tiles.some((t, i) => ["id", "label", "value", "available", "title", "shardRate", "nextShardRate", "detail"]
@@ -11375,6 +11551,7 @@ index 0000000000000000000000000000000000000000..4f8a82ec6e8b743138b6c4c54a4eeb82
 +          <a href="./">일반 게임</a>
 +          <template v-if="ownerDevice">
 +            <a href="./?review=atlas">전체 시안 검토판</a>
++            <a href="./?review=atlas&amp;phase=pre-armageddon">Armageddon 직전 완성 검토판</a>
 +            <a href="./?review=atlas&amp;phase=collapse">Armageddon 진행 중 검토판</a>
 +            <a href="./?review=complete">첫 임무 완료 검토판</a>
 +            <a href="./?review=escape">첫 폭발 이후부터 체험</a>
@@ -12175,10 +12352,10 @@ index 0000000000000000000000000000000000000000..c532bbdbe8c5e3fa36cd96a3d0d655f6
 +</style>
 diff --git a/src/components/own-game/RegionFinalPanels.vue b/src/components/own-game/RegionFinalPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..bd8be442e7ad540dfa5770e9b46f41ecf422bb26
+index 0000000000000000000000000000000000000000..250e03815a71d45fbd5fc05157f90f79b10c1f6a
 --- /dev/null
 +++ b/src/components/own-game/RegionFinalPanels.vue
-@@ -0,0 +1,1018 @@
+@@ -0,0 +1,1035 @@
 +<script>
 +import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import ProtocolMark from "./ProtocolMark";
@@ -12266,6 +12443,7 @@ index 0000000000000000000000000000000000000000..bd8be442e7ad540dfa5770e9b46f41ec
 +  },
 +  data: () => ({
 +    armKey: "",
++    doomAsk: false,
 +    showingLine: false, section: "", summary: "", detail: "", available: false, done: false, negative: false,
 +    run: false, notice: "", marked: null, memory: [], dark: [], singular: {}, auto: [],
 +    autoThreshold: "", settings: {}, collapse: {}, rifts: [], generator: [], repeats: [], singles: [],
@@ -12851,8 +13029,18 @@ index 0000000000000000000000000000000000000000..bd8be442e7ad540dfa5770e9b46f41ec
 +            <p>업적 행 {{ collapse.rows }} / {{ collapse.totalRows }} · 합성 재료 상한 {{ collapse.mats }} / {{ collapse.totalMats }}</p>
 +            <p>보호하지 않은 인장 대부분과 하위 진행이 초기화됩니다. 업적과 계시 진행도는 유지됩니다.</p>
 +            <p>보호하지 않은 빈 인장 슬롯 5개 필요</p>
-+            <button type="button" :disabled="collapse.rows !== collapse.totalRows || collapse.mats !== collapse.totalMats"
-+                    :data-armed="armKey === 'doom' ? 'true' : null" @click="arm('doom', () => runRegionAction('doom'))">Armageddon 진입</button>
++            <button v-if="!doomAsk" type="button" :disabled="collapse.rows !== collapse.totalRows || collapse.mats !== collapse.totalMats"
++                    @click="doomAsk = true">Armageddon 진입</button>
++            <!-- One-way entry: a warning with an explicit confirm and cancel, never a single tap (owner, 2026-12-21). -->
++            <div v-else class="fr-doom-confirm" role="alertdialog" aria-labelledby="fr-doom-title">
++              <strong id="fr-doom-title">되돌릴 수 없는 진입</strong>
++              <p>Armageddon에 들어가면 엔딩까지 나올 수 없습니다. 보호하지 않은 인장과 하위 진행이 초기화되고,
++                Bellum·Iudicium 현실은 다시 시작할 수 없습니다.</p>
++              <div>
++                <button type="button" class="fr-doom-yes" @click="doomAsk = false; runRegionAction('doom')">진입 확인</button>
++                <button type="button" @click="doomAsk = false">취소</button>
++              </div>
++            </div>
 +          </div>
 +        </article>
 +        <template v-else>
@@ -13196,13 +13384,19 @@ index 0000000000000000000000000000000000000000..bd8be442e7ad540dfa5770e9b46f41ec
 +.final-region[data-region="collapse"] .fr-collapse-upgrades>p strong {color:var(--collapse-bright)}
 +.final-region[data-region="collapse"] .fr-collapse-board .fr-remnant-details {padding:5px;border:1px solid #8f2e48;border-radius:3px;color:#e8dde4}
 +
++.fr-doom-confirm { display:grid; gap:6px; padding:8px; border:2px solid #b5545c; border-radius:6px; background:#2a1c20; }
++.fr-doom-confirm strong { color:#f1c6c6; font-size:14px; }
++.fr-doom-confirm p { margin:0; color:#ead7d7; font-size:12px; line-height:1.45; }
++.fr-doom-confirm > div { display:flex; gap:6px; justify-content:center; flex-wrap:wrap; }
++.fr-doom-confirm button { min-height:38px; padding:4px 12px; }
++.fr-doom-confirm .fr-doom-yes { border-color:#b5545c; color:#fff3f3; background:#4a2328; }
 +</style>
 diff --git a/src/components/own-game/RegionFirstPanels.vue b/src/components/own-game/RegionFirstPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..6d8b78e514bcdbb837f64f64d1cab07e90139df8
+index 0000000000000000000000000000000000000000..95046770113bd8d5b1f1b95422859ec1c992cb55
 --- /dev/null
 +++ b/src/components/own-game/RegionFirstPanels.vue
-@@ -0,0 +1,982 @@
+@@ -0,0 +1,965 @@
 +<script>
 +import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import ProtocolMark from "./ProtocolMark";
@@ -13489,10 +13683,6 @@ index 0000000000000000000000000000000000000000..6d8b78e514bcdbb837f64f64d1cab07e
 +        hintPrice: time(Enslaved.nextHintCost), enoughTime: store.stored >= Enslaved.nextHintCost,
 +        clues: EnslavedProgress.all.filter(h => h.hasHint).map(h => ({ id: h.id, solved: h.hasProgress, text: ARCHIVE_HINTS[h.id] })),
 +        moreClues: EnslavedProgress.all.some(h => !h.hasHint), sealHints: SEAL_HINTS.slice(0, store.glyphHintsGiven),
-+        canInvert: V.isFlipped && BlackHoles.arePermanent,
-+        inverse: Math.min(300, Math.max(0, -Math.log10(player.blackHoleNegative))), inverted: BlackHoles.areNegative,
-+        inversionLocked: ImaginaryUpgrade(24).isLockingMechanics && Ra.isRunning &&
-+          player.requirementChecks.reality.slowestBH <= 1e-300,
 +        rows: levels.map(([item, title]) => ({ key: item.id, title, owned: Enslaved.has(item),
 +          price: time(item.price), enabled: Enslaved.canBuy(item),
 +          effect: item === ENSLAVED_UNLOCKS.RUN ? `인장 레벨 5,000 ${player.records.bestReality.glyphLevel >= 5000 ? "✓" : "미달"} · 희귀도 100% ${strengthToRarity(player.records.bestReality.glyphStrength) >= 100 ? "✓" : "미달"}` : "시간 연산기에서 얻는 클록 구매 한도 +100,000" })) };
@@ -13560,14 +13750,6 @@ index 0000000000000000000000000000000000000000..6d8b78e514bcdbb837f64f64d1cab07e
 +      } else if (kind === "seal" && player.celestials.enslaved.glyphHintsGiven < SEAL_HINTS.length && Enslaved.spendTimeForHint()) {
 +        player.celestials.enslaved.glyphHintsGiven++;
 +      }
-+      this.update();
-+    },
-+    invert(v) {
-+      if (!this.unlocked("archive") || !V.isFlipped || !BlackHoles.arePermanent || this.view.inversionLocked) return;
-+      const value = Number(v);
-+      if (!Number.isInteger(value) || value < 0 || value > 300) return;
-+      player.blackHoleNegative = Math.pow(10, -value);
-+      player.requirementChecks.reality.slowestBH = Math.max(player.requirementChecks.reality.slowestBH, player.blackHoleNegative);
 +      this.update();
 +    },
 +    archiveTrialAction(id) {
@@ -13783,11 +13965,6 @@ index 0000000000000000000000000000000000000000..6d8b78e514bcdbb837f64f64d1cab07e
 +      </div>
 +      <button v-if="view.hasAutoRelease" type="button" class="rf-control" :disabled="!view.canAutoRelease"
 +              :aria-pressed="String(view.autoRelease)" @click="archiveAction('auto')">자동 방출 {{ view.autoRelease ? '켜짐' : '꺼짐' }}</button>
-+      <section v-if="view.canInvert" class="rf-notes">
-+        <h3 class="own-section-caption">가속 장치 역전 조정</h3>
-+        <label for="rf-invert">감속 지수 {{ view.inverse.toFixed(0) }} · {{ view.inverted ? '역전 중' : '가속 장치를 일시정지하면 역전됩니다.' }}</label>
-+        <input id="rf-invert" type="range" min="0" max="300" step="1" :value="view.inverse" :disabled="view.inversionLocked" @input="invert($event.target.value)">
-+      </section>
 +      <section v-if="view.running" class="rf-trial" aria-label="Pestis 시험의 숨은 경로">
 +        <button type="button" class="rf-control" :disabled="view.foundHiddenStudy" @click="archiveTrialAction('study')">
 +          {{ view.foundHiddenStudy ? "숨은 설계점 100개 발견" : "기록의 빈 칸 살펴보기" }}
@@ -15221,20 +15398,21 @@ index 0000000000000000000000000000000000000000..7888aa58f151119f3955d747ad360518
 +</style>
 diff --git a/src/components/own-game/SealPanels.vue b/src/components/own-game/SealPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..23ddcafdd70fa95f74410021364d5e4a63caef70
+index 0000000000000000000000000000000000000000..31d9535c71bb8b8bc59f08810503c997069b0a02
 --- /dev/null
 +++ b/src/components/own-game/SealPanels.vue
-@@ -0,0 +1,1148 @@
+@@ -0,0 +1,1173 @@
 +<script>
 +import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import { createSteady } from "@/own-game/steady.mjs";
-+import { holeState, holeDuration, secondHoleDetail, pauseLabel, pulseAvailable, PERMANENT_UPTIME } from "@/own-game/black-hole-status.mjs";
++import { holeState, secondHoleDetail, pauseLabel, pulseAvailable, PERMANENT_UPTIME } from "@/own-game/black-hole-status.mjs";
 +import ProtocolMark from "./ProtocolMark";
 +import PerkCircuit from "./PerkCircuit";
 +import { perkEffect } from "@/own-game/perk-effects.mjs";
 +import AlchemyCircuit from "./AlchemyCircuit";
 +import { compoundEffect } from "@/own-game/compound-presentation.mjs";
 +import RealityUpgradeDeck from "./RealityUpgradeDeck";
++import BlackHoleVisual from "./BlackHoleVisual";
 +import { lane, laneKey } from "@/continuation";
 +import { BIT_SEALS } from "@/components/recode-glyph-art.mjs";
 +import SealNeonMark from "@/components/SealNeonMark";
@@ -15265,7 +15443,7 @@ index 0000000000000000000000000000000000000000..23ddcafdd70fa95f74410021364d5e4a
 +
 +export default {
 +  name: "SealPanels",
-+  components: { ProtocolMark, RealityUpgradeDeck, PerkCircuit, AlchemyCircuit, SealNeonMark },
++  components: { ProtocolMark, RealityUpgradeDeck, BlackHoleVisual, PerkCircuit, AlchemyCircuit, SealNeonMark },
 +  beforeCreate() {
 +    // Black hole "can buy" states use the steady hold (on at once, off after 0.8 s; owner flicker report,
 +    // 2026-12-21). bufferAction re-checks the real state.
@@ -15469,17 +15647,36 @@ index 0000000000000000000000000000000000000000..23ddcafdd70fa95f74410021364d5e4a
 +          return {
 +            id: b.id, status: state.text, kind: state.kind, active: available && state.active,
 +            permanent: state.permanent, uptime: formatPercents(b.dutyCycle, 3),
-+            cycle: state.permanent ? "" : `${holeDuration(b.interval)} 대기 · ${holeDuration(b.duration)} 가동 · ${formatX(b.power, 2, 2)} 속도`,
 +            items: this.bufferItems(b),
 +          };
 +        }),
-+        second: BlackHoles.areUnlocked && !BlackHole(2).isUnlocked ? {
-+          bought: RealityUpgrade(20).isBought,
-+          days: formatFloat(Time.timeSinceBlackHole.totalDays, 1),
-+          cost: this.formatted(RealityUpgrade(20).cost),
-+        } : null,
 +        secondDetail: BlackHole(2).isUnlocked ? secondHoleDetail() : "",
++        visual: {
++          level: BlackHoles.arePaused ? 0 : devices.filter(b => b.isActive).length,
++          permanent: !BlackHoles.arePaused && devices.length > 0 && devices[0].isPermanent,
++          inverted: BlackHoles.areNegative,
++        },
++        // The engine's inversion slider (BlackHoleChargingSliders): V flipped and black holes permanent.
++        invert: V.isFlipped && BlackHoles.arePermanent ? {
++          value: Math.min(300, Math.max(0, -Math.log10(player.blackHoleNegative))),
++          divisor: format(Math.pow(10, -Math.log10(player.blackHoleNegative)), 2, 2),
++          active: BlackHoles.areNegative,
++          why: Laitela.isRunning ? "Iudicium 현실에서는 역전할 수 없습니다." : "블랙홀을 일시정지해야 역전됩니다.",
++          locked: ImaginaryUpgrade(24).isLockingMechanics && Ra.isRunning &&
++            player.requirementChecks.reality.slowestBH <= 1e-300,
++          lockName: ImaginaryUpgrade(24).name,
++        } : null,
 +      };
++    },
++    // Same effect as the engine slider: set the divisor and record the slowest inversion of this reality.
++    invertHole(raw) {
++      if (!this.canUse() || this.panel !== "buffer" || !V.isFlipped || !BlackHoles.arePermanent) return;
++      if (ImaginaryUpgrade(24).isLockingMechanics && Ra.isRunning && player.requirementChecks.reality.slowestBH <= 1e-300) return;
++      const value = Number(raw);
++      if (!Number.isInteger(value) || value < 0 || value > 300) return;
++      player.blackHoleNegative = Math.pow(10, -value);
++      player.requirementChecks.reality.slowestBH = Math.max(player.requirementChecks.reality.slowestBH, player.blackHoleNegative);
++      this.refreshBuffer();
 +    },
 +    bufferPauseModes(devices) {
 +      const { NO_PAUSE, PAUSE_BEFORE_BH1, PAUSE_BEFORE_BH2 } = BLACK_HOLE_PAUSE_MODE;
@@ -16107,7 +16304,6 @@ index 0000000000000000000000000000000000000000..23ddcafdd70fa95f74410021364d5e4a
 +            <p class="sp-hole-state" :data-active="String(device.active)">
 +              <i class="sp-hole-dot" aria-hidden="true" /><b>{{ device.id }}번 블랙홀</b> · {{ device.status }}
 +            </p>
-+            <small v-if="device.cycle" class="sp-hole-cycle">{{ device.cycle }}</small>
 +            <small>가동률 <b>{{ device.uptime }}</b> · {{ device.permanent ? "상시 가동 중" : buffer.permanentAt + "를 넘으면 상시 가동" }}</small>
 +            <small v-if="device.id === 2 && buffer.secondDetail" class="sp-hole-rule">
 +              {{ buffer.secondDetail }} 2번의 타이머는 1번이 가동하는 동안에만 흐릅니다.
@@ -16119,15 +16315,19 @@ index 0000000000000000000000000000000000000000..23ddcafdd70fa95f74410021364d5e4a
 +              </button>
 +            </div>
 +          </article>
-+          <article v-if="buffer.second" class="sp-hole-device sp-hole-locked" data-kind="locked">
-+            <p class="sp-hole-state"><i class="sp-hole-dot" aria-hidden="true" /><b>2번 블랙홀</b> · 잠김</p>
-+            <small>{{ buffer.second.bought ? "해금됨" : "초신성 강화 20번 구매로 해금 · 가격 " + buffer.second.cost + " 초신성 핵" }}</small>
-+            <small v-if="!buffer.second.bought">조건: 블랙홀 해금 후 누적 플레이 100일 · 현재 {{ buffer.second.days }}일</small>
-+            <small>2번은 1번이 가동하는 동안에만 타이머가 흐르고 그때만 가동합니다.</small>
++          <article v-if="buffer.invert" class="sp-hole-device sp-hole-invert">
++            <label for="sp-invert"><b>역전된 블랙홀</b> · 게임 속도 ÷{{ buffer.invert.divisor }}
++              ({{ buffer.invert.active ? "적용 중" : "꺼짐" }})</label>
++            <small v-if="buffer.invert.value !== 0 && !buffer.invert.active">{{ buffer.invert.why }}</small>
++            <input v-if="!buffer.invert.locked" id="sp-invert" type="range" min="0" max="300" step="1"
++                   :value="buffer.invert.value" @input="invertHole($event.target.value)">
++            <small v-else class="sp-hole-lock">"{{ buffer.invert.lockName }}" 잠금 때문에 역전 강도를 바꿀 수 없습니다.</small>
++            <small class="sp-hole-rule">역전은 블랙홀 가속에만 직접 적용되고, Mors의 게임 속도 지수 효과에는 간접적으로 영향을 줍니다.</small>
 +          </article>
 +          <button type="button" class="sp-hole-max" :disabled="!buffer.canMax" @click="bufferAction('max')">
 +            블랙홀 최대 구매
 +          </button>
++          <BlackHoleVisual :level="buffer.visual.level" :permanent="buffer.visual.permanent" :inverted="buffer.visual.inverted" />
 +        </template>
 +      </section>
 +      <h3 v-if="buffer.storage">시간 저장과 방출</h3>
@@ -16254,8 +16454,10 @@ index 0000000000000000000000000000000000000000..23ddcafdd70fa95f74410021364d5e4a
 +  border-radius:50%; vertical-align:1px; }
 +.sp-hole-state[data-active="true"] .sp-hole-dot { background:currentColor; }
 +.sp-hole-device > small { display:block; }
-+.sp-hole-cycle, .sp-hole-rule { margin-top:2px; }
-+.sp-hole-locked { padding:6px; border:1px dashed #56715d; border-radius:6px; }
++.sp-hole-rule { margin-top:2px; }
++.sp-hole-invert label { display:block; font-size:12px; }
++.sp-hole-invert input { width:100%; margin:4px 0; }
++.sp-hole-lock { color:#e0a0a0; font-weight:700; }
 +.sp-hole-device > small { font-size:11px; color:#c7cec8; }
 +.sp[data-seal-panel="buffer"] .sp-device-parts .sp-buy { display:grid; align-content:center; gap:3px;
 +  min-height:70px; padding:4px; font-size:clamp(10px,2.8vw,14px); line-height:1.18; background:#233b28; color:#e1eee1; }
@@ -29690,10 +29892,10 @@ index 0e47f27c69168198954d5a318b5add0794322263..5fe32f16619b081ba1b6f19704e9ee82
  </style>
 diff --git a/src/continuation.js b/src/continuation.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..95456d26277b9bdd74d4b5ea62c5991c638cb6fb
+index 0000000000000000000000000000000000000000..8cd1b36b865c541c6e615c2906ee6b96d59e0300
 --- /dev/null
 +++ b/src/continuation.js
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,26 @@
 +import { isDemoShop } from "./continuation/supporter-store.mjs";
 +import { readOwnerAccess } from "./own-game/owner-gate.mjs";
 +
@@ -29708,9 +29910,12 @@ index 0000000000000000000000000000000000000000..95456d26277b9bdd74d4b5ea62c5991c
 +const snapshot = query.get("snapshot") === "1";
 +export const isDemoShopLane = isOwnerDevice && isDemoShop(location.search);
 +export const lane = isDemoShopLane ? "shop-review" : snapshot ? "snapshot" :
-+  atlas && query.get("phase") === "collapse" ? "atlas-collapse-review" : atlas ? "atlas-review" : completed ? "complete-review" : review ? "escape-review" : query.get("fast") === "3600" ? "hyper" : "normal";
++  atlas && query.get("phase") === "collapse" ? "atlas-collapse-review" :
++  atlas && query.get("phase") === "pre-armageddon" ? "atlas-pre-armageddon-review" : atlas ? "atlas-review" : completed ? "complete-review" : review ? "escape-review" : query.get("fast") === "3600" ? "hyper" : "normal";
 +export const isAtlasCollapseReview = lane === "atlas-collapse-review";
-+export const isAtlasReview = lane === "atlas-review" || isAtlasCollapseReview;
++// Everything before Armageddon completed, Armageddon not entered (owner-only, separate save).
++export const isPreArmageddonReview = lane === "atlas-pre-armageddon-review";
++export const isAtlasReview = lane === "atlas-review" || isAtlasCollapseReview || isPreArmageddonReview;
 +export const isCompleteReview = lane === "complete-review";
 +export const isEscapeReview = lane === "escape-review" || lane === "shop-review" || isCompleteReview;
 +export const isHyperMode = lane === "hyper";
@@ -36800,7 +37005,7 @@ index 53a404044ee49e44aa32f8bbaa770214c6c07ab6..dd10917ec51dd5ba1499e474a498fd14
 -};
 +shop.purchaseLongerTimeSkip = () => false;
 diff --git a/src/core/storage/storage.js b/src/core/storage/storage.js
-index c2a32a946c6ff5af8705940ca46f897230905082..679b24445a23127281a8ece8eb67cfdea6902944 100644
+index c2a32a946c6ff5af8705940ca46f897230905082..16792505a70b26258a6a6285f7882750e5d13bc2 100644
 --- a/src/core/storage/storage.js
 +++ b/src/core/storage/storage.js
 @@ -1,6 +1,10 @@
@@ -36808,8 +37013,8 @@ index c2a32a946c6ff5af8705940ca46f897230905082..679b24445a23127281a8ece8eb67cfde
  
 +import { repairAtlasMemory } from "@/own-game/atlas-memory-health.mjs";
  import { DEV } from "@/env";
-+import { isAtlasCollapseReview, isAtlasReview, isCompleteReview, isEscapeReview, isHyperMode, lane, laneKey } from "@/continuation";
-+import { applyAtlasReviewPreset, applyCompleteReviewPreset, applyEscapeReviewPreset } from "@/escape-review";
++import { isAtlasCollapseReview, isAtlasReview, isCompleteReview, isEscapeReview, isHyperMode, isPreArmageddonReview, lane, laneKey } from "@/continuation";
++import { applyAtlasReviewPreset, applyCompleteReviewPreset, applyEscapeReviewPreset, applyPreArmageddonPreset } from "@/escape-review";
 +import { applyHyperPreset } from "@/hyper-preset";
  import { devMigrations } from "./dev-migrations";
  import { migrations } from "./migrations";
@@ -36850,7 +37055,7 @@ index c2a32a946c6ff5af8705940ca46f897230905082..679b24445a23127281a8ece8eb67cfde
      const checkString = this.checkPlayerObject(playerObject);
      if (playerObject === Player.defaultStart || checkString !== "") {
        if (DEV && checkString !== "") {
-@@ -430,6 +435,15 @@ export const GameStorage = {
+@@ -430,6 +435,16 @@ export const GameStorage = {
          console.log(`Savefile was invalid and has been reset - ${checkString}`);
        }
        player = deepmergeAll([{}, Player.defaultStart]);
@@ -36860,13 +37065,14 @@ index c2a32a946c6ff5af8705940ca46f897230905082..679b24445a23127281a8ece8eb67cfde
 +        starter.bought = 10;
 +      }
 +      if (isHyperMode) applyHyperPreset(player);
-+      if (isAtlasReview) applyAtlasReviewPreset(player, isAtlasCollapseReview);
++      if (isPreArmageddonReview) applyPreArmageddonPreset(player);
++      else if (isAtlasReview) applyAtlasReviewPreset(player, isAtlasCollapseReview);
 +      else if (isCompleteReview) applyCompleteReviewPreset(player);
 +      else if (isEscapeReview) applyEscapeReviewPreset(player);
        player.records.gameCreatedTime = Date.now();
        player.lastUpdate = Date.now();
        if (DEV) {
-@@ -482,6 +496,18 @@ export const GameStorage = {
+@@ -482,6 +497,18 @@ export const GameStorage = {
      Theme.set(Theme.currentName());
      Glyphs.unseen = [];
      Glyphs.unequipped = [];
@@ -36945,10 +37151,10 @@ index 61c1dfeb1de44261efc478662d8c093209ca130f..c12faf730c0549e8e5945289fc53517a
    el: "#ui",
 diff --git a/src/escape-review.js b/src/escape-review.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..0da7ad6fbc4572ce6d652f7b5e2f020f625866b5
+index 0000000000000000000000000000000000000000..989b07db4bb803ce89af3d22f3dabf97c1252fac
 --- /dev/null
 +++ b/src/escape-review.js
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,236 @@
 +import { repairAtlasMemory } from "./own-game/atlas-memory-health.mjs";
 +
 +// A fresh, separate slot representing one completed standard escape, with no late-game currency.
@@ -37065,8 +37271,128 @@ index 0000000000000000000000000000000000000000..0da7ad6fbc4572ce6d652f7b5e2f020f
 +  c.pelle.galaxyGenerator.unlocked = true;
 +  c.pelle.galaxyGenerator.generatedGalaxies = 100;
 +}
++
++// Separate owner-only save: everything before Armageddon completed, Armageddon not entered (Pelle unlocked,
++// not doomed). Lists come from the engine's own data (achievements, upgrades, perks, celestial unlocks), so the
++// preset follows the engine instead of hand-typed bit masks. Glyphs, alchemy caps and autobuyer defaults need
++// the loaded engine and are set on the lane's first start (game.js).
++export function applyPreArmageddonPreset(state) {
++  applyAtlasReviewPreset(state, false);
++  const d = value => new Decimal(value);
++  const c = state.celestials;
++  state.secretAchievementBits.fill(255);
++  state.antimatter = d("1e90000000");
++  state.records.totalAntimatter = state.antimatter;
++  state.records.thisEternity.maxAM = state.antimatter;
++  state.infinityPoints = d("1e2000000");
++  state.records.thisEternity.maxIP = state.infinityPoints;
++  state.eternityPoints = d("1e400000");
++  state.records.thisReality.maxEP = state.eternityPoints;
++  state.timestudy.theorem = d("1e60");
++  state.timestudy.maxTheorem = state.timestudy.theorem;
++  state.dilation.dilatedTime = d("1e2000");
++  state.dilation.tachyonParticles = d("1e400");
++
++  // Dilation: every upgrade outside Armageddon; rebuyables at a high level within their caps.
++  for (const upgrade of DilationUpgrade.all) {
++    if (upgrade.config.pelleOnly) continue;
++    if (upgrade.config.rebuyable) state.dilation.rebuyables[upgrade.id] = Math.min(upgrade.config.purchaseCap, 60);
++    else state.dilation.upgrades.add(upgrade.id);
++  }
++  // Reality and imaginary upgrades: all bought; rebuyables at sensible high levels. Imaginary 25 unlocks Armageddon.
++  for (const upgrade of RealityUpgrades.all) {
++    if (upgrade.isRebuyable) state.reality.rebuyables[upgrade.id] = 80;
++    else state.reality.upgradeBits |= 1 << upgrade.id;
++    state.reality.upgReqs |= 1 << upgrade.id;
++  }
++  for (const upgrade of ImaginaryUpgrades.all) {
++    if (upgrade.isRebuyable) state.reality.imaginaryRebuyables[upgrade.id] = 12;
++    else state.reality.imaginaryUpgradeBits |= 1 << upgrade.id;
++    state.reality.imaginaryUpgReqs |= 1 << upgrade.id;
++  }
++  state.reality.imaginaryMachines = 1e15;
++  state.reality.iMCap = 1e15;
++  state.reality.realityMachines = MachineHandler.hardcapRM;
++  state.reality.maxRM = state.reality.realityMachines;
++  for (const perk of Perks.all) state.reality.perks.add(perk.id);
++  state.reality.perkPoints = 1000;
++  for (const hole of state.blackHole) {
++    hole.unlocked = true;
++    hole.intervalUpgrades = 40;
++    hole.powerUpgrades = 25;
++    hole.durationUpgrades = 40;
++  }
++
++  // Worlds before Armageddon. Omen (Teresa): every unlock and the perk shop to its caps.
++  for (const unlock of TeresaUnlocks.all) c.teresa.unlockBits |= 1 << unlock.id;
++  c.teresa.bestRunAM = d("1e90000000");
++  for (const upgrade of PerkShopUpgrade.all) {
++    for (let n = 0; n < 40 && !upgrade.isCapped && upgrade.config.cap() !== Number.MAX_VALUE; n++) {
++      c.teresa.perkShop[upgrade.id]++;
++    }
++  }
++  // Mors (Effarig): every stage. Pestis (Nameless): completed. Fames (V): every achievement at its last tier.
++  for (const unlock of EffarigUnlock.all) c.effarig.unlockBits |= 1 << unlock.id;
++  c.effarig.relicShards = 1e20;
++  c.enslaved.completed = true;
++  for (const unlock of VUnlocks.all) c.v.unlockBits |= 1 << unlock.id;
++  for (const run of VRunUnlocks.all) c.v.runUnlocks[run.id] = run.config.values.length;
++  // Bellum (Ra): pets at the top level (the atlas preset), every reward. Iudicium (Lai'tela): fully destabilized,
++  // dark matter dimensions ascended, singularities for the milestones.
++  c.laitela.difficultyTier = 8;
++  c.laitela.fastestCompletion = 30;
++  c.laitela.darkMatter = d("1e300");
++  c.laitela.maxDarkMatter = c.laitela.darkMatter;
++  c.laitela.darkEnergy = 1e30;
++  c.laitela.singularities = 1e40;
++  c.laitela.singularityCapIncreases = 40;
++  for (const dimension of c.laitela.dimensions) {
++    dimension.amount = d("1e100");
++    dimension.ascensionCount = 4;
++    dimension.intervalUpgrades = 100;
++    dimension.powerDMUpgrades = 100;
++    dimension.powerDEUpgrades = 100;
++  }
++  c.pelle.doomed = false;
++}
++
++// First start of the pre-Armageddon lane, after the engine loaded the preset: a full set of seals equipped and a
++// few spare, alchemy at its caps (Armageddon needs every resource capped), and autobuyers at buy-only defaults
++// (nothing that resets on its own), with continuum on.
++export function finishPreArmageddonStart() {
++  const level = { actualLevel: 6000, rawLevel: 6000 };
++  const types = ["power", "time", "infinity", "replication", "dilation"];
++  for (let slot = 0; slot < Math.min(Glyphs.activeSlotCount, types.length); slot++) {
++    const glyph = GlyphGenerator.randomGlyph(level, undefined, types[slot]);
++    Glyphs.addToInventory(glyph);
++    Glyphs.equip(glyph, slot);
++  }
++  for (const type of ["effarig", "power", "time", "infinity", "replication"]) {
++    Glyphs.addToInventory(GlyphGenerator.randomGlyph(level, undefined, type));
++  }
++  for (const resource of AlchemyResources.all) {
++    if (resource.isBaseResource) resource.highestRefinementValue = Ra.alchemyResourceCap;
++  }
++  for (const resource of AlchemyResources.all) resource.amount = resource.cap;
++
++  const resets = [Autobuyer.bigCrunch, Autobuyer.eternity, Autobuyer.reality, Autobuyer.dimboost, Autobuyer.galaxy,
++    Autobuyer.sacrifice, Autobuyer.replicantiGalaxy, Autobuyer.singularity, Autobuyer.annihilation,
++    Autobuyer.darkMatterDimsAscension];
++  for (const buyer of resets) buyer.isActive = false;
++  const groups = [Autobuyer.antimatterDimension, Autobuyer.infinityDimension, Autobuyer.timeDimension,
++    Autobuyer.replicantiUpgrade, Autobuyer.dilationUpgrade, Autobuyer.blackHolePower, Autobuyer.realityUpgrade,
++    Autobuyer.imaginaryUpgrade];
++  for (const group of groups) {
++    for (const buyer of group.zeroIndexed) buyer.isActive = true;
++    group.isActive = true;
++  }
++  for (const buyer of [Autobuyer.tickspeed, Autobuyer.ipMult, Autobuyer.epMult, Autobuyer.timeTheorem,
++    Autobuyer.darkMatterDims]) buyer.isActive = true;
++  player.auto.autobuyersOn = true;
++  Laitela.setContinuum(true);
++}
 diff --git a/src/game.js b/src/game.js
-index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..df5deeec18deb93568841c9006dea06fee080658 100644
+index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..fa73afe1d315e56d8c4a7f537dd6dc4a0f58bebc 100644
 --- a/src/game.js
 +++ b/src/game.js
 @@ -1,3 +1,4 @@
@@ -37074,16 +37400,17 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..df5deeec18deb93568841c9006dea06f
  import TWEEN from "tween.js";
  
  import { ElectronRuntime, SteamRuntime } from "@/steam";
-@@ -9,7 +10,7 @@ import { SpeedrunMilestones } from "./core/speedrun";
+@@ -9,7 +10,8 @@ import { SpeedrunMilestones } from "./core/speedrun";
  import { Cloud } from "./core/storage";
  import { supportedBrowsers } from "./supported-browsers";
  
 -import Payments from "./core/payments";
-+import { isAtlasReview, isHyperMode, lane, laneSpeed } from "./continuation";
++import { isAtlasReview, isHyperMode, isPreArmageddonReview, lane, laneSpeed } from "./continuation";
++import { finishPreArmageddonStart } from "./escape-review";
  
  if (GlobalErrorHandler.handled) {
    throw new Error("Initialization failed");
-@@ -318,7 +319,7 @@ export function getGameSpeedupFactor(effectsToConsider, blackHolesActiveOverride
+@@ -318,7 +320,7 @@ export function getGameSpeedupFactor(effectsToConsider, blackHolesActiveOverride
  
    if (effects.includes(GAME_SPEED_EFFECT.FIXED_SPEED)) {
      if (EternityChallenge(12).isRunning) {
@@ -37092,7 +37419,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..df5deeec18deb93568841c9006dea06f
      }
    }
  
-@@ -371,7 +372,7 @@ export function getGameSpeedupFactor(effectsToConsider, blackHolesActiveOverride
+@@ -371,7 +373,7 @@ export function getGameSpeedupFactor(effectsToConsider, blackHolesActiveOverride
    // an effarig glyph.
    factor = Math.clamp(factor, 1e-300, 1e300);
  
@@ -37101,7 +37428,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..df5deeec18deb93568841c9006dea06f
  }
  
  export function getGameSpeedupForDisplay() {
-@@ -454,7 +455,11 @@ export function gameLoop(passDiff, options = {}) {
+@@ -454,7 +456,11 @@ export function gameLoop(passDiff, options = {}) {
    }
  
    // Run all the functions which only depend on real time and not game time, skipping the rest of the loop if needed
@@ -37114,7 +37441,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..df5deeec18deb93568841c9006dea06f
  
    // Ra-Nameless auto-release stored time (once every 5 ticks)
    if (Enslaved.isAutoReleasing) {
-@@ -555,7 +560,7 @@ export function gameLoop(passDiff, options = {}) {
+@@ -555,7 +561,7 @@ export function gameLoop(passDiff, options = {}) {
  
    const uncountabilityGain = AlchemyResource.uncountability.effectValue * Time.unscaledDeltaTime.totalSeconds;
    Currency.realities.add(uncountabilityGain);
@@ -37123,7 +37450,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..df5deeec18deb93568841c9006dea06f
  
    if (Perk.autocompleteEC1.canBeApplied) player.reality.lastAutoEC += realDiff;
  
-@@ -570,6 +575,16 @@ export function gameLoop(passDiff, options = {}) {
+@@ -570,6 +576,16 @@ export function gameLoop(passDiff, options = {}) {
    player.totalTickGained += gain;
  
    updatePrestigeRates();
@@ -37140,7 +37467,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..df5deeec18deb93568841c9006dea06f
    tryCompleteInfinityChallenges();
  
    EternityChallenges.autoComplete.tick();
-@@ -577,11 +592,11 @@ export function gameLoop(passDiff, options = {}) {
+@@ -577,11 +593,11 @@ export function gameLoop(passDiff, options = {}) {
    replicantiLoop(diff);
  
    if (PlayerProgress.dilationUnlocked()) {
@@ -37154,7 +37481,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..df5deeec18deb93568841c9006dea06f
    InfinityDimensions.tryAutoUnlock();
  
    BlackHoles.updatePhases(blackHoleDiff);
-@@ -604,7 +619,11 @@ export function gameLoop(passDiff, options = {}) {
+@@ -604,7 +620,11 @@ export function gameLoop(passDiff, options = {}) {
    // dilation, but the TP gain function is also coded to behave differently if it's active
    const teresa1 = player.dilation.active && Ra.unlocks.autoTP.canBeApplied;
    const teresa25 = !isInCelestialReality() && Ra.unlocks.unlockDilationStartingTP.canBeApplied;
@@ -37167,7 +37494,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..df5deeec18deb93568841c9006dea06f
  
    if (Enslaved.canTickHintTimer) {
      player.celestials.enslaved.hintUnlockProgress += Enslaved.isRunning ? realDiff : (realDiff * 0.4);
-@@ -619,7 +638,9 @@ export function gameLoop(passDiff, options = {}) {
+@@ -619,7 +639,9 @@ export function gameLoop(passDiff, options = {}) {
    V.checkForUnlocks();
    AutomatorBackend.update(realDiff);
    Pelle.gameLoop(realDiff);
@@ -37177,7 +37504,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..df5deeec18deb93568841c9006dea06f
    GameEnd.gameLoop(realDiff);
  
    if (!Enslaved.canAmplify) {
-@@ -639,6 +660,7 @@ export function gameLoop(passDiff, options = {}) {
+@@ -639,6 +661,7 @@ export function gameLoop(passDiff, options = {}) {
      }
    }
  
@@ -37185,7 +37512,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..df5deeec18deb93568841c9006dea06f
    EventHub.dispatch(GAME_EVENT.GAME_TICK_AFTER);
    GameUI.update();
    player.lastUpdate = thisUpdate;
-@@ -666,7 +688,7 @@ function updatePrestigeRates() {
+@@ -666,7 +689,7 @@ function updatePrestigeRates() {
  }
  
  function passivePrestigeGen() {
@@ -37194,7 +37521,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..df5deeec18deb93568841c9006dea06f
    if (RealityUpgrade(14).isBought) {
      eternitiedGain = DC.D1.timesEffectsOf(
        Achievement(113),
-@@ -808,10 +830,10 @@ function laitelaBeatText(disabledDim) {
+@@ -808,10 +831,10 @@ function laitelaBeatText(disabledDim) {
  
  // This gives IP/EP/RM from the respective upgrades that reward the prestige currencies continuously
  function applyAutoprestige(diff) {
@@ -37207,7 +37534,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..df5deeec18deb93568841c9006dea06f
        .times(getGameSpeedupFactor() * diff / 1000).timesEffectOf(Ra.unlocks.continuousTTBoost.effects.autoPrestige));
    }
  
-@@ -819,17 +841,17 @@ function applyAutoprestige(diff) {
+@@ -819,17 +842,17 @@ function applyAutoprestige(diff) {
      const addedRM = MachineHandler.gainedRealityMachines
        .timesEffectsOf(InfinityUpgrade.ipGen.chargedEffect)
        .times(diff / 1000);
@@ -37228,7 +37555,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..df5deeec18deb93568841c9006dea06f
  }
  
  function updateTachyonGalaxies() {
-@@ -1084,17 +1106,36 @@ export function browserCheck() {
+@@ -1084,17 +1107,41 @@ export function browserCheck() {
  
  export function init() {
    // eslint-disable-next-line no-console
@@ -37246,7 +37573,12 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..df5deeec18deb93568841c9006dea06f
 +  const firstNormalStart = lane === "normal" && !localStorage.getItem(GameStorage.localStorageKey);
 +  const firstAtlasStart = isAtlasReview && !localStorage.getItem(GameStorage.localStorageKey);
    GameStorage.load();
-+  if (firstAtlasStart) {
++  if (firstAtlasStart && isPreArmageddonReview) {
++    finishPreArmageddonStart();
++    V.updateTotalRunUnlocks();
++    Lazy.invalidateAll();
++    GameStorage.save(true);
++  } else if (firstAtlasStart) {
 +    for (const type of ["power", "time", "infinity", "replication", "dilation", "effarig"]) {
 +      Glyphs.addToInventory(GlyphGenerator.randomGlyph({ actualLevel: 3000, rawLevel: 3000 }, undefined, type));
 +    }
