@@ -19,3 +19,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+Seal type symbols (the math signs inside the seal icons) are outlines taken from
+Noto Serif KR (c) 2017-2023 Adobe (http://www.adobe.com/), drawn at weight 400.
+They are used under the SIL Open Font License, Version 1.1:
+https://openfontlicense.org

@@ -505,3 +505,20 @@ html:has(.own-shell),body:has(.own-shell){background:#19191c}
   .own-shell .ops .ops-count strong{font-size:clamp(11px,3.4vw,16px)}
   .own-shell .ops .ops-row:nth-child(even){background:#402931}
 }
+
+/* Stable layout: digits share one width everywhere in the shell, and the centred balance lines keep a fixed
+   width for their changing numbers, so labels never slide as values grow or shrink. */
+.own-shell{font-variant-numeric:tabular-nums}
+.own-shell .own-bit-balance strong{flex:none;inline-size:12ch;text-align:left}
+.own-shell .own-status-strip .own-production{flex:none;inline-size:16ch;text-align:left}
+.own-shell .own-resource-ledger--primary dd:not(.own-resource-flow){flex:none;inline-size:12ch;text-align:right}
+.own-shell .own-resource-ledger--primary dd.own-resource-flow{inline-size:15ch;text-align:left}
+.own-shell .own-local-currencies dd:not(.own-resource-flow){min-inline-size:8ch;text-align:right}
+.own-shell .own-local-currencies dd.own-resource-flow{min-inline-size:12ch;text-align:left}
+.own-shell .own-resource-ledger--extra dd{font-variant-numeric:tabular-nums}
+/* The run exit bar sits above the quick action row; keep the last content clear of it. */
+.own-shell:has(.run-exit) .own-main{padding-bottom:calc(var(--own-nav-height) + 124px)}
+@media(max-width:360px){
+  .own-shell .own-resource-ledger--primary dd:not(.own-resource-flow){inline-size:11ch}
+  .own-shell .own-resource-ledger--primary dd.own-resource-flow{inline-size:13ch}
+}
