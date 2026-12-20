@@ -1,6 +1,6 @@
 diff --git a/build/mobile-files.cjs b/build/mobile-files.cjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..ec083589f2605ca33677393fc455152de6ad8aab
+index 0000000000000000000000000000000000000000..d5887850f2f5063d3b98a9b318a5feb9d8254a7f
 --- /dev/null
 +++ b/build/mobile-files.cjs
 @@ -0,0 +1,28 @@
@@ -2136,10 +2136,10 @@ index 0000000000000000000000000000000000000000..3ac7938ce80f369fcd3c520c365d7558
 +}
 diff --git a/public/own-game.css b/public/own-game.css
 new file mode 100644
-index 0000000000000000000000000000000000000000..8089920390700d1252e7d79036f6f0ccd845bc41
+index 0000000000000000000000000000000000000000..6d29be0d54a1214ca80d339e31d0da00f74c9300
 --- /dev/null
 +++ b/public/own-game.css
-@@ -0,0 +1,549 @@
+@@ -0,0 +1,554 @@
 +/* 무한 비트 · process console. No dependency on legacy game themes. */
 +html:has(.own-shell), body:has(.own-shell) { margin:0; padding:0; width:100%; min-width:0; height:auto; min-height:100%; background:#14191a; overflow:visible; color-scheme:dark; }
 +html:has(.own-shell) { scrollbar-gutter:stable; }
@@ -2523,7 +2523,6 @@ index 0000000000000000000000000000000000000000..8089920390700d1252e7d79036f6f0cc
 +  .own-shell .ops .ops-compress{margin:3px 0}
 +  .own-shell .ops .ops-compress button{min-height:32px}
 +  .own-shell .ops .ops-row{block-size:54px}
-+  .own-shell .ops .ops-count{grid-template-rows:17px 13px 12px}
 +  .own-shell .ops .ops-name b,.own-shell .ops .ops-buy b{font-size:clamp(10px,2.85vw,14px);line-height:1.2;white-space:nowrap}
 +  .own-shell .ops .ops-row:nth-child(even){background:#29252c}
 +  .own-shell .ops .ops-buy{border-radius:4px}
@@ -2607,45 +2606,51 @@ index 0000000000000000000000000000000000000000..8089920390700d1252e7d79036f6f0cc
 +  .own-shell .ops .ops-clock-top button:not(:disabled),.own-shell .ops button.ops-buy:not(:disabled){background:#252525;border-color:#5a9c72;color:#c3e4cd}
 +  .own-shell .ops .ops-row{block-size:46px;min-height:46px;border-radius:0}
 +  .own-shell .ops .ops-row:nth-child(even){background:#202024}
-+  .own-shell .ops .ops-count{grid-template-rows:16px 11px 10px}
 +  .own-shell .ops .ops-name{min-height:38px}
 +  .own-shell .ops .ops-buy{height:37px}
 +  .own-shell .ops .ops-count small {line-height:11px;font-size:clamp(9px,2.6vw,11px)}
 +  .own-shell .ops .ops-labels{padding-bottom:2px}
 +}
 +
-+/* Store gallery #1 normal dimensions: centered clock purchases, no duplicate panel headings. */
++/* Keep the core production controls together on narrow displays. */
 +.own-shell .ops .ops-clock-label,.own-shell .ops .ops-clock-rate{text-align:center}
 +.own-shell .ops .ops-clock-controls{display:flex;justify-content:center;gap:4px}
 +.own-shell .ops .ops-clock-controls button{min-width:0}
 +.own-shell .ops .ops-clock-top .ops-clock-controls button{max-width:none}
 +.own-shell .ops .ops-clock-top{grid-template-columns:minmax(0,1fr)}
 +@media(max-width:760px){
-+  .own-shell .ops .ops-clock-top{block-size:65px;grid-template-rows:13px 30px 13px;align-content:center;
-+    gap:2px;padding:0;border:0;background:transparent}
-+  .own-shell .ops .ops-clock-top button{height:30px;min-height:30px;width:clamp(91px,29vw,122px);padding:3px 5px;
-+    white-space:nowrap;border-color:#83535d}
-+  .own-shell .ops .ops-clock-top .ops-clock-label{font-size:11px;font-weight:550;color:var(--muted);line-height:13px}
-+  .own-shell .ops .ops-clock-top .ops-clock-rate{line-height:13px;font-size:10px}
-+  .own-shell .ops .ops-compress{margin:2px 0}
-+  .own-shell .ops .ops-compress button{min-height:27px;height:27px;font-size:11px;padding:2px 5px}
-+  .own-shell .ops .ops-heading{align-items:center;margin:2px 0;min-height:24px;height:24px}
++  .own-shell .ops .ops-clock-top{block-size:auto;grid-template-rows:auto 36px auto;
++    gap:4px;padding:4px 0;border:0;background:transparent}
++  .own-shell .ops .ops-clock-top button{height:36px;min-height:36px;width:clamp(96px,31vw,142px);padding:3px 5px;
++    white-space:nowrap;border-color:#996072;font-size:12px}
++  .own-shell .ops .ops-clock-top .ops-clock-label{font-size:12px;color:#ebe0e7;line-height:15px}
++  .own-shell .ops .ops-clock-top .ops-clock-rate{line-height:14px;font-size:11px}
++  .own-shell .ops .ops-compress{margin:4px 0}
++  .own-shell .ops .ops-compress button{min-height:30px;font-size:11px;padding:2px 5px}
++  .own-shell .ops .ops-heading{align-items:center;margin:2px 0 4px;min-height:28px;height:auto}
 +  .own-shell .ops .ops-main-heading{display:flex;align-items:baseline;gap:6px;height:auto}
 +  .own-shell .ops .ops-main-heading h2,.own-shell .ops .ops-labels{position:absolute;width:1px;height:1px;padding:0;
 +    clip-path:inset(50%);overflow:hidden;white-space:nowrap}
-+  .own-shell .ops .ops-main-heading p,.own-shell .ops .ops-main-heading small{font-size:10px}
-+  .own-shell .ops .ops-tools button{min-height:22px;height:22px;padding:1px 5px;font-size:10px;border-color:#65606a}
-+  .own-shell .ops .ops-row{--columns:minmax(0,28fr) minmax(0,35fr) minmax(0,37fr);block-size:34px;min-height:34px;
-+    gap:4px;padding:1px 4px;border-radius:0}
-+  .own-shell .ops .ops-name{min-height:30px;padding:0}
-+  .own-shell .ops .ops-name b,.own-shell .ops .ops-buy b{font-size:clamp(10px,2.8vw,13px)}
-+  .own-shell .ops .ops-name small{font-size:9px;line-height:10px}
-+  .own-shell .ops .ops-row button.ops-buy{min-height:30px;height:30px;padding:1px 3px;border-color:#9b6973;border-radius:2px}
-+  .own-shell .ops .ops-buy small{font-size:9px;line-height:10px}
-+  .own-shell .ops .ops-count{grid-template-rows:13px 9px 8px}
-+  .own-shell .ops .ops-count small{font-size:9px;line-height:9px}
-+  .own-shell .ops .ops-count strong{font-size:clamp(11px,3.4vw,16px)}
-+  .own-shell .ops .ops-row:nth-child(even){background:#402931}
++  .own-shell .ops .ops-main-heading p,.own-shell .ops .ops-main-heading small{font-size:11px}
++  .own-shell .ops .ops-tools button{min-height:27px;padding:2px 8px;font-size:11px;border-color:#896676}
++  .own-shell .ops .ops-rows{overflow:hidden;border:1px solid #543f46;border-radius:7px;background:#202024}
++  .own-shell .ops .ops-row{--columns:minmax(0,31fr) minmax(0,31fr) minmax(0,38fr);
++    block-size:42px;min-height:42px;gap:4px;padding:2px 4px 2px 6px;border-radius:0}
++  .own-shell .ops .ops-row + .ops-row{border-top:1px solid #4e373d}
++  .own-shell .ops .ops-row:nth-child(even){background:#482b30}
++  .own-shell .ops .ops-name{min-height:34px;padding:0}
++  .own-shell .ops .ops-name b,.own-shell .ops .ops-buy b{font-size:clamp(10px,3.05vw,14px)}
++  .own-shell .ops .ops-name small,.own-shell .ops .ops-buy small{font-size:10px;line-height:11px}
++  .own-shell .ops .ops-row button.ops-buy{min-height:34px;height:auto;padding:2px 3px;
++    border-color:#9f586e;border-radius:5px;background:#2a282b}
++  .own-shell .ops .ops-row button.ops-buy:not(:disabled){border-color:#578957;background:#263b28;color:#e5eee5}
++  .own-shell .ops .ops-row.ops-dormant button.ops-buy{border-color:#805363;color:#cfbec4}
++  .own-shell .ops .ops-count small{font-size:10px;line-height:11px}
++  .own-shell .ops .ops-count strong{font-size:clamp(15px,4.75vw,22px);font-weight:750}
++  .own-shell .ops .ops-dormant .ops-count{color:#bbaab8}
++  .own-shell .ops .ops-reset{margin:9px clamp(4px,2vw,12px) 0;gap:clamp(9px,3vw,17px)}
++  .own-shell .ops .ops-reset .ops-action{block-size:auto;min-height:47px;border-color:#a45870;background:#28272a}
++  .own-shell .ops .ops-reset .ops-action:not(:disabled){color:#e5eee5;border-color:#578957;background:#222b23}
 +}
 +
 +/* Stable layout: digits share one width everywhere in the shell, and the centred balance lines keep a fixed
@@ -9558,10 +9563,10 @@ index 0000000000000000000000000000000000000000..1352d5a3bacb12fa44da6aa4d33d6419
 +</style>
 diff --git a/src/components/own-game/OperationsPanel.vue b/src/components/own-game/OperationsPanel.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..9c643f7b48b68c734274450d2ac00551e5d4ce62
+index 0000000000000000000000000000000000000000..54a50f13c5935a721aa43ea21b42d713f28cec79
 --- /dev/null
 +++ b/src/components/own-game/OperationsPanel.vue
-@@ -0,0 +1,637 @@
+@@ -0,0 +1,651 @@
 +<script>
 +import { DC } from "@/core/constants";
 +import { eternity } from "@/core/eternity";
@@ -9592,14 +9597,18 @@ index 0000000000000000000000000000000000000000..9c643f7b48b68c734274450d2ac00551
 +  const canEscape = Player.canCrunch;
 +  const baseBlocked = nativeManualBaseIsBlocked();
 +  return [
-+    { id: "boot", title: "재점화", serial: display(DimBoost.purchasedBoosts),
++    { id: "boot", title: "재점화", serial: formatInt(DimBoost.purchasedBoosts),
 +      available: !closed && !baseBlocked && DimBoost.canBeBought && boost.isSatisfied && !Currency.antimatter.gt(Player.infinityLimit),
-+      condition: `${lanes[boost.tier - 1]} ${display(AntimatterDimension(boost.tier).totalAmount)} / ${display(boost.amount)}개`,
++      requirement: `${lanes[boost.tier - 1]} ${formatInt(boost.amount)}개 필요`,
++      owned: `보유 ${display(AntimatterDimension(boost.tier).totalAmount)}개`,
++      summary: "회로를 초기화하고 연산기를 해금하거나 강화합니다.",
 +      info: "현재 회로를 다시 시작하고 재점화 단계를 올립니다. 보존 효과가 없는 파괴력·연산기·클록은 초기화됩니다." },
-+    { id: "network", title: "연쇄 확장", serial: display(player.galaxies),
++    { id: "network", title: "연쇄 확장", serial: formatInt(player.galaxies),
 +      available: !closed && !baseBlocked && Galaxy.canBeBought && network.isSatisfied &&
 +        !(RealityUpgrade(7).isLockingMechanics && player.galaxies > 0),
-+      condition: `${lanes[network.tier - 1]} ${display(AntimatterDimension(network.tier).totalAmount)} / ${display(network.amount)}개`,
++      requirement: `${lanes[network.tier - 1]} ${formatInt(network.amount)}개 필요`,
++      owned: `보유 ${display(AntimatterDimension(network.tier).totalAmount)}개`,
++      summary: "회로와 재점화를 초기화하고 클록을 강화합니다.",
 +      info: "연쇄를 한 층 넓혀 클록을 강화합니다. 보존 효과가 없는 파괴력·연산기·재점화 단계는 초기화됩니다." },
 +    ...(Replicanti.areUnlocked ? [{ id: "replicate", title: "증식 연쇄",
 +      available: !closed && Replicanti.galaxies.canBuyMore && !RealityUpgrade(6).isLockingMechanics,
@@ -9621,10 +9630,13 @@ index 0000000000000000000000000000000000000000..9c643f7b48b68c734274450d2ac00551
 +    return {
 +      rows: [], actions: [],
 +      quickId: null, compression: null, bundle: false, buyMultiplier: "", clock: null, tickRate: "–",
-+      continuum: false, seenTiers: [], probeTier: null, probe: null, boundary: [], next: null, boundaryPower: "", boundaryVisible: false, canMax: false, starterAvailable: false,
++      continuum: false, probeTier: null, probe: null, boundary: [], next: null, boundaryPower: "", boundaryVisible: false, canMax: false, starterAvailable: false,
 +    };
 +  },
 +  computed: {
++    resetActions() {
++      return this.actions.filter(action => action.id === "boot" || action.id === "network");
++    },
 +    quickActions() {
 +      return ["transcend", "escape", "boot", "network", "replicate"].map(id =>
 +        this.actions.find(action => action.id === id)).filter(Boolean);
@@ -9634,7 +9646,6 @@ index 0000000000000000000000000000000000000000..9c643f7b48b68c734274450d2ac00551
 +    this.quickInterval = window.setInterval(this.runHeld, 300);
 +    window.addEventListener("pagehide", this.clearQuick);
 +    EventHub.logic.on(GAME_EVENT.GAME_LOAD, () => {
-+      this.seenTiers = [];
 +      this.clock = null;
 +      this.compression = null;
 +      this.actions = [];
@@ -9660,26 +9671,28 @@ index 0000000000000000000000000000000000000000..9c643f7b48b68c734274450d2ac00551
 +      this.tickRate = actualTicks > 0 ? actualTicks.toFixed(1) : "–";
 +      const skip = NormalChallenge(12).isRunning ? 2 : 1;
 +      const swap = NormalChallenge(6).isRunning;
-+      const shown = d => d.isAvailableForPurchase || d.totalAmount.gt(0) ||
-+        (d.tier <= DimBoost.maxDimensionsUnlockable && d.tier <= Math.min(DimBoost.totalBoosts + 4, 8));
-+      for (const d of AntimatterDimensions.all) {
-+        if (shown(d) && !this.seenTiers.includes(d.tier)) this.seenTiers.push(d.tier);
-+      }
-+      this.rows = AntimatterDimensions.all.filter(d => this.seenTiers.includes(d.tier)).map(d => {
++      this.rows = AntimatterDimensions.all.map(d => {
 +        const limit = d.tier === 8 && Enslaved.isRunning;
++        const open = d.isAvailableForPurchase;
++        let lockReason = "";
++        if (!open) {
++          if (d.tier > DimBoost.maxDimensionsUnlockable) lockReason = "이 도전에서는 잠김";
++          else if (d.tier > DimBoost.totalBoosts + 4) lockReason = `재점화 ${d.tier - 4}회 필요`;
++          else lockReason = `${d.tier - 1}번 연산기 필요`;
++        }
 +        const count = this.continuum || !this.bundle || limit ? 1 : Math.max(1, d.howManyCanBuy || d.remainingUntil10);
 +        const unit = swap && d.tier > 2 ? lanes[d.tier - 3] : "파괴력";
 +        const price = display(d.cost.times(count));
 +        const incoming = halted ? DC.D0 : d.rateOfChange.times(d.amount.max(1)).dividedBy(100);
 +        return {
 +          incoming: incoming.gt(0) ? display(incoming) : "",
-+          tier: d.tier, title: lanes[d.tier - 1], open: d.isAvailableForPurchase,
++          tier: d.tier, title: lanes[d.tier - 1], open, lockReason,
 +          count: display(d.amount),
 +          effective: Laitela.continuumActive && d.totalAmount.gt(d.amount) ? display(d.totalAmount) : "",
 +          mult: display(d.multiplier), group: d.boughtBefore10,
 +          target: d.tier <= skip ? "파괴력 출력" : `${lanes[d.tier - skip - 1]} 설치`,
 +          price: `${price} ${unit}`, priceShort: `${compactLiveValue(price)} ${unit}`, quantity: count,
-+          active: !closed && !baseBlocked && d.isAvailableForPurchase && d.isAffordable && !(limit && d.bought >= 1)
++          active: !closed && !baseBlocked && open && d.isAffordable && !(limit && d.bought >= 1)
 +        };
 +      });
 +      this.refreshProbe({ halted, skip, swap });
@@ -9926,24 +9939,27 @@ index 0000000000000000000000000000000000000000..9c643f7b48b68c734274450d2ac00551
 +        </button>
 +        <div class="ops-count">
 +          <strong :title="'보유 ' + r.count">{{ compact(r.count) }}</strong>
-+          <small :title="r.incoming ? '실제 초당 +' + r.incoming : '생산 없음'">
-+            {{ r.incoming ? '+' + compact(r.incoming) + '/s' : '0/s' }}
++          <small v-if="r.incoming && !r.effective" :title="'실제 초당 +' + r.incoming">
++            +{{ compact(r.incoming) }}/s
 +          </small>
-+          <small :title="r.effective ? '연속 연산 적용 ' + r.effective : ''">
-+            {{ r.effective ? '적용 ' + compact(r.effective) : '\u00a0' }}
++          <small v-if="r.effective" :title="'연속 연산 적용 ' + r.effective">
++            적용 {{ compact(r.effective) }}
 +          </small>
 +        </div>
 +        <button
 +          type="button"
 +          class="ops-buy"
 +          :disabled="!r.active"
-+          :aria-label="r.title + ' ' + r.quantity + '개 설치: ' + r.price"
++          :aria-label="r.open ? r.title + ' ' + r.quantity + '개 설치: ' + r.price : r.title + ' · ' + r.lockReason"
 +          @click="purchase(r.tier)"
 +        >
-+          <b :title="r.price">{{ r.priceShort }}</b>
-+          <small v-if="continuum">{{ r.open ? "참고 단가" : "잠김" }}</small>
-+          <small v-else-if="bundle || !r.open">{{ r.open ? r.quantity + "개" : "잠김" }}</small>
-+          <small v-else>{{ r.group }}/10개 설치</small>
++          <b v-if="!r.open">{{ r.lockReason }}</b>
++          <template v-else>
++            <b :title="r.price">{{ r.priceShort }}</b>
++            <small v-if="continuum">참고 단가</small>
++            <small v-else-if="bundle">{{ r.quantity }}개</small>
++            <small v-else>{{ r.group }}/10개 설치</small>
++          </template>
 +        </button>
 +        <span
 +          class="ops-rail"
@@ -9972,20 +9988,25 @@ index 0000000000000000000000000000000000000000..9c643f7b48b68c734274450d2ac00551
 +      role="group"
 +      aria-label="초기화 조건"
 +    >
-+      <button
-+        v-for="a in actions"
++      <div
++        v-for="a in resetActions"
 +        :key="a.id"
-+        type="button"
-+        class="ops-action"
-+        :class="'ops-action-' + a.id"
-+        :disabled="!a.available"
-+        :title="a.info"
-+        @click="commit(a.id)"
++        class="ops-reset-card"
 +      >
-+        <b>{{ a.title }}</b><small :title="a.condition">{{ a.condition }}</small><strong :title="a.serial">
-+          {{ !a.serial ? '–' : a.id === "boot" || a.id === "network" ? a.serial + "회" : a.serial }}
-+        </strong>
-+      </button>
++        <b>{{ a.title }} ({{ a.serial }})</b>
++        <small :title="a.owned">{{ a.requirement }}</small>
++        <button
++          type="button"
++          class="ops-action"
++          :class="'ops-action-' + a.id"
++          :disabled="!a.available"
++          :aria-label="[a.title, a.requirement, a.owned, a.summary].join(' · ')"
++          :title="a.info"
++          @click="commit(a.id)"
++        >
++          {{ a.summary }}
++        </button>
++      </div>
 +    </div>
 +    </template>
 +    <template v-if="boundaryVisible && (mode === 'boundary' || (mode === 'basic' && !boundary.length))">
@@ -10055,7 +10076,6 @@ index 0000000000000000000000000000000000000000..9c643f7b48b68c734274450d2ac00551
 +<style scoped>
 +.ops {
 +  --signal: #72e1af;
-+  --escape: #f5bd66;
 +  --stroke: #333e46;
 +  --muted: #a9b7c0;
 +  --columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.18fr);
@@ -10145,10 +10165,10 @@ index 0000000000000000000000000000000000000000..9c643f7b48b68c734274450d2ac00551
 +  gap: 6px;
 +  margin: 12px 0 0;
 +}
-+.ops-reset button { display: grid; align-content: center; gap: 1px; padding: 5px 4px; min-height: 57px; }
-+.ops-reset button small { color: inherit; }
-+.ops button.ops-action-escape { grid-column: 1 / -1; color: var(--escape); border-color: #8f7040; }
-+.ops button.ops-action-escape:disabled { color: #cab490; border-color: #61513e; }
++.ops-reset-card { display: grid; grid-template-rows: auto auto 1fr; gap: 2px; text-align: center; }
++.ops-reset-card > b { color: #e0dfe3; }
++.ops-reset-card > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.ops-reset .ops-action { font-size: 12px; min-height: 44px; padding: 5px 8px; }
 +.ops-dock {
 +  position: fixed;
 +  inset: auto 0 var(--own-nav-height, calc(90px + env(safe-area-inset-bottom))) 0;
@@ -10188,23 +10208,22 @@ index 0000000000000000000000000000000000000000..9c643f7b48b68c734274450d2ac00551
 +.ops-price-guide p { font-size: 12px; color: #bdb8c5; }
 +.ops-price-guide button { flex: 0 0 auto; min-height: 36px; }
 +.ops-row { block-size: 66px; }
-+.ops-count { display: grid; grid-template-rows: 19px 14px 14px; align-content: center; }
++.ops-count { display: grid; gap: 1px; align-content: center; }
 +.ops-count :is(strong, small), .ops-name small, .ops-buy b {
 +  display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.15;
 +}
 +.ops-count small { font-size: clamp(9px, 2.9vw, 12px); }
 +.ops-price-guide { min-block-size: 44px; }
-+.ops-clock-top small, .ops-reset button > :is(strong,small) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-+.ops-reset button { block-size: 66px; grid-template-rows: 17px 16px 16px; }
++.ops-clock-top small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 +.ops-main-heading { display:grid; grid-template-rows:24px 16px 16px; flex:1 1 145px; overflow:hidden; }
 +.ops-main-heading > :is(p,small), .ops-compress button { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 +</style>
 diff --git a/src/components/own-game/OwnGameShell.vue b/src/components/own-game/OwnGameShell.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..f66f8d9823651b240227b56b2b506c47e03fc13e
+index 0000000000000000000000000000000000000000..232f9864c9eb1871f17c68c1bf5b10c3970ae2e9
 --- /dev/null
 +++ b/src/components/own-game/OwnGameShell.vue
-@@ -0,0 +1,851 @@
+@@ -0,0 +1,854 @@
 +<script>
 +import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import OperationsPanel from "./OperationsPanel";
@@ -10903,7 +10922,10 @@ index 0000000000000000000000000000000000000000..f66f8d9823651b240227b56b2b506c47
 +                       @manual-purchase="toggleContinuum"
 +                       :class="{ 'ops-dock-only': tab !== 'operations' && tab !== 'boundary-operations' }" />
 +      <TimeOperations v-if="tab === 'time-operations'" />
-+      <StageProgress v-if="['production', 'escape', 'transcend', 'challenges', 'reality', 'zones'].includes(activeGroup.id)" />
++      <StageProgress
++        v-if="['production', 'escape', 'transcend', 'challenges', 'reality', 'zones'].includes(activeGroup.id)"
++        :compact="tab === 'operations'"
++      />
 +      <ControlPanels :panel="tab" :scope="scopeKey" :review="review" :escaped="escaped" @play="selectPanel('operations')" />
 +      <RealityEntry v-if="sealActive && tab !== 'seals'" ref="realityEntry" @entered="selectPanel('seals')" />
 +      <RunRecords v-if="runRecordActive" :panel="selectedSub" />
@@ -15120,16 +15142,17 @@ index 0000000000000000000000000000000000000000..4ce4946526de870b1c759ec795da708f
 +</style>
 diff --git a/src/components/own-game/StageProgress.vue b/src/components/own-game/StageProgress.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..99263892abb0485e0d5b09b2beac875d6e8c29e8
+index 0000000000000000000000000000000000000000..43debf07de6a5a77dd69137a7ecaafbade5aa00a
 --- /dev/null
 +++ b/src/components/own-game/StageProgress.vue
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,81 @@
 +<script>
 +import { progressPercent, readStageGoal } from "@/own-game/stage-progress.mjs";
 +import { formatWallet } from "@/own-game/production-status.mjs";
 +
 +export default {
 +  name: "StageProgress",
++  props: { compact: Boolean },
 +  data: () => ({ objective: null, percent: 0, amount: "", updatedAt: 0 }),
 +  mounted() { this.update(); },
 +  methods: {
@@ -15148,12 +15171,25 @@ index 0000000000000000000000000000000000000000..99263892abb0485e0d5b09b2beac875d
 +</script>
 +
 +<template>
-+  <section v-if="objective" class="stage-progress" :data-stage="objective.stage" aria-label="현재 단계 진행도">
-+    <div class="stage-progress__heading">
-+      <h2>{{ objective.title }}</h2>
-+      <strong>{{ percent.toFixed(2) }}%</strong>
++  <section
++    v-if="objective"
++    class="stage-progress"
++    :class="{ 'stage-progress--compact': compact }"
++    :data-stage="objective.stage"
++    aria-label="현재 단계 진행도"
++  >
++    <div class="stage-progress__meter" :title="[amount, objective.note].filter(Boolean).join(' · ')">
++      <progress
++        :aria-label="objective.title + ' 진행도'"
++        :aria-valuetext="percent.toFixed(2) + '% · ' + amount"
++        :value="percent"
++        max="100"
++      />
++      <div class="stage-progress__heading" aria-hidden="true">
++        <h2>{{ objective.title }} 진행도:</h2>
++        <strong>{{ percent.toFixed(2) }}%</strong>
++      </div>
 +    </div>
-+    <progress :aria-label="objective.title + ' 진행도'" :value="percent" max="100" />
 +    <div class="stage-progress__detail">
 +      <span>{{ amount }}</span>
 +      <small v-if="objective.note">{{ objective.note }}</small>
@@ -15162,23 +15198,34 @@ index 0000000000000000000000000000000000000000..99263892abb0485e0d5b09b2beac875d
 +</template>
 +
 +<style scoped>
-+.stage-progress { --goal-accent: #f0a977; display: grid; gap: 6px; min-width: 0;
-+  padding: 8px 10px; border: 1px solid #453741; border-radius: 6px; background: #1a151c; }
++.stage-progress { --goal-accent: #f0a977; display: grid; gap: 4px; min-width: 0; }
 +.stage-progress[data-stage="boundary"] { --goal-accent: #e9ca77; }
 +.stage-progress[data-stage="large-explosion"] { --goal-accent: #c5aaff; }
 +.stage-progress[data-stage="supernova"] { --goal-accent: #92dcb8; }
 +.stage-progress[data-stage="armageddon"] { --goal-accent: #f397a2; }
-+.stage-progress__heading, .stage-progress__detail { display: flex; justify-content: space-between;
-+  align-items: baseline; gap: 4px 12px; flex-wrap: wrap; }
-+.stage-progress__heading h2 { font-size: 14px; }
-+.stage-progress__heading strong { color: var(--goal-accent); font-variant-numeric: tabular-nums; }
-+.stage-progress progress { width: 100%; height: 7px; border: 0; border-radius: 5px;
-+  appearance: none; background: #302632; accent-color: var(--goal-accent); }
-+.stage-progress progress::-webkit-progress-bar { background: #302632; border-radius: 5px; }
-+.stage-progress progress::-webkit-progress-value { background: var(--goal-accent); border-radius: 5px; }
-+.stage-progress progress::-moz-progress-bar { background: var(--goal-accent); border-radius: 5px; }
-+.stage-progress__detail { font-size: 11px; color: #ded3df; overflow-wrap: anywhere; }
++.stage-progress__meter { position: relative; display: grid; align-items: center; padding: 4px;
++  min-height: 42px; border: 1px solid var(--goal-border, #68505c);
++  border-radius: 9px; background: var(--goal-frame, #2b222b); }
++.stage-progress__heading { position: relative; display: flex; justify-content: center;
++  align-items: baseline; gap: 0 5px; flex-wrap: wrap; padding: 4px;
++  color: #fff5ed; text-align: center; text-shadow: 0 1px 3px #1a1017; pointer-events: none; }
++.stage-progress__heading h2 { margin: 0; font-size: clamp(12px, 3.7vw, 16px); }
++.stage-progress__heading strong { color: #fff5ed; font-size: clamp(14px, 4vw, 18px);
++  font-variant-numeric: tabular-nums; }
++.stage-progress progress { position: absolute; inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px);
++  border: 0; border-radius: 7px; appearance: none; background: var(--goal-track, #302632);
++  accent-color: var(--goal-accent); }
++.stage-progress progress::-webkit-progress-bar { background: var(--goal-track, #302632); border-radius: inherit; }
++.stage-progress progress::-webkit-progress-value {
++  background: var(--goal-fill, color-mix(in srgb, var(--goal-accent) 55%, #482b3b)); border-radius: inherit; }
++.stage-progress progress::-moz-progress-bar {
++  background: var(--goal-fill, color-mix(in srgb, var(--goal-accent) 55%, #482b3b)); border-radius: inherit; }
++.stage-progress__detail { display: flex; justify-content: space-between; flex-wrap: wrap;
++  gap: 4px 12px; padding-inline: 4px; font-size: 11px; color: #ded3df; overflow-wrap: anywhere; }
 +.stage-progress__detail small { color: #b8aeba; font-size: inherit; }
++.stage-progress--compact { --goal-fill: #196027; --goal-track: #363739;
++  --goal-frame: #37383a; --goal-border: #4b4e4d; }
++.stage-progress--compact .stage-progress__detail { display: none; }
 +</style>
 diff --git a/src/components/own-game/StudyAtlasBoard.vue b/src/components/own-game/StudyAtlasBoard.vue
 new file mode 100644
@@ -36376,7 +36423,7 @@ index 0000000000000000000000000000000000000000..2e258bcaf8264487cfb9a8137033da8b
 +export const unitProgress = value => (Number.isFinite(value) ? Math.max(0, Math.min(100, value * 100)) : 0);
 diff --git a/src/own-game/fit-numbers.mjs b/src/own-game/fit-numbers.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..eb8148bcda3dc2cd2d0c8ebd503e204037328b8e
+index 0000000000000000000000000000000000000000..96238d8d6fb851de6515c0ea8a4ebb512c9e07e2
 --- /dev/null
 +++ b/src/own-game/fit-numbers.mjs
 @@ -0,0 +1,48 @@

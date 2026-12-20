@@ -381,7 +381,6 @@ html:has(.own-shell),body:has(.own-shell){background:#19191c}
   .own-shell .ops .ops-compress{margin:3px 0}
   .own-shell .ops .ops-compress button{min-height:32px}
   .own-shell .ops .ops-row{block-size:54px}
-  .own-shell .ops .ops-count{grid-template-rows:17px 13px 12px}
   .own-shell .ops .ops-name b,.own-shell .ops .ops-buy b{font-size:clamp(10px,2.85vw,14px);line-height:1.2;white-space:nowrap}
   .own-shell .ops .ops-row:nth-child(even){background:#29252c}
   .own-shell .ops .ops-buy{border-radius:4px}
@@ -465,45 +464,51 @@ html:has(.own-shell),body:has(.own-shell){background:#19191c}
   .own-shell .ops .ops-clock-top button:not(:disabled),.own-shell .ops button.ops-buy:not(:disabled){background:#252525;border-color:#5a9c72;color:#c3e4cd}
   .own-shell .ops .ops-row{block-size:46px;min-height:46px;border-radius:0}
   .own-shell .ops .ops-row:nth-child(even){background:#202024}
-  .own-shell .ops .ops-count{grid-template-rows:16px 11px 10px}
   .own-shell .ops .ops-name{min-height:38px}
   .own-shell .ops .ops-buy{height:37px}
   .own-shell .ops .ops-count small {line-height:11px;font-size:clamp(9px,2.6vw,11px)}
   .own-shell .ops .ops-labels{padding-bottom:2px}
 }
 
-/* Store gallery #1 normal dimensions: centered clock purchases, no duplicate panel headings. */
+/* Keep the core production controls together on narrow displays. */
 .own-shell .ops .ops-clock-label,.own-shell .ops .ops-clock-rate{text-align:center}
 .own-shell .ops .ops-clock-controls{display:flex;justify-content:center;gap:4px}
 .own-shell .ops .ops-clock-controls button{min-width:0}
 .own-shell .ops .ops-clock-top .ops-clock-controls button{max-width:none}
 .own-shell .ops .ops-clock-top{grid-template-columns:minmax(0,1fr)}
 @media(max-width:760px){
-  .own-shell .ops .ops-clock-top{block-size:65px;grid-template-rows:13px 30px 13px;align-content:center;
-    gap:2px;padding:0;border:0;background:transparent}
-  .own-shell .ops .ops-clock-top button{height:30px;min-height:30px;width:clamp(91px,29vw,122px);padding:3px 5px;
-    white-space:nowrap;border-color:#83535d}
-  .own-shell .ops .ops-clock-top .ops-clock-label{font-size:11px;font-weight:550;color:var(--muted);line-height:13px}
-  .own-shell .ops .ops-clock-top .ops-clock-rate{line-height:13px;font-size:10px}
-  .own-shell .ops .ops-compress{margin:2px 0}
-  .own-shell .ops .ops-compress button{min-height:27px;height:27px;font-size:11px;padding:2px 5px}
-  .own-shell .ops .ops-heading{align-items:center;margin:2px 0;min-height:24px;height:24px}
+  .own-shell .ops .ops-clock-top{block-size:auto;grid-template-rows:auto 36px auto;
+    gap:4px;padding:4px 0;border:0;background:transparent}
+  .own-shell .ops .ops-clock-top button{height:36px;min-height:36px;width:clamp(96px,31vw,142px);padding:3px 5px;
+    white-space:nowrap;border-color:#996072;font-size:12px}
+  .own-shell .ops .ops-clock-top .ops-clock-label{font-size:12px;color:#ebe0e7;line-height:15px}
+  .own-shell .ops .ops-clock-top .ops-clock-rate{line-height:14px;font-size:11px}
+  .own-shell .ops .ops-compress{margin:4px 0}
+  .own-shell .ops .ops-compress button{min-height:30px;font-size:11px;padding:2px 5px}
+  .own-shell .ops .ops-heading{align-items:center;margin:2px 0 4px;min-height:28px;height:auto}
   .own-shell .ops .ops-main-heading{display:flex;align-items:baseline;gap:6px;height:auto}
   .own-shell .ops .ops-main-heading h2,.own-shell .ops .ops-labels{position:absolute;width:1px;height:1px;padding:0;
     clip-path:inset(50%);overflow:hidden;white-space:nowrap}
-  .own-shell .ops .ops-main-heading p,.own-shell .ops .ops-main-heading small{font-size:10px}
-  .own-shell .ops .ops-tools button{min-height:22px;height:22px;padding:1px 5px;font-size:10px;border-color:#65606a}
-  .own-shell .ops .ops-row{--columns:minmax(0,28fr) minmax(0,35fr) minmax(0,37fr);block-size:34px;min-height:34px;
-    gap:4px;padding:1px 4px;border-radius:0}
-  .own-shell .ops .ops-name{min-height:30px;padding:0}
-  .own-shell .ops .ops-name b,.own-shell .ops .ops-buy b{font-size:clamp(10px,2.8vw,13px)}
-  .own-shell .ops .ops-name small{font-size:9px;line-height:10px}
-  .own-shell .ops .ops-row button.ops-buy{min-height:30px;height:30px;padding:1px 3px;border-color:#9b6973;border-radius:2px}
-  .own-shell .ops .ops-buy small{font-size:9px;line-height:10px}
-  .own-shell .ops .ops-count{grid-template-rows:13px 9px 8px}
-  .own-shell .ops .ops-count small{font-size:9px;line-height:9px}
-  .own-shell .ops .ops-count strong{font-size:clamp(11px,3.4vw,16px)}
-  .own-shell .ops .ops-row:nth-child(even){background:#402931}
+  .own-shell .ops .ops-main-heading p,.own-shell .ops .ops-main-heading small{font-size:11px}
+  .own-shell .ops .ops-tools button{min-height:27px;padding:2px 8px;font-size:11px;border-color:#896676}
+  .own-shell .ops .ops-rows{overflow:hidden;border:1px solid #543f46;border-radius:7px;background:#202024}
+  .own-shell .ops .ops-row{--columns:minmax(0,31fr) minmax(0,31fr) minmax(0,38fr);
+    block-size:42px;min-height:42px;gap:4px;padding:2px 4px 2px 6px;border-radius:0}
+  .own-shell .ops .ops-row + .ops-row{border-top:1px solid #4e373d}
+  .own-shell .ops .ops-row:nth-child(even){background:#482b30}
+  .own-shell .ops .ops-name{min-height:34px;padding:0}
+  .own-shell .ops .ops-name b,.own-shell .ops .ops-buy b{font-size:clamp(10px,3.05vw,14px)}
+  .own-shell .ops .ops-name small,.own-shell .ops .ops-buy small{font-size:10px;line-height:11px}
+  .own-shell .ops .ops-row button.ops-buy{min-height:34px;height:auto;padding:2px 3px;
+    border-color:#9f586e;border-radius:5px;background:#2a282b}
+  .own-shell .ops .ops-row button.ops-buy:not(:disabled){border-color:#578957;background:#263b28;color:#e5eee5}
+  .own-shell .ops .ops-row.ops-dormant button.ops-buy{border-color:#805363;color:#cfbec4}
+  .own-shell .ops .ops-count small{font-size:10px;line-height:11px}
+  .own-shell .ops .ops-count strong{font-size:clamp(15px,4.75vw,22px);font-weight:750}
+  .own-shell .ops .ops-dormant .ops-count{color:#bbaab8}
+  .own-shell .ops .ops-reset{margin:9px clamp(4px,2vw,12px) 0;gap:clamp(9px,3vw,17px)}
+  .own-shell .ops .ops-reset .ops-action{block-size:auto;min-height:47px;border-color:#a45870;background:#28272a}
+  .own-shell .ops .ops-reset .ops-action:not(:disabled){color:#e5eee5;border-color:#578957;background:#222b23}
 }
 
 /* Stable layout: digits share one width everywhere in the shell, and the centred balance lines keep a fixed
