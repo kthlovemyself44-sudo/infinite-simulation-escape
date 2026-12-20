@@ -2136,10 +2136,10 @@ index 0000000000000000000000000000000000000000..3ac7938ce80f369fcd3c520c365d7558
 +}
 diff --git a/public/own-game.css b/public/own-game.css
 new file mode 100644
-index 0000000000000000000000000000000000000000..d8062190b678a12949a23e8d4623207d473a86c1
+index 0000000000000000000000000000000000000000..e33293e86fe0bbaa3bdc5f86b377565103f324c0
 --- /dev/null
 +++ b/public/own-game.css
-@@ -0,0 +1,612 @@
+@@ -0,0 +1,559 @@
 +/* 무한 비트 · process console. No dependency on legacy game themes. */
 +html:has(.own-shell), body:has(.own-shell) { margin:0; padding:0; width:100%; min-width:0; height:auto; min-height:100%; background:#14191a; overflow:visible; color-scheme:dark; }
 +html:has(.own-shell) { scrollbar-gutter:stable; }
@@ -2221,22 +2221,8 @@ index 0000000000000000000000000000000000000000..d8062190b678a12949a23e8d4623207d
 +.own-route__items{position:absolute;z-index:50;right:0;top:calc(100% + 5px);width:min(250px,80vw);max-height:70dvh;overflow-y:auto;display:grid;gap:4px;padding:8px;border:1px solid #916685;background:#211b25;border-radius:6px;box-shadow:0 7px 21px #0008;}
 +.own-route__items :is(a,button){text-align:left;min-height:40px;padding:8px;font:650 13px system-ui;border:0;border-left:2px solid #9e6e90;background:#392938;color:#ffebf7;cursor:pointer;text-decoration:none;}
 +.own-overline{font-size:12px;font-weight:750;color:#ed9abf;}
-+.own-law-list{display:grid;gap:7px;}
-+.own-law{display:grid;text-align:left;gap:4px;padding:9px;border:1px solid #645068;border-radius:5px;background:#241c27;color:#f8edf6;cursor:pointer;}
-+.own-law[aria-pressed=true]{border-color:#f897c2;background:#392535;}
-+.own-law small{font-size:12px;color:#ead4e3;}
-+.own-instrument,.own-core-gate{margin:12px 0;}
-+.own-world,.own-instrument{display:grid;gap:8px;}
-+.own-world :is(label,select),.own-instrument label{font-size:14px;}
-+.own-world select{max-width:100%;min-height:42px;background:#251c28;color:#ffebf6;border:1px solid #925d86;border-radius:4px;padding:5px;}
-+.own-gauge{display:grid;gap:4px;margin:.5rem 0;}
 +.own-shell progress{width:100%;height:10px;accent-color:#76d8ac;}
 +.own-error{position:fixed;z-index:100;left:50%;top:12px;transform:translateX(-50%);width:min(92vw,560px);padding:14px;background:#4e2432;color:#fff2f6;border:1px solid #ed86a8;border-radius:5px;text-align:left;font:650 14px/1.45 system-ui,sans-serif;}
-+.own-law strong{display:flex;align-items:center;gap:7px;}
-+.own-law:nth-child(1) svg{color:#f18eb7;}
-+.own-law:nth-child(2) svg{color:#7adab0;}
-+.own-law:nth-child(3) svg{color:#ecc077;}
-+.own-core-gate h3 svg{color:#cba7eb;}
 +
 +/* Mobile design atlas: charcoal canvas, black chrome, strong stage color. */
 +html:has(.own-shell),body:has(.own-shell){background:#19191c}
@@ -2289,47 +2275,9 @@ index 0000000000000000000000000000000000000000..d8062190b678a12949a23e8d4623207d
 +.own-brief{text-align:center;font-size:12px;line-height:1.45;color:var(--muted)!important}
 +.own-overline{color:var(--stage)}
 +.own-shell .own-action{border-color:var(--stage);background:#111115;color:var(--ink);border-radius:4px}
-+.own-shell .own-action:not(:disabled):where(.own-world-next,.own-instrument .own-action,.own-core-gate .own-action){background:var(--stage);color:#17121a;font-weight:800}
 +.own-shell .own-action:disabled{border-color:#6a646d;background:#29262b;color:#c1bac7}
-+.own-lab-root{justify-self:center;display:grid;justify-items:center;gap:4px;color:var(--stage);background:#100d13;border:1px solid var(--stage);padding:8px 12px;min-width:126px;font-size:12px;font-weight:750}
-+.own-lab-root svg{font-size:26px}
-+.own-law-list{position:relative;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;justify-items:center;padding-top:17px;background:linear-gradient(#9b8854,#9b8854) center 0 / 1px 9px no-repeat,linear-gradient(#9b8854,#9b8854) center 8px / 66% 1px no-repeat}
-+.own-shell .own-law{--mark:#e8d179;position:relative;isolation:isolate;display:grid;justify-items:center;align-content:center;gap:3px;width:100%;max-width:125px;min-height:100px;padding:13px 5px;color:#f3e9d4;background:transparent;border:0;border-radius:0;text-align:center;line-height:1.2}
-+.own-law::before,.own-law::after{content:"";position:absolute;inset:0;z-index:-1;clip-path:polygon(50% 0,100% 24%,100% 76%,50% 100%,0 76%,0 24%);background:var(--mark)}
-+.own-law::after{inset:2px;background:#1b1720}
-+.own-law:nth-child(1){--mark:#79d695}
-+.own-law:nth-child(2){--mark:#e8d179}
-+.own-law:nth-child(3){--mark:#8fcaff}
-+.own-shell .own-law svg{color:var(--mark);font-size:26px}
-+.own-shell .own-law strong{word-break:keep-all;font-size:clamp(11px,3vw,14px);color:inherit}
-+.own-law-status{font-size:11px;color:var(--mark)}
-+.own-shell .own-law[aria-pressed="true"]{background:none;color:#141118}
-+.own-law[aria-pressed="true"]::after{background:var(--mark)}
-+.own-shell .own-law[aria-pressed="true"] :is(svg,.own-law-status){color:#17121a}
-+.own-shell .own-law:focus-visible{outline:none}
-+.own-law:focus-visible::before{background:#fff}
-+.own-shell :is(.own-instrument,.own-core-gate){margin:0;gap:8px;padding:12px;border:1px solid var(--stage);border-radius:5px;background:#0b0a0d}
-+.own-instrument h3,.own-core-gate h3{color:var(--stage)}
-+.own-instrument input{width:100%;padding:0;accent-color:var(--stage)}
 +.own-shell progress{display:block;width:100%;height:11px;accent-color:var(--stage)}
-+.own-progress p{font-size:12px;margin-bottom:4px}
-+.own-shell .own-world-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-+.own-shell .own-world{border:1px solid var(--accent);border-radius:6px;padding:8px;background:#130f1a;gap:6px;--accent:#75d7cc}
-+.own-shell .own-world + .own-world{--accent:#c290ee}
-+.own-world-mark,.own-core-mark{display:grid;place-items:center;border:2px solid currentColor;border-radius:100%;background:#080709;margin:3px auto;color:var(--accent);width:clamp(50px,19vw,88px);aspect-ratio:1}
-+.own-world-mark svg{font-size:clamp(25px,9vw,44px)}
-+.own-world-index{text-align:center;font-size:11px;color:var(--accent)}
-+.own-world h3{text-align:center;font-size:clamp(13px,3.7vw,20px);color:var(--accent)}
-+.own-shell .own-world label{font-size:11px;color:#d6cdda}
-+.own-shell .own-world select{min-height:42px;width:100%;font-size:clamp(11px,3.3vw,14px);border-color:var(--accent);background:#17111d;color:#fff}
-+.own-world p{font-size:12px;text-align:center}
-+.own-core-gate{margin-top:4px!important}
-+.own-core-gate h3{text-align:center}
-+.own-core-mark{width:clamp(80px,30vw,142px);color:var(--stage)}
-+.own-core-mark svg{font-size:clamp(38px,14vw,74px)}
-+.own-core-gate .own-gauge{margin:3px 0}
 +.own-shell .own-status{background:#2c2029;color:#f2e0e8;border-inline-start-color:var(--stage)}
-+@media (max-width:350px){.own-shell .own-world{padding:6px}.own-shell .own-world-grid{gap:5px}.own-shell .own-law{min-height:92px}}
 +/* Keep the atlas's pink selection rule independent from the active stage color. */
 +.own-shell .own-footer .own-nav__tab[aria-current="page"]{background:#080809;color:#fff;border:0;border-bottom:3px solid var(--pink)}
 +.own-shell .own-footer .own-nav__tab[aria-current="page"] svg{stroke:#fff}
@@ -2350,7 +2298,6 @@ index 0000000000000000000000000000000000000000..d8062190b678a12949a23e8d4623207d
 +.own-nav__tab[data-tab="transcend"]{--icon:#bfa7fa}
 +.own-nav__tab[data-tab="reality"]{--icon:#79d695}
 +.own-nav__tab[data-tab="zones"]{--icon:#8ca4f1}
-+.own-nav__tab[data-tab="own-worlds"]{--icon:#c090ef}
 +.own-nav__tab[data-tab="achievements"]{--icon:#e7c371}
 +.own-nav__tab[data-tab="settings"]{--icon:#c7c6d3}
 +.own-shell .own-subnav--scroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
@@ -10889,15 +10836,14 @@ index 0000000000000000000000000000000000000000..06d86e5048360ca4bb8ee0173575eed3
 +</style>
 diff --git a/src/components/own-game/OwnGameShell.vue b/src/components/own-game/OwnGameShell.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c29e21add3
+index 0000000000000000000000000000000000000000..fce644ff980dd33c6c3b904ef1c5af49ad8478ff
 --- /dev/null
 +++ b/src/components/own-game/OwnGameShell.vue
-@@ -0,0 +1,981 @@
+@@ -0,0 +1,755 @@
 +<script>
 +import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import OperationsPanel from "./OperationsPanel";
 +import AutomationPanel from "./AutomationPanel";
-+import ProtocolMark from "./ProtocolMark";
 +import ExpansionPanels from "./ExpansionPanels";
 +import SealPanels from "./SealPanels";
 +import ControlPanels from "./ControlPanels";
@@ -10927,13 +10873,7 @@ index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c2
 +import ShopTab from "@/components/tabs/shop/ShopTab";
 +import { STORE_KEY, catalogItem, readDemo } from "@/continuation/supporter-store.mjs";
 +import { isAtlasReview, isCompleteReview, isDemoShopLane, isOwnerDevice, isPreArmageddonReview, isSnapshotLane, lane, laneKey, laneSpeed } from "@/continuation";
-+import {
-+  PROTOCOLS, FOCUSES, TARGETS, createWorldState, normalizeWorldState, createCompletedWorldReview,
-+  advanceWorlds, actWorld, worldRates, canStabilize,
-+} from "@/own-game/world-rules.mjs";
 +
-+const hasReviewWorld = isAtlasReview || isCompleteReview;
-+const WORLD_KEY = `${laneKey}:world:v1`;
 +const ICONS = {
 +  cube: "M3 6.5 10 3l7 3.5v7L10 17l-7-3.5v-7Z M3 6.5l7 3.5 7-3.5 M10 10v7",
 +  lab: "M6 3h8 M8 3v6l-4 6v2h12v-2l-4-6V3 M6.5 12h7",
@@ -10951,21 +10891,11 @@ index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c2
 +  ["bigCrunch","폭발"],["eternity","대폭발"],["reality","초신성"],
 +  ["dimboost","재점화"],["galaxy","연쇄"],["replicantiGalaxy","증식 연쇄"],
 +]);
-+const DESTINATIONS = ["징조 공장", "계시록 금고", "세 번째 실험계"];
 +
-+function loadWorld() {
-+  try {
-+    const stored = JSON.parse(window.localStorage.getItem(WORLD_KEY) || "null");
-+    if (hasReviewWorld && stored === null) return createCompletedWorldReview();
-+    return normalizeWorldState(stored);
-+  } catch {
-+    return hasReviewWorld ? createCompletedWorldReview() : createWorldState();
-+  }
-+}
 +export default {
 +  name: "OwnGameShell",
 +  components: {
-+    OperationsPanel, AutomationPanel, ShopTab, ProtocolMark, ExpansionPanels, SealPanels,
++    OperationsPanel, AutomationPanel, ShopTab, ExpansionPanels, SealPanels,
 +    ControlPanels, UtilityPanels, RegionFirstPanels, RegionFinalPanels, TimeOperations, RealityEntry, RunRecords, SaveSlots,
 +    InstallGame, StageProgress
 +  },
@@ -10980,19 +10910,17 @@ index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c2
 +      snapshotLane: isSnapshotLane, snapshots: [], snapshotStatus: "", story: STORY, storyIntro: false,
 +      // Reserved widths of the summary values (own-game.css: 12ch/15ch, 11ch/13ch at 360 px and below).
 +      summaryStacked: false,
-+      worldSection: hasReviewWorld ? "core" : "worlds",
-+      tab: isDemoShopLane ? "store" : (hasReviewWorld ? "worlds" : lane === "escape-review" ? "lab" : "operations"),
-+      selectedSub: isDemoShopLane ? "store" : (hasReviewWorld ? "core" : lane === "escape-review" ? "lab" : "operations"),
++      tab: isDemoShopLane ? "store" : "operations",
++      selectedSub: isDemoShopLane ? "store" : "operations",
 +      lane, laneSpeed, energy: "–", escapePoints: "0", escaped: false,
 +      prestigeTiles: [], runStatus: "", sawEscapeTile: false, holeRow: null,
-+      state: loadWorld(), hasSaveError: false, production: "0", entryCount: "0", resources: [], pauseReason: "", continuum: false, continuumAvailable: false, nativeEnded: false, trialActive: false, activeAutoResets: "",
-+      lastPanels: {}, createOpen: false, createLaw: "burst", createFocus: "signal", protocol: "burst", power: 50, notice: "", offline: false, protocols: PROTOCOLS,
-+      focuses: FOCUSES, targets: TARGETS, destinations: DESTINATIONS,
++      hasSaveError: false, production: "0", entryCount: "0", resources: [], pauseReason: "", continuum: false, continuumAvailable: false, nativeEnded: false, trialActive: false, activeAutoResets: "",
++      lastPanels: {}, offline: false,
 +    };
 +  },
 +  computed: {
 +    tabs() {
-+      return visibleMenu({ ...this.gates, worlds: this.escaped && this.state.proofs.length > 0, ownEnding: this.state.stabilized }, this.review);
++      return visibleMenu(this.gates, this.review);
 +    },
 +    activeGroup() {
 +      return this.tabs.find(g => g.children.some(c => c.id === this.selectedSub)) || this.tabs[0];
@@ -11037,20 +10965,6 @@ index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c2
 +    sealActive() { return SEAL.includes(this.tab); },
 +    firstActive() { return FIRST.includes(this.tab); },
 +    finalActive() { return FINAL.includes(this.tab); },
-+    selected() {
-+      return PROTOCOLS.find(p => p.id === this.protocol) || PROTOCOLS[0];
-+    },
-+    rates() { return worldRates(this.state); },
-+    readyToStabilize() { return canStabilize(this.state); },
-+    progress() {
-+      const job = this.state.experiment;
-+      return job ? 100 * (1 - job.remaining / job.total) : 0;
-+    },
-+    stageLabel() {
-+      if (this.state.stabilized) return "계시 확보";
-+      if (this.state.proofs.length) return "재앙 운영";
-+      return this.escaped ? "법칙 검증" : "첫 폭발 준비";
-+    },
 +    scopeLabel() {
 +      if (isDemoShopLane) return "시험 상점 · 별도 저장";
 +      if (isPreArmageddonReview) return "Armageddon 직전 완성 검토 · 별도 저장";
@@ -11073,13 +10987,6 @@ index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c2
 +      this.layoutSummaries();
 +      fitNumbers(this.$el);
 +    }, 300);
-+    if (this.lane === "escape-review" && !isDemoShopLane) this.selectPanel(this.escaped ? "lab" : "operations");
-+    try { this.lastSavedWorld = window.localStorage.getItem(WORLD_KEY); }
-+    catch { this.hasSaveError = true; }
-+    this.worldClock = performance.now();
-+    this.worldTimer = window.setInterval(this.stepWorlds, 200);
-+    this.saveTimer = window.setInterval(() => { if (document.hasFocus()) this.saveWorld(); }, 5000);
-+    window.addEventListener("pagehide", this.saveWorld);
 +    EventHub.logic.on(GAME_EVENT.GAME_LOAD, this.resetEndLatch, this);
 +    window.addEventListener("storage", this.onKeyChange);
 +    window.addEventListener("supporter-shop-change", this.applyTheme);
@@ -11088,14 +10995,10 @@ index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c2
 +  },
 +  beforeDestroy() {
 +    window.clearInterval(this.fitTimer);
-+    window.clearInterval(this.worldTimer);
-+    window.clearInterval(this.saveTimer);
-+    window.removeEventListener("pagehide", this.saveWorld);
 +    EventHub.logic.offAll(this);
 +    window.removeEventListener("storage", this.onKeyChange);
 +    window.removeEventListener("supporter-shop-change", this.applyTheme);
 +    document.removeEventListener("visibilitychange", this.onVisibility);
-+    this.saveWorld();
 +    document.documentElement.style.removeProperty("--supporter-accent");
 +  },
 +  methods: {
@@ -11216,10 +11119,6 @@ index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c2
 +        return output.amount.times(output.powerDM).times(1000 / output.interval);
 +      }
 +      if (id === "darkEnergy") return Currency.darkEnergy.productionPerSecond;
-+      if (id === "signal" || id === "archive") {
-+        if (!this.escaped || document.hidden || !document.hasFocus()) return 0;
-+        return this.rates.reduce((total, row) => total + row[id], 0);
-+      }
 +      if (this.pauseReason === "real-time") return 0;
 +      if (id === "im") return MachineHandler.gainedImaginaryMachines(1000);
 +      if (id === "shards") return Pelle.realityShardGainPerSecond;
@@ -11411,10 +11310,6 @@ index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c2
 +        add("singularities","특이점",Currency.singularities.value);
 +      }
 +      if (Pelle.hasGalaxyGenerator) add("galaxy","생성 은하",GalaxyGenerator.galaxies);
-+      if (this.state.proofs.length) {
-+        add("signal","징조",this.state.outputs.signal);
-+        add("archive","계시록",this.state.outputs.archive);
-+      }
 +      const now = Date.now();
 +      const list = rawResources.map(([id, amount, label]) => {
 +        const capped = (id === "im" && Currency.imaginaryMachines.value >= MachineHandler.currentIMCap) ||
@@ -11491,10 +11386,7 @@ index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c2
 +      this.selectedSub = panel.id;
 +      const owner = this.tabs.find(g => g.children.some(c => c.id === panel.id));
 +      if (owner) this.$set(this.lastPanels, owner.id, panel.id);
-+      // These three subpanels reuse the own worlds state and presentation.
-+      this.tab = ["transfer", "core", "ending"].includes(id) ? "worlds" : panel.route;
-+      if (this.tab === "worlds") this.worldSection = id;
-+      this.createOpen = false;
++      this.tab = panel.route;
 +      if (this.$refs.routes) this.$refs.routes.open = false;
 +      if (window.matchMedia("(max-width: 760px)").matches && this.$refs.scrollSurface) {
 +        this.$refs.scrollSurface.scrollTop = 0;
@@ -11527,71 +11419,12 @@ index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c2
 +        if (item) style.setProperty("--supporter-accent", item.accent);
 +      } catch { /* The interface still works without browser storage. */ }
 +    },
-+    stepWorlds() {
-+      const now = performance.now();
-+      const elapsed = Math.min(5, Math.max(0, (now - this.worldClock) / 1000));
-+      this.worldClock = now;
-+      if (this.nativeEnded || !this.escaped || document.hidden || !document.hasFocus() ||
-+        (!this.state.experiment && !this.state.proofs.length)) return;
-+      const before = this.state.experiment;
-+      this.state = advanceWorlds(this.state, elapsed);
-+      if (before && !this.state.experiment) this.saveWorld();
-+    },
 +    onVisibility() {
 +      productionMeter.reset();
-+      this.worldClock = performance.now();
-+      if (document.hidden) this.saveWorld();
 +    },
 +    onKeyChange(event) {
-+      if (event.key === WORLD_KEY) {
-+        this.state = loadWorld();
-+        this.lastSavedWorld = event.key === null ? null : event.newValue;
-+        this.worldClock = performance.now();
-+      }
 +      if (event.key === STORE_KEY) this.applyTheme();
 +    },
-+    saveWorld() {
-+      if (this.nativeEnded || !this.escaped || (!this.state.experiment && !this.state.proofs.length && !this.state.lastResult)) return;
-+      const json = JSON.stringify(this.state);
-+      if (json === this.lastSavedWorld) return;
-+      try {
-+        const persisted = window.localStorage.getItem(WORLD_KEY);
-+        if (persisted !== this.lastSavedWorld) {
-+          this.lastSavedWorld = persisted;
-+          this.state = loadWorld();
-+          this.worldClock = performance.now();
-+          this.notice = "같은 저장을 연 다른 탭의 최신 운영 기록을 불러왔습니다.";
-+          return;
-+        }
-+        window.localStorage.setItem(WORLD_KEY, json);
-+        this.lastSavedWorld = json;
-+        this.hasSaveError = false;
-+      } catch { this.hasSaveError = true; }
-+    },
-+    changeState(action) {
-+      this.stepWorlds();
-+      const out = actWorld(this.state, action, { escaped: this.escaped });
-+      this.state = out.state;
-+      this.notice = out.message;
-+      this.saveWorld();
-+    },
-+    openCreation() {
-+      this.createLaw = this.state.proofs[0];
-+      this.createFocus = "signal";
-+      this.createOpen = this.state.stabilized && this.state.worlds.length < 3;
-+    },
-+    createWorld() {
-+      if (!this.createOpen) return;
-+      this.changeState({ type: "create", law: this.createLaw, focus: this.createFocus });
-+      this.createOpen = false;
-+    },
-+    configure(world, key, value) {
-+      this.changeState({ type: "configure", world: world.id,
-+        law: key === "law" ? value : world.law,
-+        focus: key === "focus" ? value : world.focus });
-+    },
-+    name(id) { return (PROTOCOLS.find(x => x.id === id) || PROTOCOLS[0]).name; },
-+    num(n) { return n.toLocaleString("ko-KR", { maximumFractionDigits: 2 }); },
 +  },
 +};
 +</script>
@@ -11715,7 +11548,7 @@ index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c2
 +        <button type="button" @click="closeStory">닫기</button>
 +      </section>
 +      <p v-if="offline" class="own-status">오프라인 계산 중…</p>
-+      <p v-if="hasSaveError" class="own-status" role="status">브라우저에 실험 상태를 저장할 수 없습니다.</p>
++      <p v-if="hasSaveError" class="own-status" role="status">브라우저에 진행 상태를 저장할 수 없습니다.</p>
 +
 +      <OperationsPanel ref="operators" :mode="tab === 'boundary-operations' ? 'boundary' : 'basic'"
 +                       :class="{ 'ops-dock-only': tab !== 'operations' && tab !== 'boundary-operations' }" />
@@ -11727,7 +11560,7 @@ index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c2
 +      <RunRecords v-if="runRecordActive" :panel="selectedSub" />
 +      <SaveSlots v-if="tab === 'settings' && selectedSub === 'save'" :scope="scopeKey" />
 +      <UtilityPanels :panel="utilityActive ? tab : ''" :subpanel="selectedSub" :scope="scopeKey"
-+                     :review="review" :escaped="escaped" :world="state"
++                     :review="review" :escaped="escaped"
 +                     :continuum="continuum" :continuum-available="continuumAvailable" @toggle-continuum="toggleContinuum" />
 +      <ExpansionPanels v-if="expansionActive" :panel="tab" :scope="scopeKey" :review="review" :escaped="escaped"
 +                       @navigate="selectPanel" />
@@ -11740,120 +11573,8 @@ index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c2
 +                         @navigate="selectPanel" />
 +      <RegionFinalPanels v-if="finalActive" :panel="tab" :scope="scopeKey" :review="review" :escaped="escaped" />
 +
-+      <section v-if="tab === 'lab' && escaped" class="own-panel own-lab" aria-label="법칙 실험실">
-+        <h2 class="own-sr">법칙 실험실</h2>
-+        <p class="own-brief">검증 중 연산기·EX 보존</p>
-+        <div class="own-lab-root" aria-hidden="true"><ProtocolMark kind="core" /><span>법칙 검증 경로</span></div>
-+        <div class="own-law-list" aria-label="법칙 목록">
-+          <button v-for="p in protocols" :key="p.id" type="button" class="own-law"
-+                  :aria-pressed="protocol === p.id" @click="protocol = p.id">
-+            <ProtocolMark :kind="p.id" />
-+            <strong>{{ p.name }}</strong>
-+            <span class="own-law-status">{{ state.proofs.includes(p.id) ? "검증됨" : p.seconds + "초" }}</span>
-+          </button>
-+        </div>
-+        <div class="own-card own-instrument">
-+          <h3><ProtocolMark :kind="selected.id" /> {{ selected.name }} 배분판</h3>
-+          <p>{{ selected.description }}</p><small>{{ selected.guide }}</small>
-+          <label for="own-power">전력 {{ power }}% · 냉각 {{ 100 - power }}%</label>
-+          <input id="own-power" v-model.number="power" type="range" min="0" max="100" step="1" :disabled="!!state.experiment">
-+          <button type="button" class="own-action"
-+                  :disabled="!!state.experiment || state.proofs.includes(selected.id)"
-+                  @click="changeState({type:'start',protocol:selected.id,allocation:power})">
-+            {{ state.experiment ? "검증 진행 중" : state.proofs.includes(selected.id) ? "검증 완료" : "이 조건으로 검증 시작" }}
-+          </button>
-+          <div v-if="state.experiment" class="own-progress">
-+            <p>{{ name(state.experiment.protocol) }} · {{ Math.ceil(state.experiment.remaining) }}초 남음</p>
-+            <progress :value="progress" max="100" aria-label="법칙 검증 진행률" />
-+          </div>
-+        </div>
-+        <p v-if="state.lastResult" class="own-status" role="status">{{ state.lastResult.message }}</p>
-+        <p v-else-if="notice" class="own-status" role="status">{{ notice }}</p>
-+        <button v-if="state.proofs.length" type="button" class="own-action" @click="selectPanel('worlds')">재앙 운영으로</button>
-+      </section>
-+
-+      <section v-if="tab === 'worlds' && escaped && state.proofs.length" class="own-panel own-worlds" aria-label="재앙 운영">
-+        <h2 class="own-sr">재앙 운영</h2>
-+        <template v-if="worldSection === 'worlds'">
-+        <p class="own-brief">다른 자원 ×1.25 · 다른 법칙 ×1.20</p>
-+        <div class="own-grid own-world-grid">
-+          <article v-for="world in state.worlds" :key="world.id" class="own-card own-world">
-+            <span class="own-world-mark"><ProtocolMark :kind="world.id === 0 ? 'world-signal' : 'world-archive'" /></span>
-+            <span class="own-world-index">세계 {{ world.id + 1 }}</span>
-+            <h3>{{ destinations[world.id] }}</h3>
-+            <label :for="'own-law-'+world.id">검증 법칙</label>
-+            <select :id="'own-law-'+world.id" :value="world.law"
-+                    @change="configure(world,'law',$event.target.value)">
-+              <option v-for="law in state.proofs" :key="law" :value="law">{{ name(law) }}</option>
-+            </select>
-+            <label :for="'own-focus-'+world.id">생산 자원</label>
-+            <select :id="'own-focus-'+world.id" :value="world.focus"
-+                    @change="configure(world,'focus',$event.target.value)">
-+              <option v-for="f in focuses" :key="f.id" :value="f.id">{{ f.name }}</option>
-+            </select>
-+            <p><strong>{{ num(rates[world.id][world.focus]) }}/초</strong> · 누적 {{ num(world.produced) }}</p>
-+          </article>
-+        </div>
-+        <button type="button" class="own-action own-world-next" @click="selectPanel('core')">계시 접속 조건 보기</button>
-+        <button v-if="state.stabilized && state.worlds.length < 3 && !createOpen" type="button" class="own-action"
-+                @click="openCreation">새 시뮬레이션 · 빈 슬롯 1개</button>
-+        <div v-if="createOpen" class="own-card own-instrument">
-+          <h3>새 세계 가동 준비</h3><p>기존 두 세계는 계속 가동합니다.</p>
-+          <label for="new-world-law">시작 법칙</label>
-+          <select id="new-world-law" v-model="createLaw">
-+            <option v-for="law in state.proofs" :key="law" :value="law">{{ name(law) }}</option>
-+          </select>
-+          <label for="new-world-focus">생산 자원</label>
-+          <select id="new-world-focus" v-model="createFocus">
-+            <option v-for="f in focuses" :key="f.id" :value="f.id">{{ f.name }}</option>
-+          </select>
-+          <div class="own-grid">
-+            <button type="button" class="own-action" @click="createOpen = false">취소</button>
-+            <button type="button" class="own-action" @click="createWorld">세 번째 세계 가동</button>
-+          </div>
-+        </div>
-+        </template>
-+        <article v-if="worldSection === 'core'" class="own-card own-core-gate">
-+          <h3>계시 접속</h3>
-+          <span class="own-core-mark"><ProtocolMark kind="core" /></span>
-+          <div v-for="f in focuses" :key="f.id" class="own-gauge">
-+            <span>{{ f.name }} {{ num(state.outputs[f.id]) }} / {{ targets[f.id] }}</span>
-+            <progress :value="Math.min(targets[f.id],state.outputs[f.id])" :max="targets[f.id]" :aria-label="f.name"/>
-+          </div>
-+          <p>법칙 검증 {{ state.proofs.length }} / {{ protocols.length }}</p>
-+          <button type="button" class="own-action" :disabled="!readyToStabilize"
-+                  @click="changeState({type:'stabilize'})">{{ state.stabilized ? "계시 안정화 완료" : "계시에 접속해 안정화" }}</button>
-+        </article>
-+        <article v-if="worldSection === 'ending' && state.stabilized" class="own-card own-core-gate">
-+          <h2>종말을 부른 자</h2>
-+          <span class="own-core-mark"><ProtocolMark kind="core" /></span>
-+          <p>검증 {{ state.proofs.length }}종 · 가동 {{ state.worlds.length }}개 · 계시 안정화 완료</p>
-+          <button type="button" class="own-action" @click="selectPanel('worlds')">재앙 운영 계속하기</button>
-+        </article>
-+        <button v-if="worldSection === 'core' && state.stabilized" type="button" class="own-action"
-+                @click="selectPanel('ending')">안정화 결과 보기</button>
-+        <p v-if="notice || state.stabilized" class="own-status" role="status">{{ notice || "첫 임무 완료. 이제 시뮬레이션 밖에서 재앙을 운영할 수 있습니다." }}</p>
-+      </section>
-+
 +      <AutomationPanel v-if="tab === 'automation'" :scope="scopeKey" />
 +      <ShopTab v-if="tab === 'store'" />
-+
-+      <section v-if="tab === 'worlds' && worldSection === 'transfer'" class="own-panel own-transfer" aria-label="법칙 이식">
-+        <h2>법칙 이식</h2>
-+        <div class="own-grid own-world-grid">
-+          <article v-for="world in state.worlds" :key="world.id" class="own-card own-world">
-+            <span class="own-world-mark"><ProtocolMark :kind="world.law || 'core'" /></span>
-+            <h3>{{ destinations[world.id] }}</h3>
-+            <p>현재: {{ name(world.law) }}</p>
-+            <label :for="'transfer-'+world.id">이식할 법칙</label>
-+            <select :id="'transfer-'+world.id" :value="world.law" @change="configure(world,'law',$event.target.value)">
-+              <option v-for="law in state.proofs" :key="law" :value="law">{{ name(law) }}</option>
-+            </select>
-+            <p>현재 출력 {{ num(rates[world.id][world.focus]) }}/초</p>
-+          </article>
-+        </div>
-+        <p v-if="notice" class="own-status" role="status">{{ notice }}</p>
-+      </section>
 +    </main>
 +    </div>
 +
@@ -17102,10 +16823,10 @@ index 0000000000000000000000000000000000000000..d82bb4e893c2a711fe0097100767c4d7
 +</style>
 diff --git a/src/components/own-game/UtilityPanels.vue b/src/components/own-game/UtilityPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..04612cb66ff7cef6f1521ee4bb5601ad803e92d1
+index 0000000000000000000000000000000000000000..4de05e62da572a04c61922ab5d1a29acf7d99ef5
 --- /dev/null
 +++ b/src/components/own-game/UtilityPanels.vue
-@@ -0,0 +1,753 @@
+@@ -0,0 +1,735 @@
 +<script>
 +import * as ADNotations from "@antimatter-dimensions/notations";
 +import { DC } from "@/core/constants";
@@ -17114,7 +16835,6 @@ index 0000000000000000000000000000000000000000..04612cb66ff7cef6f1521ee4bb5601ad
 +  normalizeUtility, prefsBackup, importPrefs, normalizePrefs, RESOURCE_COLORS,
 +  COLOR_FIELDS, VISUAL_NOTATIONS, PERSIST_INTERVAL } from "@/own-game/utility-state.mjs";
 +import { graphStore } from "@/own-game/graph-store.mjs";
-+import { setWorldSource } from "@/own-game/graph-store-series.mjs";
 +import ResourceGraph from "./ResourceGraph";
 +import { breakdownShares } from "@/own-game/breakdown-shares.mjs";
 +import { compactLiveValue } from "@/own-game/layout-number.mjs";
@@ -17207,7 +16927,7 @@ index 0000000000000000000000000000000000000000..04612cb66ff7cef6f1521ee4bb5601ad
 +  catch { return null; }
 +}
 +function observed(snapshot, vm) {
-+  const { run, rate, world } = snapshot;
++  const { run, rate } = snapshot;
 +  const d1 = AntimatterDimension(1);
 +  const d2 = AntimatterDimension(2);
 +  const found = [];
@@ -17218,17 +16938,6 @@ index 0000000000000000000000000000000000000000..04612cb66ff7cef6f1521ee4bb5601ad
 +  if (rate.gte(1000)) found.push("rate");
 +  if (Currency.infinityPoints.gte(10) && !vm.review) found.push("escape");
 +  if (InfinityDimension(1).isUnlocked && !vm.review) found.push("boundary");
-+  if (world && !vm.review) {
-+    if (world.proofs?.length) found.push("proof");
-+    if (Object.values(world.outputs || {}).some(n => n > 0)) found.push("world");
-+    if (world.stabilized) found.push("stable");
-+    if (vm.lastExperiment?.protocol === "balance" && vm.lastExperiment.allocation === 52 &&
-+      world.proofs?.includes("balance")) found.push("coldproof");
-+    if (world.worlds?.length >= 2) {
-+      const [left, right] = world.worlds;
-+      if (left.law && left.law === right.law && left.focus && right.focus && left.focus !== right.focus) found.push("mirror");
-+    }
-+  }
 +  if (d1.bought === 20 && d2.bought === 20 && AntimatterDimension(3).bought === 20) found.push("triple10");
 +  if (player.totalTickBought === 25) found.push("clockwise");
 +  if (Currency.infinityPoints.eq(42) && !vm.review) found.push("precise");
@@ -17275,7 +16984,6 @@ index 0000000000000000000000000000000000000000..04612cb66ff7cef6f1521ee4bb5601ad
 +    scope: { type: String, required: true },
 +    review: { type: Boolean, default: false },
 +    escaped: { type: Boolean, default: false },
-+    world: { type: Object, default: null },
 +    continuum: { type: Boolean, default: false },
 +    continuumAvailable: { type: Boolean, default: false },
 +  },
@@ -17291,8 +16999,6 @@ index 0000000000000000000000000000000000000000..04612cb66ff7cef6f1521ee4bb5601ad
 +  },
 +  created() {
 +    this.lastWrite = 0;
-+    // The graph store records from the game tick; the world outputs (징조, 계시록) come from this panel's prop.
-+    setWorldSource(() => this.world);
 +  },
 +  computed: {
 +    visualNotations() { return VISUAL_NOTATIONS; },
@@ -17395,10 +17101,8 @@ index 0000000000000000000000000000000000000000..04612cb66ff7cef6f1521ee4bb5601ad
 +      this.refreshTime = now;
 +      const rate = actualRate();
 +      const run = Currency.infinitiesTotal.value;
-+      const world = this.world;
 +      const speed = getGameSpeedupForDisplay();
-+      const earned = observed({ run, rate, world }, this).filter(id => !this.flags.earned.includes(id));
-+      this.lastExperiment = world?.experiment || null;
++      const earned = observed({ run, rate }, this).filter(id => !this.flags.earned.includes(id));
 +      if (this.panel === "achievements") {
 +        this.nativeAchieved = [...ACHIEVEMENTS, ...SECRETS].filter(item => item.native &&
 +          (item.secret ? SecretAchievement(item.native).isUnlocked : Achievement(item.native).isUnlocked))
@@ -17412,7 +17116,7 @@ index 0000000000000000000000000000000000000000..04612cb66ff7cef6f1521ee4bb5601ad
 +      if (this.panel === "records") {
 +        this.stat = {
 +          bits: fmt(player.records.totalAntimatter), clock: duration(player.records.realTimePlayed),
-+          run: fmt(run), best: duration(player.records.bestInfinity.realTime), world: world?.proofs?.length ?? 0,
++          run: fmt(run), best: duration(player.records.bestInfinity.realTime),
 +        };
 +        if (this.page === "resets") this.nativeRuns = player.records.recentInfinities
 +          .filter(r => r[1] >= 0 && r[1] < 1e15).map(r => [duration(r[1]), fmt(r[2]), fmt(r[3])]);
@@ -17511,7 +17215,7 @@ index 0000000000000000000000000000000000000000..04612cb66ff7cef6f1521ee4bb5601ad
 +        // Export the current engine lane without replacing or importing a raw engine save.
 +        const payload = JSON.stringify({
 +          schema: "infinite-simulation-progress/v1", mode: this.scope, exportedAt: Date.now(),
-+          game: GameSaveSerializer.serialize(player), world: this.world,
++          game: GameSaveSerializer.serialize(player),
 +          utility: this.flags, script: localStorage.getItem(laneScriptKey(this.scope)),
 +        });
 +        this.download("infinite-simulation-progress.json", payload);
@@ -17652,7 +17356,6 @@ index 0000000000000000000000000000000000000000..04612cb66ff7cef6f1521ee4bb5601ad
 +        <dl class="utils-ledger">
 +          <div><dt>총 파괴력 생산</dt><dd>{{ stat.bits }}</dd></div><div><dt>누적 실제 시간</dt><dd>{{ stat.clock }}</dd></div>
 +          <div><dt>폭발 횟수</dt><dd>{{ stat.run }}회</dd></div><div><dt>최단 폭발</dt><dd>{{ stat.best }}</dd></div>
-+          <div v-if="escaped"><dt>검증한 법칙</dt><dd>{{ stat.world }}종</dd></div>
 +        </dl>
 +      </template>
 +      <template v-if="page === 'challenges'">
@@ -39032,21 +38735,16 @@ index 0000000000000000000000000000000000000000..9e3a732f2fbacc3e20af46b37c8e0368
 +}
 diff --git a/src/own-game/graph-store-series.mjs b/src/own-game/graph-store-series.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..9b419484fbcfa2d3a1f9e7c1a92684a27e053c75
+index 0000000000000000000000000000000000000000..68837d7a2b0ce093b2507c4be0aaed162d953be7
 --- /dev/null
 +++ b/src/own-game/graph-store-series.mjs
-@@ -0,0 +1,73 @@
+@@ -0,0 +1,66 @@
 +// Graph series: names follow the game's current Korean names, values come from the engine's own currency
 +// objects (read only). `unlocked` dims a chip; a locked series is recorded as "no value".
 +const eternity = () => PlayerProgress.eternityUnlocked();
 +const dilation = () => PlayerProgress.dilationUnlocked();
 +const reality = () => PlayerProgress.realityUnlocked();
 +const laitela = () => Laitela.isUnlocked;
-+
-+let worldSource = () => null;
-+export function setWorldSource(fn) { worldSource = typeof fn === "function" ? fn : () => null; }
-+const worldOutput = id => () => worldSource()?.outputs?.[id] ?? NaN;
-+const worldOpen = () => Boolean(worldSource()?.proofs?.length);
 +
 +export const GRAPH_SERIES = Object.freeze([
 +  ["am", "파괴력", "#2196f3", () => Currency.antimatter.value, () => true],
@@ -39069,8 +38767,6 @@ index 0000000000000000000000000000000000000000..9b419484fbcfa2d3a1f9e7c1a92684a2
 +  ["rs", "현실 파편", "#dc143c", () => Currency.realityShards.value, () => Pelle.isDoomed],
 +  ["pp", "특전점", "#ffe08a", () => Currency.perkPoints.value, reality],
 +  ["sing", "특이점", "#b4a0ff", () => Currency.singularities.value, laitela],
-+  ["omen", "징조", "#5fe0e0", worldOutput("signal"), worldOpen],
-+  ["rev", "계시록", "#f0b27a", worldOutput("archive"), worldOpen],
 +].map(([id, name, color, value, unlocked]) => Object.freeze({ id, name, color, value, unlocked })));
 +
 +export const SERIES_IDS = Object.freeze(GRAPH_SERIES.map(s => s.id));
@@ -39472,10 +39168,10 @@ index 0000000000000000000000000000000000000000..bacc2ee73a9c50afa8bb85494568616d
 +}
 diff --git a/src/own-game/menu-map.mjs b/src/own-game/menu-map.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..12725eed007a5be2360a77e23e83c24cf6124544
+index 0000000000000000000000000000000000000000..42673b6f29ba6a04eb343a437dd7bbb04e78036a
 --- /dev/null
 +++ b/src/own-game/menu-map.mjs
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,77 @@
 +// Navigation gates mirror the host's web tab definitions; labels/layout are original.
 +const child = (id, label, gate = "", route = id) => Object.freeze({ id, label, gate, route });
 +const group = (id, label, icon, gate, children) => Object.freeze({ id, label, icon, gate, children: Object.freeze(children) });
@@ -39490,8 +39186,7 @@ index 0000000000000000000000000000000000000000..12725eed007a5be2360a77e23e83c24c
 +    child("challenge-early", "일반 도전"), child("challenge-boundary", "무한 도전", "boundaryChallenge"), child("challenge-advanced", "대폭발 도전", "advancedChallenge")
 +  ]),
 +  group("escape", "폭발", "escape", "escaped", [
-+    child("escape-upgrades", "폭발 업그레이드"), child("escape-break", "임계 돌파"), child("echo-network", "증식체"),
-+    child("lab", "법칙 실험실")
++    child("escape-upgrades", "폭발 업그레이드"), child("escape-break", "임계 돌파"), child("echo-network", "증식체")
 +  ]),
 +  group("transcend", "대폭발", "clock", "transcendPanel", [
 +    child("time-rules", "현실 법칙 연구"), child("transcend-upgrades", "대폭발 업그레이드"),
@@ -39505,9 +39200,6 @@ index 0000000000000000000000000000000000000000..12725eed007a5be2360a77e23e83c24c
 +    child("explore", "탐색"), child("observatory", "Omen"), child("mutation", "Mors", "mutation"),
 +    child("archive", "Pestis", "archive"), child("verification", "Fames", "verification"),
 +    child("memory", "Bellum", "memory"), child("instability", "Iudicium", "instability"), child("collapse", "Armageddon", "collapse")
-+  ]),
-+  group("own-worlds", "재앙 운영", "world", "worlds", [
-+    child("worlds", "하위 세계"), child("transfer", "법칙 이식"), child("core", "계시 접속"), child("ending", "안정화 결과", "ownEnding")
 +  ]),
 +  group("achievements", "업적", "achievement", "", [
 +    child("normal", "업적", "", "achievements"), child("secret", "숨은 업적", "", "achievements")
@@ -39885,10 +39577,10 @@ index 0000000000000000000000000000000000000000..ec1012ee796197cb1cc876ecf7785a35
 +});
 diff --git a/src/own-game/resource-rates.mjs b/src/own-game/resource-rates.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..357d0288528cf05c4b4aa6b76edfa3e16bb8803c
+index 0000000000000000000000000000000000000000..b84e50d9896714796434e0214a90baf5c58c423e
 --- /dev/null
 +++ b/src/own-game/resource-rates.mjs
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,46 @@
 +// Read-only balance sampling; the interval is wall time and never advances the simulation.
 +export const RATE_INTERVAL_MS = 2000;
 +export const RATE_MAX_GAP_MS = 8000;
@@ -39904,7 +39596,6 @@ index 0000000000000000000000000000000000000000..357d0288528cf05c4b4aa6b76edfa3e1
 +  replication: "시간에 따라 증식 · 증식 연쇄 생성에 사용", relic: "초신성 종료 보상",
 +  darkMatter: "암흑 연산기 가동 시 묶음 생산", darkEnergy: "암흑 연산기 가동 시 묶음 생산",
 +  singularities: "암흑 에너지 응축 보상", galaxy: "은하 생성기 가동으로 증가",
-+  signal: "가동 중인 하위 세계가 생산", archive: "가동 중인 하위 세계가 생산",
 +});
 +export function createResourceRateSampler(toDecimal, display) {
 +  let previous = null;
@@ -39938,7 +39629,7 @@ index 0000000000000000000000000000000000000000..357d0288528cf05c4b4aa6b76edfa3e1
 +}
 diff --git a/src/own-game/resource-summary.mjs b/src/own-game/resource-summary.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..9250754bc94fafaef1ee466edd60925bbcc19dfd
+index 0000000000000000000000000000000000000000..2dea1c5065f69bc076e47b22e96f6a1f3de371e1
 --- /dev/null
 +++ b/src/own-game/resource-summary.mjs
 @@ -0,0 +1,26 @@
@@ -39962,7 +39653,7 @@ index 0000000000000000000000000000000000000000..9250754bc94fafaef1ee466edd60925b
 +  "time-rules":["rp","ep","time"], "transcend-upgrades":["ep"], "time-distortion":["distortion","tachyon"],
 +  seals:["rm"], facilities:["rm"], virtual:["im"], perks:["perks"],
 +  observatory:["rm","perks"], mutation:["relic"], instability:["darkMatter","darkEnergy","singularities"],
-+  collapse:["shards","remnants","galaxy"], worlds:["signal","archive"],
++  collapse:["shards","remnants","galaxy"],
 +});
 +export function resourcesForPanel(rows, panel) {
 +  const byId = new Map(rows.map(row => [row.id, row]));
@@ -40443,10 +40134,10 @@ index 0000000000000000000000000000000000000000..e37e3744aa9ad98a833915ea01273baf
 +}
 diff --git a/src/own-game/utility-state.mjs b/src/own-game/utility-state.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..f94d8191e44b3dc929e8725fd19e9768d2cfdf2c
+index 0000000000000000000000000000000000000000..5b34e3c4aec845f21d8aebee21049d0e0d3289ed
 --- /dev/null
 +++ b/src/own-game/utility-state.mjs
-@@ -0,0 +1,134 @@
+@@ -0,0 +1,129 @@
 +// The resource graph history lives in IndexedDB (graph-store*.mjs); this file keeps preferences and marks.
 +// Writes of the utility state are batched at most every PERSIST_INTERVAL.
 +export const PERSIST_INTERVAL = 30000;
@@ -40458,15 +40149,11 @@ index 0000000000000000000000000000000000000000..f94d8191e44b3dc929e8725fd19e9768
 +  { id: "rate", icon: "∿", name: "물결이 일다", goal: "실시간 1,000 파괴력/초 달성" },
 +  { id: "escape", icon: "⇱", name: "첫 폭발 자금", goal: "폭발점 10 EX 보유" },
 +  { id: "boundary", icon: "⌬", name: "너머의 회로", goal: "무한 연산기 첫 해금" },
-+  { id: "proof", icon: "⌑", name: "가설이 법칙으로", goal: "현실 법칙 첫 검증" },
-+  { id: "world", icon: "◈", name: "새 세계의 신호", goal: "하위 세계에서 징조나 계시록을 생산" },
-+  { id: "stable", icon: "◎", name: "계시에 닿다", goal: "계시 안정화 완료" },
 +];
 +const OWN_SECRETS = [
 +  { id: "pair", icon: "Ⅱ", name: "쌍으로 맞춘 회로", goal: "기폭기와 증폭기를 각각 정확히 10개 구매" },
 +  { id: "minute", icon: "⌛", name: "고요한 장비", goal: "마지막 구매 이후 게임 시간 1분이 지난 상태에서 클록 구매 없이 생산 지속" },
 +  { id: "three", icon: "⋮", name: "세 번의 신호", goal: "폭발 기록을 정확히 세 번 남김" },
-+  { id: "mirror", icon: "◫", name: "거울 세계", goal: "두 하위 세계에 같은 검증 법칙과 서로 다른 자원을 배치" },
 +];
 +// IDs bind display-only entries to the existing calculation engine's achievement state.
 +const CALC_MARKS = [
@@ -40503,7 +40190,6 @@ index 0000000000000000000000000000000000000000..f94d8191e44b3dc929e8725fd19e9768
 +const OWN_MORE_SECRETS = [
 +  { id:"clockwise", icon:"◷", name:"수동 바퀴", goal:"이번 실행에서 클록 업그레이드를 정확히 25번 구매" },
 +  { id:"triple10", icon:"≡", name:"삼중 정렬", goal:"첫 세 연산기를 각각 정확히 20개 구매" },
-+  { id:"coldproof", icon:"❅", name:"냉각 쪽으로 한 칸", goal:"동기 법칙을 전력 52%로 검증" },
 +  { id:"precise", icon:"∴", name:"정확한 예산", goal:"폭발점 42 EX를 정확히 보유" },
 +  { id:"emptyplot", icon:"○", name:"한 점이면 충분하다", goal:"측정값이 하나뿐인 그래프를 처음 확인" },
 +];
@@ -40645,175 +40331,6 @@ index 0000000000000000000000000000000000000000..f26de0feb38d70228d84dad806b93cd6
 +  observatory: "teresa", archive: "enslaved", verification: "v", memory: "ra",
 +  mutation: "effarig", unstable: "laitela", instability: "laitela", collapse: "pelle",
 +});
-diff --git a/src/own-game/world-rules.mjs b/src/own-game/world-rules.mjs
-new file mode 100644
-index 0000000000000000000000000000000000000000..82e0cb20cde25d625741670eaee3f31f9cf5b9d1
---- /dev/null
-+++ b/src/own-game/world-rules.mjs
-@@ -0,0 +1,163 @@
-+// Original progression layer. Its resources never read or write the host economy.
-+// The host supplies elapsed REAL seconds and must store each save lane separately.
-+const rule = (id, name, description, seconds, low, high, affinity) => Object.freeze({
-+  id, name, description, seconds, low, high, affinity: Object.freeze(affinity),
-+  guide: `전력 ${low}~${high}% · 나머지는 냉각`,
-+});
-+export const PROTOCOLS = Object.freeze([
-+  rule('burst', '펄스 법칙', '열이 쌓이기 전에 강한 징조를 한 번에 보냅니다.', 12, 65, 80, { signal: 3, archive: 0.7 }),
-+  rule('balance', '동기 법칙', '전력과 냉각을 맞춰 두 작업의 속도를 고르게 유지합니다.', 15, 45, 55, { signal: 1.6, archive: 1.6 }),
-+  rule('conservation', '보존 법칙', '출력을 낮추고 냉각을 확보해 계시록을 오래 보존합니다.', 18, 20, 35, { signal: 0.7, archive: 3 }),
-+]);
-+export const FOCUSES = Object.freeze([
-+  Object.freeze({ id: 'signal', name: '징조' }), Object.freeze({ id: 'archive', name: '계시록' }),
-+]);
-+export const TARGETS = Object.freeze({ signal: 100, archive: 100 });
-+// A single suspended-tab or offline return may settle at most six real hours.
-+// Apply once per genuine elapsed interval; host must persist its own clock cursor.
-+export const MAX_ELAPSED_SECONDS = 6 * 3600;
-+const cap = Number.MAX_SAFE_INTEGER;
-+const validNum = n => typeof n === 'number' && Number.isFinite(n);
-+const bounded = (n, hi = cap) => validNum(n) ? Math.min(hi, Math.max(0, n)) : 0;
-+const byId = id => PROTOCOLS.find(p => p.id === id);
-+const focusOK = id => FOCUSES.some(f => f.id === id);
-+const allocationOK = n => Number.isInteger(n) && n >= 0 && n <= 100;
-+const base = () => ({
-+  v: 1, proofs: [], experiment: null,
-+  worlds: [0,1].map(id => ({ id, law: null, focus: id ? 'archive' : 'signal', produced: 0 })),
-+  outputs: { signal: 0, archive: 0 }, stabilized: false, lastResult: null,
-+});
-+export const createWorldState = base;
-+const result = (p, success) => ({
-+  protocol: p.id, success,
-+  message: success ? `${p.name} 검증 성공. 하위 세계에 적용할 수 있습니다.` :
-+    `${p.name} 검증 실패. ${p.guide}을 기준으로 다시 배분하세요.`,
-+});
-+const ready = s => s.proofs.length === PROTOCOLS.length &&
-+  FOCUSES.every(f => s.outputs[f.id] >= TARGETS[f.id]);
-+export function normalizeWorldState(raw) {
-+  const s = base();
-+  if (!raw || raw.v !== 1) return s;
-+  s.proofs = Array.isArray(raw.proofs) ? [...new Set(raw.proofs.filter(id => !!byId(id)))] : [];
-+  const exp = raw.experiment;
-+  const p = byId(exp?.protocol);
-+  if (p && !s.proofs.includes(p.id) && allocationOK(exp.allocation) && validNum(exp.remaining))
-+    s.experiment = { protocol: p.id, allocation: exp.allocation, remaining: bounded(exp.remaining, p.seconds), total: p.seconds };
-+  if (s.proofs.length) {
-+    for (const f of FOCUSES) s.outputs[f.id] = bounded(raw.outputs?.[f.id]);
-+    s.stabilized = raw.stabilized === true && ready(s);
-+    if (s.stabilized && Array.isArray(raw.worlds) && raw.worlds.some(w => w?.id === 2)) {
-+      s.worlds.push({ id: 2, law: s.proofs[0], focus: 'signal', produced: 0 });
-+    }
-+    for (const w of s.worlds) {
-+      const saved = Array.isArray(raw.worlds) ? raw.worlds.find(x => x?.id === w.id) : null;
-+      w.law = s.proofs.includes(saved?.law) ? saved.law : s.proofs[0];
-+      if (focusOK(saved?.focus)) w.focus = saved.focus;
-+      w.produced = bounded(saved?.produced);
-+    }
-+  }
-+  const lr = raw.lastResult;
-+  const recent = byId(lr?.protocol);
-+  if (recent && (lr.success === false || (lr.success === true && s.proofs.includes(recent.id))))
-+    s.lastResult = result(recent, lr.success);
-+  return s;
-+}
-+function ratesFor(s) {
-+  const [a,b] = s.worlds;
-+  const feedback = (a.focus !== b.focus ? 1.25 : 1) * (a.law !== b.law ? 1.2 : 1);
-+  return s.worlds.map(w => {
-+    const out = { signal: 0, archive: 0 };
-+    const p = byId(w.law);
-+    // Only the two original linked worlds share their existing feedback bonus.
-+    if (p) out[w.focus] = (w.id < 2 ? feedback : 1) * p.affinity[w.focus];
-+    return out;
-+  });
-+}
-+export function worldRates(state) { return ratesFor(normalizeWorldState(state)); }
-+export function canStabilize(state) {
-+  const s = normalizeWorldState(state);
-+  return !s.stabilized && ready(s);
-+}
-+function accrue(s, seconds) {
-+  if (!s.proofs.length || !seconds) return;
-+  ratesFor(s).forEach((rate, i) => {
-+    const w = s.worlds[i], k = w.focus, delta = rate[k] * seconds;
-+    w.produced = bounded(w.produced + delta);
-+    s.outputs[k] = bounded(s.outputs[k] + delta);
-+  });
-+}
-+export function advanceWorlds(state, seconds) {
-+  const s = normalizeWorldState(state);
-+  let dt = bounded(seconds, MAX_ELAPSED_SECONDS);
-+  if (!dt) return s;
-+  const e = s.experiment;
-+  if (e) {
-+    const before = Math.min(dt, e.remaining);
-+    accrue(s, before);
-+    e.remaining -= before;
-+    dt -= before;
-+    if (e.remaining <= 1e-9) {
-+      const p = byId(e.protocol);
-+      const success = e.allocation >= p.low && e.allocation <= p.high;
-+      s.lastResult = result(p, success);
-+      if (success && !s.proofs.includes(p.id)) {
-+        s.proofs.push(p.id);
-+        for (const w of s.worlds) if (!w.law) w.law = p.id;
-+      }
-+      s.experiment = null;
-+    }
-+  }
-+  accrue(s, dt);
-+  return s;
-+}
-+export function actWorld(state, action, context = {}) {
-+  const s = normalizeWorldState(state);
-+  const done = (ok, code, message) => ({ ok, code, message, state: s });
-+  if (context?.escaped !== true) return done(false, 'escape_required', '첫 폭발 후에 열립니다.');
-+  if (action?.type === 'start') {
-+    const p = byId(action.protocol);
-+    if (!p || !allocationOK(action.allocation)) return done(false, 'invalid_input', '전력 배분은 0~100 사이 정수로 정하세요.');
-+    if (s.proofs.includes(p.id)) return done(false, 'already_verified', '이미 검증한 법칙입니다.');
-+    if (s.experiment) return done(false, 'busy', '진행 중인 실험이 끝나야 합니다.');
-+    s.experiment = { protocol: p.id, allocation: action.allocation, remaining: p.seconds, total: p.seconds };
-+    return done(true, 'started', `${p.name} 검증을 시작했습니다.`);
-+  }
-+  if (action?.type === 'create') {
-+    if (!s.stabilized) return done(false, 'core_required', '계시를 안정화하면 새 세계 슬롯이 열립니다.');
-+    if (s.worlds.length >= 3) return done(false, 'slot_limit', '세계 슬롯 3개를 모두 사용 중입니다.');
-+    if (!s.proofs.includes(action.law) || !focusOK(action.focus))
-+      return done(false, 'invalid_configuration', '검증된 법칙과 생산할 자원을 선택하세요.');
-+    s.worlds.push({ id: 2, law: action.law, focus: action.focus, produced: 0 });
-+    return done(true, 'created', '세 번째 하위 세계가 가동되었습니다.');
-+  }
-+  if (action?.type === 'configure') {
-+    if (!s.proofs.length) return done(false,'proof_required','법칙 하나를 먼저 검증하세요.');
-+    if (!s.worlds.some(w => w.id === action.world) || !s.proofs.includes(action.law) || !focusOK(action.focus))
-+      return done(false,'invalid_configuration','검증된 법칙과 생산할 자원을 선택하세요.');
-+    const w = s.worlds[action.world];
-+    w.law = action.law; w.focus = action.focus;
-+    return done(true,'configured','세계 설정을 적용했습니다.');
-+  }
-+  if (action?.type === 'stabilize') {
-+    if (s.stabilized) return done(false,'already_stabilized','이미 안정화한 계시입니다.');
-+    if (!ready(s)) return done(false,'requirements','법칙 3종과 징조·계시록 각 100개가 필요합니다.');
-+    s.stabilized = true;
-+    return done(true,'stabilized','두 세계의 징조와 계시록으로 계시를 안정화했습니다.');
-+  }
-+  return done(false,'unknown_action','지원하지 않는 동작입니다.');
-+}
-+
-+// Use the same actions as ordinary play to produce a consistent review checkpoint.
-+export function createCompletedWorldReview() {
-+  const context = { escaped: true };
-+  let state = createWorldState();
-+  for (const p of PROTOCOLS) {
-+    state = actWorld(state, {
-+      type: 'start', protocol: p.id, allocation: Math.floor((p.low + p.high) / 2)
-+    }, context).state;
-+    state = advanceWorlds(state, p.seconds);
-+  }
-+  state = actWorld(state, { type: 'configure', world: 1, law: 'conservation', focus: 'archive' }, context).state;
-+  state = advanceWorlds(state, 30);
-+  return actWorld(state, { type: 'stabilize' }, context).state;
-+}
 diff --git a/src/resource-graph.mjs b/src/resource-graph.mjs
 new file mode 100644
 index 0000000000000000000000000000000000000000..f0276032bda649b823feebb0e2e53f12d456f3d4
