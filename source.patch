@@ -1,6 +1,6 @@
 diff --git a/build/mobile-files.cjs b/build/mobile-files.cjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..d5887850f2f5063d3b98a9b318a5feb9d8254a7f
+index 0000000000000000000000000000000000000000..ec083589f2605ca33677393fc455152de6ad8aab
 --- /dev/null
 +++ b/build/mobile-files.cjs
 @@ -0,0 +1,28 @@
@@ -9933,10 +9933,10 @@ index 0000000000000000000000000000000000000000..1352d5a3bacb12fa44da6aa4d33d6419
 +</style>
 diff --git a/src/components/own-game/OperationsPanel.vue b/src/components/own-game/OperationsPanel.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..0788e7bd2176549ac8d6800b90560e29f891c330
+index 0000000000000000000000000000000000000000..06b03b7451b3f76e791e57a4d1bbcfc6a81b9938
 --- /dev/null
 +++ b/src/components/own-game/OperationsPanel.vue
-@@ -0,0 +1,651 @@
+@@ -0,0 +1,649 @@
 +<script>
 +import { DC } from "@/core/constants";
 +import { eternity } from "@/core/eternity";
@@ -10070,7 +10070,6 @@ index 0000000000000000000000000000000000000000..0788e7bd2176549ac8d6800b90560e29
 +          incoming: incoming.gt(0) ? display(incoming) : "",
 +          tier: d.tier, title: lanes[d.tier - 1], open, lockReason,
 +          count: display(d.amount),
-+          effective: Laitela.continuumActive && d.totalAmount.gt(d.amount) ? display(d.totalAmount) : "",
 +          mult: display(d.multiplier), group: d.boughtBefore10,
 +          target: d.tier <= skip ? "파괴력 출력" : `${lanes[d.tier - skip - 1]} 설치`,
 +          price: `${price} ${unit}`, priceShort: compactLiveValue(price), unit, quantity: count,
@@ -10326,8 +10325,7 @@ index 0000000000000000000000000000000000000000..0788e7bd2176549ac8d6800b90560e29
 +        </div>
 +        <div class="ops-count">
 +          <strong :title="'보유 ' + r.count">{{ compact(r.count) }}</strong>
-+          <small v-if="r.effective" :title="'연속 연산 적용 ' + r.effective">적용 {{ compact(r.effective) }}</small>
-+          <small v-else :title="r.incoming ? '실제 초당 +' + r.incoming : '생산 없음'">
++          <small :title="r.incoming ? '실제 초당 +' + r.incoming : '생산 없음'">
 +            {{ r.incoming ? '+' + compact(r.incoming) + '/s' : '0/s' }}
 +          </small>
 +        </div>
@@ -37806,7 +37804,7 @@ index 0000000000000000000000000000000000000000..2e258bcaf8264487cfb9a8137033da8b
 +export const unitProgress = value => (Number.isFinite(value) ? Math.max(0, Math.min(100, value * 100)) : 0);
 diff --git a/src/own-game/fit-numbers.mjs b/src/own-game/fit-numbers.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..48b8ab7b7838d35bd0b4b14e8b67d4c182a7635f
+index 0000000000000000000000000000000000000000..85055eaf71595de6cb29e581d36d7973bab35563
 --- /dev/null
 +++ b/src/own-game/fit-numbers.mjs
 @@ -0,0 +1,70 @@
@@ -39464,7 +39462,7 @@ index 0000000000000000000000000000000000000000..0ef458c5f9a5c363a706bd58e7d2398b
 +}
 diff --git a/src/own-game/steady.mjs b/src/own-game/steady.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..d89869d1fe89dbc0a7b637a56d123265d72ac137
+index 0000000000000000000000000000000000000000..b87e0d647bd7b51c4da542b79bc221dc22897738
 --- /dev/null
 +++ b/src/own-game/steady.mjs
 @@ -0,0 +1,68 @@
