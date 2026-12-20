@@ -2136,10 +2136,10 @@ index 0000000000000000000000000000000000000000..3ac7938ce80f369fcd3c520c365d7558
 +}
 diff --git a/public/own-game.css b/public/own-game.css
 new file mode 100644
-index 0000000000000000000000000000000000000000..262950d3b02d5dd62491c4ffbf092996ba3049ae
+index 0000000000000000000000000000000000000000..d8062190b678a12949a23e8d4623207d473a86c1
 --- /dev/null
 +++ b/public/own-game.css
-@@ -0,0 +1,596 @@
+@@ -0,0 +1,612 @@
 +/* 무한 비트 · process console. No dependency on legacy game themes. */
 +html:has(.own-shell), body:has(.own-shell) { margin:0; padding:0; width:100%; min-width:0; height:auto; min-height:100%; background:#14191a; overflow:visible; color-scheme:dark; }
 +html:has(.own-shell) { scrollbar-gutter:stable; }
@@ -2378,11 +2378,8 @@ index 0000000000000000000000000000000000000000..262950d3b02d5dd62491c4ffbf092996
 +.own-resource-ledger>div{display:grid;grid-template-columns:minmax(0,1fr);gap:0;border-bottom:1px solid #323038;padding:1px 0 3px;min-width:0}
 +.own-resource-ledger dt{font-size:12px;color:#bbb6c4;line-height:1.35}
 +.own-resource-ledger dd{font-size:clamp(13px,3.65vw,18px);font-weight:750;margin:0;color:#e8dbef;line-height:1.27;overflow-wrap:anywhere}
-+.own-resource-ledger [data-resource="ex"] dd{color:var(--own-ex-color,#efb761)}
-+.own-resource-ledger [data-resource="ep"] dd{color:var(--own-ep-color,#cda3ef)}
-+.own-resource-ledger [data-resource="shards"] dd,.own-resource-ledger [data-resource="remnants"] dd{color:#ff8ca4}
-+.own-resource-ledger [data-resource="rm"] dd,.own-resource-ledger [data-resource="signal"] dd{color:#81ddae}
-+.own-resource-ledger [data-resource="im"] dd,.own-resource-ledger [data-resource="archive"] dd{color:#81d5e5}
++.own-resource-ledger [data-resource="signal"] dd{color:#81ddae}
++.own-resource-ledger [data-resource="archive"] dd{color:#81d5e5}
 +.own-bit-balance{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 7px}
 +.own-bit-balance>span,.own-continuum-note{font-size:12px;color:var(--muted)!important}
 +.own-pause-banner{display:grid;gap:5px;padding:7px 8px;background:#31242a;border:1px solid #a47788;color:#f8e6ea;border-radius:4px;font-size:13px}
@@ -2537,10 +2534,10 @@ index 0000000000000000000000000000000000000000..262950d3b02d5dd62491c4ffbf092996
 +  color:var(--prestige,#ebbe74);font-variant-numeric:tabular-nums;font-size:12px;line-height:1.2;cursor:pointer}
 +.own-shell .own-prestige-tiles>button:disabled{color:color-mix(in srgb,var(--prestige,#ebbe74) 63%,#17151a);cursor:default}
 +.own-shell .own-prestige-tiles>button:only-child,.own-shell .own-prestige-tiles>button:is([data-prestige=collapse],[data-prestige=reality]){grid-column:1/-1}
-+.own-shell .own-prestige-tiles>button[data-prestige=transcend]{--prestige:#a979d2}
-+.own-shell .own-prestige-tiles>button[data-prestige=distortion]{--prestige:#8ab229}
-+.own-shell .own-prestige-tiles>button[data-prestige=boundary]{--prestige:#b2793c}
-+.own-shell .own-prestige-tiles>button[data-prestige=reality]{--prestige:#72c090}
++.own-shell .own-prestige-tiles>button[data-prestige=transcend]{--prestige:var(--color-eternity)}
++.own-shell .own-prestige-tiles>button[data-prestige=distortion]{--prestige:var(--color-dilation)}
++.own-shell .own-prestige-tiles>button:is([data-prestige=boundary],[data-prestige=escape]){--prestige:var(--color-infinity)}
++.own-shell .own-prestige-tiles>button[data-prestige=reality]{--prestige:var(--color-reality)}
 +.own-shell .own-prestige-tiles>button[data-prestige=collapse]{
 +  --collapse-reward:#d98a8a;
 +  background:#0d0c0f;color:#ddd4da;border:2px solid #b5545c;
@@ -2736,6 +2733,25 @@ index 0000000000000000000000000000000000000000..262950d3b02d5dd62491c4ffbf092996
 +.own-shell .own-summary.is-stacked .own-summary__rate{grid-column:2;line-height:14px;white-space:normal;overflow-wrap:anywhere}
 +.own-shell .own-summary--panel{margin:4px 0 6px}
 +.own-shell .own-summary-note{display:flex;justify-content:center;align-items:center;gap:6px;font-size:11px;color:var(--muted);margin:0}
++/* Currency colours follow the engine's colour coding (owner, 2026-12-21). The engine's own variables with its dark
++   theme values (public/stylesheets/styles.css :root and .t-dark; the shell does not load that stylesheet).
++   Replicanti has no engine variable: the engine's replicanti accent (#2196f3, metro #03a9f4). The engine writes
++   imaginary machines inside the reality machine text; the "i" part uses the engine's light reality tone.
++   A colour picked in 설정 (파괴력, EX, BP) still wins. */
++.own-shell{--color-antimatter:#2196f3;--color-infinity:#ff9800;--color-eternity:#b341e0;--color-dilation:#64dd17;
++  --color-reality:#0ba00e;--color-reality-light:#d5ffd7;--color-pelle--base:crimson;--color-laitela--accent:#fff;
++  --own-replicanti:#03a9f4}
++.own-shell :is(.own-summary,.own-resource-ledger) [data-resource="antimatter"] .own-summary__value{color:var(--own-energy-color,var(--color-antimatter))}
++.own-shell :is(.own-summary,.own-resource-ledger) [data-resource="ex"] :is(.own-summary__value,dd:not(.own-resource-flow)){color:var(--own-ex-color,var(--color-infinity))}
++.own-shell :is(.own-summary,.own-resource-ledger) :is([data-resource="ep"],[data-resource="time"]) :is(.own-summary__value,dd:not(.own-resource-flow)){color:var(--own-ep-color,var(--color-eternity))}
++.own-shell :is(.own-summary,.own-resource-ledger) [data-resource="power"] :is(.own-summary__value,dd:not(.own-resource-flow)){color:var(--color-infinity)}
++.own-shell :is(.own-summary,.own-resource-ledger) :is([data-resource="rm"],[data-resource="perks"]) :is(.own-summary__value,dd:not(.own-resource-flow)){color:var(--color-reality)}
++.own-shell :is(.own-summary,.own-resource-ledger) [data-resource="im"] :is(.own-summary__value,dd:not(.own-resource-flow)),
++.own-shell .own-summary__imag{color:var(--color-reality-light)}
++.own-shell :is(.own-summary,.own-resource-ledger) :is([data-resource="tachyon"],[data-resource="distortion"]) :is(.own-summary__value,dd:not(.own-resource-flow)){color:var(--color-dilation)}
++.own-shell :is(.own-summary,.own-resource-ledger) [data-resource="replication"] :is(.own-summary__value,dd:not(.own-resource-flow)){color:var(--own-replicanti)}
++.own-shell :is(.own-summary,.own-resource-ledger) :is([data-resource="shards"],[data-resource="remnants"]) :is(.own-summary__value,dd:not(.own-resource-flow)){color:var(--color-pelle--base)}
++.own-shell :is(.own-summary,.own-resource-ledger) :is([data-resource="darkMatter"],[data-resource="darkEnergy"],[data-resource="singularities"]) :is(.own-summary__value,dd:not(.own-resource-flow)){color:var(--color-laitela--accent)}
 diff --git a/public/own-mark.svg b/public/own-mark.svg
 new file mode 100644
 index 0000000000000000000000000000000000000000..ae752dd6d0dee49004528399269ae928bc326392
@@ -6807,7 +6823,7 @@ index 488b2afacf09ad0cc124e03c257951b6c0fdac25..145fbc8493058876fce173c335d6a0d9
  </template>
 diff --git a/src/components/modals/help-ko.js b/src/components/modals/help-ko.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..698326eda3aeab78062a00ebdd12c9a558396ba6
+index 0000000000000000000000000000000000000000..9d1b85fd1eb70a527b3d5577ea826f7455a88577
 --- /dev/null
 +++ b/src/components/modals/help-ko.js
 @@ -0,0 +1,51 @@
@@ -6818,7 +6834,7 @@ index 0000000000000000000000000000000000000000..698326eda3aeab78062a00ebdd12c9a5
 +  Customization: ["화면 설정", "설정의 화면 탭에서 테마, 숫자 표기, 애니메이션과 확인창을 바꿀 수 있어요. 폰에서는 하단 메뉴를 사용하세요."],
 +  "Offline Progress": ["오프라인 진행", "게임을 닫았던 시간의 진행을 근사 계산해요. 계산 횟수가 많으면 정밀해지지만 로딩이 길어질 수 있어요. 자동 구매는 실제 시간 간격을 따르므로 온라인과 결과가 다를 수 있어요."],
 +  "Effect Stacking": ["효과 중첩", "효과는 더하기, 곱하기, 지수 순서로 적용해요. 같은 종류의 배율은 곱하고, 명시적으로 기존 효과를 대체하는 강화는 중첩하지 않아요."],
-+  "Common Abbreviations": ["기호와 단위", "bₙ은 n단 연산기, EX는 폭발 포인트, BP는 대폭발 포인트, TT는 시간 정리예요. C·IC·EC는 일반·무한·대폭발 도전 번호예요."],
++  "Common Abbreviations": ["기호와 단위", "bₙ은 n단 연산기, EX는 폭발 포인트, BP는 대폭발 포인트, RM은 초신성 핵이에요. 가상 파괴력(iM)은 초신성 핵 줄에 'RM + iMi'처럼 함께 표시돼요. TT는 시간 정리예요. C·IC·EC는 일반·무한·대폭발 도전 번호예요."],
 +  "Antimatter Dimensions": ["연산기", "b₁은 파괴력을, 그보다 높은 단계는 바로 아래 단계의 연산기를 생산해요. 한 단계에서 10개를 구매할 때마다 생산 배율과 가격이 올라요."],
 +  Tickspeed: ["틱스피드", "틱스피드 구매는 연산기의 생산 속도를 높여요. 연쇄를 확장하면 틱스피드 강화 효과가 달라져요."],
 +  "Dimension Boosts": ["재점화", "재점화는 기본 연산을 초기화하는 대신 생산 배율을 올리고, 초기 재점화는 더 높은 단계의 연산기를 해금해요. 보유한 강화에 따라 일부 항목이 유지돼요."],
@@ -6838,7 +6854,7 @@ index 0000000000000000000000000000000000000000..698326eda3aeab78062a00ebdd12c9a5
 +  "Time Studies": ["시간 연구", "시간 정리(TT)로 연구 트리의 연결된 항목을 구매해요. 트리를 저장하거나 불러올 수 있고, 재설정을 예약하면 다음 대폭발에서 연구를 초기화해요."],
 +  "Eternity Challenges": ["대폭발 도전", "시간 연구로 도전을 해금하고 정해진 EX 목표를 달성하세요. 반복 완료할수록 보상과 목표가 높아지며, 최대 5회까지 보상이 늘어요."],
 +  "Time Dilation": ["시간 팽창", "시간 팽창 중에는 일부 배율이 약해져요. 이 상태에서 대폭발해 타키온 입자를 얻고, 입자로 생산한 팽창된 시간을 강화에 써요."],
-+  Reality: ["초신성", "현실 연구를 해금하고 요구 조건을 달성한 뒤 초신성으로 넘어가요. 현실 기계와 문양 등 새 보상으로 다음 진행을 강화해요."],
++  Reality: ["초신성", "현실 연구를 해금하고 요구 조건을 달성한 뒤 초신성으로 넘어가요. 초신성 핵 (RM)과 인장 등 새 보상으로 다음 진행을 강화해요."],
 +  Glyphs: ["문양", "초신성을 마칠 때 문양을 얻어요. 문양의 종류, 레벨, 희귀도와 효과를 보고 빈 슬롯에 장착하세요."],
 +  Perks: ["특전", "특전 점수로 연결된 특전을 해금해요. 특전마다 진행과 자동화에 다른 편의를 제공해요."],
 +  "Automator Overview": ["자동화 스크립트", "반복되는 조작을 게임의 명령어로 작성할 수 있어요. 버튼으로 실행·중지할 수 있으며 문법과 명령어는 원래 표기를 사용해요."],
@@ -8906,13 +8922,53 @@ index 0000000000000000000000000000000000000000..9e60ab0d9634792f096c0e176d967c5c
 +.dp-automation { margin:5px 0 0; text-align:center; font-size:12px; color:#d0c9d1; }
 +.dp-automation div { display:flex; justify-content:center; flex-wrap:wrap; gap:4px; padding:4px 0; }
 +</style>
+diff --git a/src/components/own-game/EffectText.vue b/src/components/own-game/EffectText.vue
+new file mode 100644
+index 0000000000000000000000000000000000000000..fefb38dfd5a8465ca03e9f8a7677c332956b3a0f
+--- /dev/null
++++ b/src/components/own-game/EffectText.vue
+@@ -0,0 +1,33 @@
++<script>
++// An effect line such as "현재 ×3.02e131 → 다음 ×1.45e132" that never leaves its card (owner phone, 2026-12-21).
++// The line is split at each arrow into parts that stay whole; parts wrap onto the next line at the arrow when the
++// card is too narrow, and a part wider than the card on its own shrinks through fit-numbers (never below its
++// shared minimum) and only then breaks inside. The parts are fixed elements, so values updating never add or
++// remove nodes unless the arrow itself appears or disappears.
++export default {
++  name: "EffectText",
++  props: {
++    text: { type: [String, Number], default: "" },
++    // The element the line replaces (em, small, strong, span...), so it stays the card's own grid or flex item.
++    tag: { type: String, default: "span" },
++  },
++  computed: {
++    parts() {
++      const pieces = String(this.text ?? "").split(/\s*→\s*/u);
++      return pieces.map((piece, index) => (index === 0 ? piece : `→ ${piece}`));
++    },
++  },
++};
++</script>
++
++<template>
++  <!-- A plain space between parts gives the browser its break point at the arrow. -->
++  <component :is="tag" class="own-effect-text"><template v-for="(part, index) in parts">{{ index ? " " : "" }}<span
++    :key="index" class="own-effect-text__part">{{ part }}</span></template></component>
++</template>
++
++<style>
++/* min-width:0 lets a grid or flex card keep its width; parts are capped at the line's width. */
++.own-effect-text { min-width:0; max-width:100%; white-space:normal !important; overflow-wrap:normal; }
++.own-effect-text__part { display:inline-block; max-width:100%; white-space:nowrap; vertical-align:top; }
++</style>
 diff --git a/src/components/own-game/ExpansionPanels.vue b/src/components/own-game/ExpansionPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..0b027379127cd55e0d0afbdd33e3b8947f0ea42b
+index 0000000000000000000000000000000000000000..8b0f65f15345aa770ee2e560b55a3b68c3c2741c
 --- /dev/null
 +++ b/src/components/own-game/ExpansionPanels.vue
-@@ -0,0 +1,1148 @@
+@@ -0,0 +1,1149 @@
 +<script>
++import EffectText from "./EffectText";
 +import { formatWallet, gameProductionPause } from "@/own-game/production-status.mjs";
 +import { productionMeter } from "@/own-game/production-meter.mjs";
 +import { compactLiveValue } from "@/own-game/layout-number.mjs";
@@ -9020,7 +9076,7 @@ index 0000000000000000000000000000000000000000..0b027379127cd55e0d0afbdd33e3b894
 +
 +export default {
 +  name: "ExpansionPanels",
-+  components: { StudyAtlasBoard },
++  components: { StudyAtlasBoard, EffectText },
 +  props: {
 +    panel: { type: String, required: true },
 +    scope: { type: String, default: "" },
@@ -9583,7 +9639,7 @@ index 0000000000000000000000000000000000000000..0b027379127cd55e0d0afbdd33e3b894
 +          <button v-for="c in view.cards.slice(2)" :key="c.id" type="button" :data-upgrade="c.id"
 +                  :data-purchased="c.bought" :disabled="!c.active" @click="buy(c.id)">
 +            <b>{{ c.name }}</b><small>{{ c.detail }}</small>
-+            <em class="xp-effect">{{ c.effect }}</em>
++            <EffectText tag="em" class="xp-effect" :text="c.effect" />
 +            <strong>{{ c.charged ? '충전 완료' : c.charge ? '충전' : c.bought ? '구매 완료' : c.gated ? '선행 필요' : c.price }}</strong>
 +          </button>
 +        </div>
@@ -9593,7 +9649,7 @@ index 0000000000000000000000000000000000000000..0b027379127cd55e0d0afbdd33e3b894
 +          <button v-for="c in view.cards" :key="c.id" type="button" :data-upgrade="c.id" :data-purchased="c.bought" :data-inert="c.inert"
 +                  :disabled="!c.active" @click="buy(c.id)">
 +            <b>{{ c.name }}</b><small>{{ c.detail }}</small>
-+            <em class="xp-effect">{{ c.effect }}</em>
++            <EffectText tag="em" class="xp-effect" :text="c.effect" />
 +            <strong>{{ c.inert ? "비활성" : c.bought ? "구매 완료" : c.capped ? "한도" : c.price }}</strong>
 +          </button>
 +        </div>
@@ -9718,7 +9774,7 @@ index 0000000000000000000000000000000000000000..0b027379127cd55e0d0afbdd33e3b894
 +                <button type="button" class="xp-dilation-plate xp-native-plate" :data-upgrade="c.id" :data-repeat="String(c.repeat)"
 +                  :data-state="purchaseState(c)" :data-extra="String(row.id === 'doom-single')" :disabled="!c.active" :title="c.detail" @click="buy(c.id)">
 +                  <b>{{ c.name }}</b><span>{{ c.detail }}</span>
-+                  <strong v-if="c.effect" class="xp-dilation-effect">{{ c.effect }}</strong>
++                  <EffectText v-if="c.effect" tag="strong" class="xp-dilation-effect" :text="c.effect" />
 +                  <small v-if="c.inert">Armageddon 중 비활성</small><small v-else-if="c.bought">{{ c.price }} DT</small>
 +                  <small v-else-if="c.capped">한도 · {{ c.count }}회</small>
 +                  <small v-else>{{ c.price }} DT</small>
@@ -10833,10 +10889,10 @@ index 0000000000000000000000000000000000000000..06d86e5048360ca4bb8ee0173575eed3
 +</style>
 diff --git a/src/components/own-game/OwnGameShell.vue b/src/components/own-game/OwnGameShell.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..1b8799f48a22a5852e4d983d8022aa65dab44515
+index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c29e21add3
 --- /dev/null
 +++ b/src/components/own-game/OwnGameShell.vue
-@@ -0,0 +1,975 @@
+@@ -0,0 +1,981 @@
 +<script>
 +import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import OperationsPanel from "./OperationsPanel";
@@ -10948,7 +11004,7 @@ index 0000000000000000000000000000000000000000..1b8799f48a22a5852e4d983d8022aa65
 +    },
 +    summaryRows() {
 +      const rate = this.production === "0.00" || this.production === "0" ? "0/s" : `+${compactLiveValue(this.production)}/s`;
-+      return [...this.headlineWallet.map(r => ({ id: r.id, label: r.label, value: r.value, flow: r.flow, trend: r.trend,
++      return [...this.headlineWallet.map(r => ({ id: r.id, label: r.label, value: r.value, imag: r.imag, flow: r.flow, trend: r.trend,
 +        title: [r.flow, r.source].filter(Boolean).join(" · ") })),
 +      { id: "antimatter", label: "파괴력", value: this.energy, flow: rate, trend: null,
 +        title: this.pauseText || `생산 ${this.production}/s` }];
@@ -11004,6 +11060,10 @@ index 0000000000000000000000000000000000000000..1b8799f48a22a5852e4d983d8022aa65
 +      if (isSnapshotLane) return "구간 저장 · 별도 저장";
 +      return this.laneSpeed > 1 ? `초고속 ×${this.laneSpeed.toLocaleString("ko-KR")} · 별도 저장` : "일반 저장";
 +    },
++  },
++  watch: {
++    // Fit numbers on the first frame of a newly opened panel too, not only on the next 300 ms tick.
++    selectedSub() { this.$nextTick(() => window.requestAnimationFrame(() => fitNumbers(this.$el))); },
 +  },
 +  mounted() {
 +    this.update();
@@ -11328,7 +11388,7 @@ index 0000000000000000000000000000000000000000..1b8799f48a22a5852e4d983d8022aa65
 +        add("remnants","잔해",Currency.remnants.value);
 +      }
 +      if (reality) {
-+        add("rm","초신성 핵",Currency.realityMachines.value);
++        add("rm","초신성 핵 (RM)",Currency.realityMachines.value);
 +        add("perks","특전점",Currency.perkPoints.value);
 +      }
 +      if (MachineHandler.isIMUnlocked) add("im","가상 파괴력",Currency.imaginaryMachines.value);
@@ -11576,7 +11636,8 @@ index 0000000000000000000000000000000000000000..1b8799f48a22a5852e4d983d8022aa65
 +        <summary aria-label="전체 자원">자원 <small>+{{ walletSummary.extra.length }}</small></summary>
 +        <dl class="own-resource-ledger own-resource-ledger--extra" aria-label="나머지 해금 자원">
 +          <div v-for="resource in walletSummary.extra" :key="resource.id" :data-resource="resource.id">
-+            <dt>{{ resource.label }}</dt><dd :title="resource.value">{{ compact(resource.value) }}</dd>
++            <dt>{{ resource.label }}</dt><dd :title="resource.value">{{ compact(resource.value) }}<span
++              v-if="resource.imag" class="own-summary__imag"> + {{ compact(resource.imag) }}i</span></dd>
 +            <dd class="own-resource-flow" :data-trend="resource.trend" :title="resource.source">{{ resource.flow }}</dd>
 +          </div>
 +        </dl>
@@ -11620,7 +11681,8 @@ index 0000000000000000000000000000000000000000..1b8799f48a22a5852e4d983d8022aa65
 +          aria-label="주요 자원과 초당 생산량">
 +        <div v-for="row in summaryRows" :key="row.id" class="own-summary__row" :data-resource="row.id">
 +          <dt>{{ row.label }}</dt>
-+          <dd class="own-summary__value" :title="row.value">{{ compact(row.value) }}</dd>
++          <dd class="own-summary__value" :title="row.imag ? `${row.value} + ${row.imag}i` : row.value">{{ compact(row.value) }}<span
++            v-if="row.imag" class="own-summary__imag"> + {{ compact(row.imag) }}i</span></dd>
 +          <dd class="own-summary__rate" :data-trend="row.trend" :title="row.title">{{ row.flow }}</dd>
 +        </div>
 +      </dl>
@@ -11814,11 +11876,12 @@ index 0000000000000000000000000000000000000000..1b8799f48a22a5852e4d983d8022aa65
 +</template>
 diff --git a/src/components/own-game/PerkCircuit.vue b/src/components/own-game/PerkCircuit.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..f7625a2bdc655314f80269f4472a8b4e070abaa8
+index 0000000000000000000000000000000000000000..a7834e45827726f91fa1c1b7f3cce3892ff6fcc1
 --- /dev/null
 +++ b/src/components/own-game/PerkCircuit.vue
-@@ -0,0 +1,107 @@
+@@ -0,0 +1,109 @@
 +<script>
++import EffectText from "./EffectText";
 +const COLORS = Object.freeze({
 +  ANTIMATTER:"#65b772", INFINITY:"#c99745", ETERNITY:"#896ac8", DILATION:"#a8bd48",
 +  REALITY:"#56b678", AUTOMATION:"#d75550", ACHIEVEMENT:"#cbbb56",
@@ -11826,6 +11889,7 @@ index 0000000000000000000000000000000000000000..f7625a2bdc655314f80269f4472a8b4e
 +const color = row => row.suppressed ? "#9d4454" : COLORS[row.family] || "#8a8794";
 +export default {
 +  name:"PerkCircuit",
++  components:{ EffectText },
 +  props:{ rows:{type:Array,required:true} },
 +  data:()=>({zoom:1,width:0,observer:null}),
 +  computed:{
@@ -11896,7 +11960,7 @@ index 0000000000000000000000000000000000000000..f7625a2bdc655314f80269f4472a8b4e
 +                  :disabled="!n.row.available" :title="[n.row.name, n.row.effect, caption(n.row)].filter(Boolean).join(' · ')"
 +                  :aria-label="[n.row.name, n.row.effect, caption(n.row)].filter(Boolean).join(' · ')" @click="$emit('buy',n.row)">
 +            <span class="perk-circuit__tag">{{ n.row.code }}</span>
-+            <b>{{ n.row.name }}</b><em v-if="n.row.effect" class="perk-circuit__effect">{{ n.row.effect }}</em><small>{{ caption(n.row) }}</small>
++            <b>{{ n.row.name }}</b><EffectText v-if="n.row.effect" tag="em" class="perk-circuit__effect" :text="n.row.effect" /><small>{{ caption(n.row) }}</small>
 +          </button>
 +        </div>
 +      </div>
@@ -12076,11 +12140,12 @@ index 0000000000000000000000000000000000000000..46be8f19436386ed478c99cf96fbcb94
 +</style>
 diff --git a/src/components/own-game/RealityUpgradeDeck.vue b/src/components/own-game/RealityUpgradeDeck.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..0819fe5b8a95c23723d3c9215deb9f7a53a43198
+index 0000000000000000000000000000000000000000..9565930e55bc8ccb60662f355022a3c8d53645da
 --- /dev/null
 +++ b/src/components/own-game/RealityUpgradeDeck.vue
-@@ -0,0 +1,204 @@
+@@ -0,0 +1,205 @@
 +<script>
++import EffectText from "./EffectText";
 +import { effectLine } from "@/own-game/upgrade-effect.mjs";
 +import EffectDisplay from "@/components/EffectDisplay";
 +import { REAL_LABELS, VIRTUAL_LABELS } from "@/own-game/seal-panel-labels.mjs";
@@ -12090,7 +12155,7 @@ index 0000000000000000000000000000000000000000..0819fe5b8a95c23723d3c9215deb9f7a
 +
 +export default {
 +  name: "RealityUpgradeDeck",
-+  components: { EffectDisplay },
++  components: { EffectDisplay, EffectText },
 +  props: {
 +    mode: { type: String, required: true },
 +    canAct: { type: Function, required: true },
@@ -12201,7 +12266,7 @@ index 0000000000000000000000000000000000000000..0819fe5b8a95c23723d3c9215deb9f7a
 +            <span :id="mode + '-upgrade-info-' + row.id" class="rup-description">
 +              <span class="rup-effect" :class="{ 'rup-inactive': row.suppressed }">{{ row.description }}</span>
 +              <span v-if="row.requirement" class="rup-requirement">{{ row.requirement }}</span>
-+              <span v-if="row.unlock && row.effect" class="rup-value" :class="{ 'rup-inactive': row.suppressed }">{{ row.effect }}</span>
++              <EffectText v-if="row.unlock && row.effect" class="rup-value" :class="{ 'rup-inactive': row.suppressed }" :text="row.effect" />
 +              <small v-if="row.repeating && !row.config.formatEffect">구매 {{ row.amount }}회</small>
 +              <strong v-if="row.showCost">가격 {{ row.cost }} {{ currencyName }}</strong>
 +              <small v-if="row.status" class="rup-status">{{ row.status }}</small>
@@ -12352,11 +12417,12 @@ index 0000000000000000000000000000000000000000..c532bbdbe8c5e3fa36cd96a3d0d655f6
 +</style>
 diff --git a/src/components/own-game/RegionFinalPanels.vue b/src/components/own-game/RegionFinalPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..250e03815a71d45fbd5fc05157f90f79b10c1f6a
+index 0000000000000000000000000000000000000000..85bbeef554602979828775e97fe1bc6964e49761
 --- /dev/null
 +++ b/src/components/own-game/RegionFinalPanels.vue
-@@ -0,0 +1,1035 @@
+@@ -0,0 +1,1036 @@
 +<script>
++import EffectText from "./EffectText";
 +import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import ProtocolMark from "./ProtocolMark";
 +import WorldEmblem from "@/components/tabs/celestial-navigation/WorldEmblem";
@@ -12433,7 +12499,7 @@ index 0000000000000000000000000000000000000000..250e03815a71d45fbd5fc05157f90f79
 +
 +export default {
 +  name: "RegionFinalPanels",
-+  components: { ProtocolMark, WorldEmblem },
++  components: { ProtocolMark, WorldEmblem, EffectText },
 +  props: {
 +    panel: { type: String, required: true },
 +    scope: { type: String, default: "" },
@@ -13071,7 +13137,7 @@ index 0000000000000000000000000000000000000000..250e03815a71d45fbd5fc05157f90f79
 +              <div class="fr-upgrid fr-gen-items">
 +                <button v-for="u in generator" :key="u.id" type="button" :disabled="!u.can || collapse.closed"
 +                        :data-state="u.capped ? 'bought' : u.can ? 'ready' : 'locked'" @click="collapseActions('generator-buy', u.id)">
-+                  <strong>{{ u.name }}</strong><small v-if="u.effect">현재 {{ u.effect }}{{ u.nextEffect ? " → 다음 " + u.nextEffect : "" }}</small>
++                  <strong>{{ u.name }}</strong><EffectText v-if="u.effect" tag="small" :text="`현재 ${u.effect}${u.nextEffect ? ` → 다음 ${u.nextEffect}` : ''}`" />
 +                  <small>{{ u.cost }} {{ u.currency }}</small>
 +                </button>
 +              </div>
@@ -13132,7 +13198,7 @@ index 0000000000000000000000000000000000000000..250e03815a71d45fbd5fc05157f90f79
 +              <button v-for="u in repeats" :key="u.id" type="button" :disabled="!u.can || collapse.closed"
 +                      :data-state="u.capped ? 'bought' : u.can ? 'ready' : 'locked'" @click="collapseActions('buy', u.id)">
 +                <strong>{{ u.name }}</strong>
-+                <small>{{ u.capped ? "상한: " + u.effect : "현재: " + u.effect + (u.nextEffect ? " → " + u.nextEffect : "") }}</small>
++                <EffectText tag="small" :text="u.capped ? '상한: ' + u.effect : '현재: ' + u.effect + (u.nextEffect ? ' → ' + u.nextEffect : '')" />
 +                <small v-if="!u.capped">비용: {{ u.cost }} 현실 파편</small>
 +              </button>
 +            </div>
@@ -13393,11 +13459,12 @@ index 0000000000000000000000000000000000000000..250e03815a71d45fbd5fc05157f90f79
 +</style>
 diff --git a/src/components/own-game/RegionFirstPanels.vue b/src/components/own-game/RegionFirstPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..95046770113bd8d5b1f1b95422859ec1c992cb55
+index 0000000000000000000000000000000000000000..9bca22da10686dfa86f3f3bb3a4ab0c160049b93
 --- /dev/null
 +++ b/src/components/own-game/RegionFirstPanels.vue
-@@ -0,0 +1,965 @@
+@@ -0,0 +1,966 @@
 +<script>
++import EffectText from "./EffectText";
 +import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import ProtocolMark from "./ProtocolMark";
 +import WorldEmblem from "@/components/tabs/celestial-navigation/WorldEmblem";
@@ -13511,7 +13578,7 @@ index 0000000000000000000000000000000000000000..95046770113bd8d5b1f1b95422859ec1
 +
 +export default {
 +  name: "RegionFirstPanels",
-+  components: { ProtocolMark, RegionExplorerMap, SealNeonMark, WorldEmblem },
++  components: { ProtocolMark, RegionExplorerMap, SealNeonMark, WorldEmblem, EffectText },
 +  props: {
 +    panel: { type: String, required: true },
 +    scope: { type: String, default: "" },
@@ -13840,7 +13907,7 @@ index 0000000000000000000000000000000000000000..95046770113bd8d5b1f1b95422859ec1
 +          <button v-for="row in view.rows" :key="row.key" type="button" class="rf-stock rf-store-plate"
 +                  :data-mode="row.owned ? 'owned' : row.enabled ? 'buy' : 'locked'" :disabled="!row.enabled"
 +                  @click="buy(row)">
-+            <b>{{ row.title }}</b><span>{{ row.effect }}</span><small v-if="row.current">{{ row.current }}</small>
++            <b>{{ row.title }}</b><EffectText :text="row.effect" /><small v-if="row.current">{{ row.current }}</small>
 +            <small class="rf-store-result">{{ row.owned ? row.reason : row.price }}</small>
 +            <small v-if="!row.owned && row.reason" class="rf-store-reason">{{ row.reason }}</small>
 +          </button>
@@ -13899,7 +13966,7 @@ index 0000000000000000000000000000000000000000..95046770113bd8d5b1f1b95422859ec1
 +          <button v-for="row in view.rows" :key="row.key" type="button" class="rf-stock rf-store-plate"
 +                  :data-mode="row.owned ? 'owned' : row.enabled ? 'buy' : 'locked'" :disabled="!row.enabled"
 +                  @click="buy(row)">
-+            <b>{{ row.title }}</b><span v-if="row.effect">{{ row.effect }}</span><span class="rf-store-result">{{ row.owned ? '구매 완료' : row.price }}</span>
++            <b>{{ row.title }}</b><EffectText v-if="row.effect" :text="row.effect" /><span class="rf-store-result">{{ row.owned ? '구매 완료' : row.price }}</span>
 +            <small v-if="!row.owned && !row.enabled" class="rf-store-reason">잔해 조각 부족</small>
 +          </button>
 +        </div>
@@ -13959,7 +14026,7 @@ index 0000000000000000000000000000000000000000..95046770113bd8d5b1f1b95422859ec1
 +      <div class="rf-grid rf-archive-upgrades">
 +        <button v-for="row in view.rows" :key="row.key" type="button" class="rf-stock"
 +                :data-mode="row.owned ? 'owned' : row.enabled ? 'buy' : 'locked'" :disabled="!row.enabled" @click="buy(row)">
-+          <b>{{ row.title }}</b><span>{{ row.effect }}</span><small>{{ row.price }}</small>
++          <b>{{ row.title }}</b><EffectText :text="row.effect" /><small>{{ row.price }}</small>
 +          <small v-if="row.owned" class="rf-purchase-state">구매 완료</small>
 +        </button>
 +      </div>
@@ -14040,7 +14107,7 @@ index 0000000000000000000000000000000000000000..95046770113bd8d5b1f1b95422859ec1
 +        <div class="rf-grid">
 +          <article v-for="item in view.rewards" :key="item.key" class="rf-stock"
 +            :data-mode="item.suppressed ? 'suppressed' : item.active ? 'owned' : 'locked'">
-+            <b>{{ item.count }}개 완료</b><span>{{ item.effect }}</span>
++            <b>{{ item.count }}개 완료</b><EffectText :text="item.effect" />
 +          </article>
 +        </div>
 +      </section>
@@ -38400,10 +38467,10 @@ index 0000000000000000000000000000000000000000..2e258bcaf8264487cfb9a8137033da8b
 +export const unitProgress = value => (Number.isFinite(value) ? Math.max(0, Math.min(100, value * 100)) : 0);
 diff --git a/src/own-game/fit-numbers.mjs b/src/own-game/fit-numbers.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..85055eaf71595de6cb29e581d36d7973bab35563
+index 0000000000000000000000000000000000000000..2ba46d7296a2e48bb8baa12be2a2a0755d412db7
 --- /dev/null
 +++ b/src/own-game/fit-numbers.mjs
-@@ -0,0 +1,70 @@
+@@ -0,0 +1,72 @@
 +// Numbers are never cut off. A few times a second this shrinks the font of any number element that is wider
 +// than its box (down to MIN of its own size); if it still does not fit, the element may wrap instead of clipping.
 +// Elements marked data-fit-manual size themselves (the summary, whose reserved widths are in ch).
@@ -38436,7 +38503,9 @@ index 0000000000000000000000000000000000000000..85055eaf71595de6cb29e581d36d7973
 +  for (const el of candidates(root)) {
 +    const fitted = el.dataset.fitBase !== undefined;
 +    const length = el.textContent.length;
-+    if (fitted && el.clientWidth === Number(el.dataset.fitBox)) {
++    // A kept size must still fit: Vue can reuse a fitted element for other text of the same length (another
++    // panel's value), which used to stay cut until its length changed.
++    if (fitted && el.clientWidth === Number(el.dataset.fitBox) && !overflows(el)) {
 +      const reserved = Number(el.dataset.fitLen);
 +      if (length === reserved) {
 +        el.dataset.fitAt = String(now);
@@ -38916,7 +38985,7 @@ index 0000000000000000000000000000000000000000..9e3a732f2fbacc3e20af46b37c8e0368
 +}
 diff --git a/src/own-game/graph-store-series.mjs b/src/own-game/graph-store-series.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..86c6d4591de6b7c459dcc1a529c0352f7203a25d
+index 0000000000000000000000000000000000000000..9b419484fbcfa2d3a1f9e7c1a92684a27e053c75
 --- /dev/null
 +++ b/src/own-game/graph-store-series.mjs
 @@ -0,0 +1,73 @@
@@ -38933,24 +39002,24 @@ index 0000000000000000000000000000000000000000..86c6d4591de6b7c459dcc1a529c0352f
 +const worldOpen = () => Boolean(worldSource()?.proofs?.length);
 +
 +export const GRAPH_SERIES = Object.freeze([
-+  ["am", "파괴력", "#ff8f8f", () => Currency.antimatter.value, () => true],
-+  ["ip", "폭발 포인트 EX", "#ffcf6e", () => Currency.infinityPoints.value, () => PlayerProgress.infinityUnlocked()],
++  ["am", "파괴력", "#2196f3", () => Currency.antimatter.value, () => true],
++  ["ip", "폭발 포인트 EX", "#ff9800", () => Currency.infinityPoints.value, () => PlayerProgress.infinityUnlocked()],
 +  ["inf", "폭발 횟수", "#f2a65a", () => Currency.infinities.value, () => PlayerProgress.infinityUnlocked()],
-+  ["ipow", "무한 파괴력", "#6fd6e8", () => Currency.infinityPower.value,
++  ["ipow", "무한 파괴력", "#ff9800", () => Currency.infinityPower.value,
 +    () => InfinityDimension(1).isUnlocked || eternity()],
-+  ["rep", "증식체", "#5aa9f0", () => Currency.replicanti.value, () => Replicanti.areUnlocked],
-+  ["ep", "대폭발 포인트 BP", "#c79bff", () => Currency.eternityPoints.value, eternity],
++  ["rep", "증식체", "#03a9f4", () => Currency.replicanti.value, () => Replicanti.areUnlocked],
++  ["ep", "대폭발 포인트 BP", "#b341e0", () => Currency.eternityPoints.value, eternity],
 +  ["eter", "대폭발 횟수", "#e07ce6", () => Currency.eternities.value, eternity],
 +  ["ts", "시간 파편", "#ffa3c4", () => Currency.timeShards.value, eternity],
 +  ["tt", "설계점", "#8fc3ff", () => Currency.timeTheorems.value, eternity],
-+  ["tp", "붕괴 입자", "#4fd1b5", () => Currency.tachyonParticles.value, dilation],
-+  ["dt", "붕괴된 시간", "#93e05b", () => Currency.dilatedTime.value, dilation],
-+  ["rm", "초신성 핵", "#7fd47a", () => Currency.realityMachines.value, reality],
++  ["tp", "붕괴 입자", "#64dd17", () => Currency.tachyonParticles.value, dilation],
++  ["dt", "붕괴된 시간", "#64dd17", () => Currency.dilatedTime.value, dilation],
++  ["rm", "초신성 핵 RM", "#0ba00e", () => Currency.realityMachines.value, reality],
 +  ["real", "초신성 횟수", "#b7cf86", () => Currency.realities.value, reality],
-+  ["im", "가상 파괴력", "#64f0c8", () => Currency.imaginaryMachines.value, () => MachineHandler.isIMUnlocked],
-+  ["dm", "암흑 물질", "#ece7e2", () => Currency.darkMatter.value, laitela],
++  ["im", "가상 파괴력", "#d5ffd7", () => Currency.imaginaryMachines.value, () => MachineHandler.isIMUnlocked],
++  ["dm", "암흑 물질", "#ffffff", () => Currency.darkMatter.value, laitela],
 +  ["de", "암흑 에너지", "#a9b8c7", () => Currency.darkEnergy.value, laitela],
-+  ["rs", "현실 파편", "#ff6f86", () => Currency.realityShards.value, () => Pelle.isDoomed],
++  ["rs", "현실 파편", "#dc143c", () => Currency.realityShards.value, () => Pelle.isDoomed],
 +  ["pp", "특전점", "#ffe08a", () => Currency.perkPoints.value, reality],
 +  ["sing", "특이점", "#b4a0ff", () => Currency.singularities.value, laitela],
 +  ["omen", "징조", "#5fe0e0", worldOutput("signal"), worldOpen],
@@ -39822,17 +39891,22 @@ index 0000000000000000000000000000000000000000..357d0288528cf05c4b4aa6b76edfa3e1
 +}
 diff --git a/src/own-game/resource-summary.mjs b/src/own-game/resource-summary.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..0d6d4051d55edd91d8e357f5554edaf62e60b089
+index 0000000000000000000000000000000000000000..9250754bc94fafaef1ee466edd60925bbcc19dfd
 --- /dev/null
 +++ b/src/own-game/resource-summary.mjs
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,26 @@
 +// The base currency remains the headline. Keep at most three additional balances at a glance.
++// Imaginary machines are shown inside the reality machine row as "<RM> + <iM>i", as the engine's header does
++// (owner, 2026-12-21), so they get no row of their own here (panels that show iM still read the "im" row).
 +export function partitionResources(rows) {
-+  const byId = new Map(rows.map(row => [row.id, row]));
++  const im = rows.find(row => row.id === "im");
++  const merged = rows.filter(row => !(im && row.id === "im"))
++    .map(row => (im && row.id === "rm" ? { ...row, imag: im.value } : row));
++  const byId = new Map(merged.map(row => [row.id, row]));
 +  const order = byId.has("shards") ? ["shards", "ep", "ex"] : ["ex", "ep", "rm"];
 +  const primary = order.map(id => byId.get(id)).filter(Boolean);
 +  const primaryIds = new Set(primary.map(row => row.id));
-+  return { primary, extra: rows.filter(row => !primaryIds.has(row.id)) };
++  return { primary, extra: merged.filter(row => !primaryIds.has(row.id)) };
 +}
 +
 +const PANEL_RESOURCES = Object.freeze({

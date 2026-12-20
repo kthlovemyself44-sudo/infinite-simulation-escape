@@ -236,11 +236,8 @@ html:has(.own-shell),body:has(.own-shell){background:#19191c}
 .own-resource-ledger>div{display:grid;grid-template-columns:minmax(0,1fr);gap:0;border-bottom:1px solid #323038;padding:1px 0 3px;min-width:0}
 .own-resource-ledger dt{font-size:12px;color:#bbb6c4;line-height:1.35}
 .own-resource-ledger dd{font-size:clamp(13px,3.65vw,18px);font-weight:750;margin:0;color:#e8dbef;line-height:1.27;overflow-wrap:anywhere}
-.own-resource-ledger [data-resource="ex"] dd{color:var(--own-ex-color,#efb761)}
-.own-resource-ledger [data-resource="ep"] dd{color:var(--own-ep-color,#cda3ef)}
-.own-resource-ledger [data-resource="shards"] dd,.own-resource-ledger [data-resource="remnants"] dd{color:#ff8ca4}
-.own-resource-ledger [data-resource="rm"] dd,.own-resource-ledger [data-resource="signal"] dd{color:#81ddae}
-.own-resource-ledger [data-resource="im"] dd,.own-resource-ledger [data-resource="archive"] dd{color:#81d5e5}
+.own-resource-ledger [data-resource="signal"] dd{color:#81ddae}
+.own-resource-ledger [data-resource="archive"] dd{color:#81d5e5}
 .own-bit-balance{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 7px}
 .own-bit-balance>span,.own-continuum-note{font-size:12px;color:var(--muted)!important}
 .own-pause-banner{display:grid;gap:5px;padding:7px 8px;background:#31242a;border:1px solid #a47788;color:#f8e6ea;border-radius:4px;font-size:13px}
@@ -395,10 +392,10 @@ html:has(.own-shell),body:has(.own-shell){background:#19191c}
   color:var(--prestige,#ebbe74);font-variant-numeric:tabular-nums;font-size:12px;line-height:1.2;cursor:pointer}
 .own-shell .own-prestige-tiles>button:disabled{color:color-mix(in srgb,var(--prestige,#ebbe74) 63%,#17151a);cursor:default}
 .own-shell .own-prestige-tiles>button:only-child,.own-shell .own-prestige-tiles>button:is([data-prestige=collapse],[data-prestige=reality]){grid-column:1/-1}
-.own-shell .own-prestige-tiles>button[data-prestige=transcend]{--prestige:#a979d2}
-.own-shell .own-prestige-tiles>button[data-prestige=distortion]{--prestige:#8ab229}
-.own-shell .own-prestige-tiles>button[data-prestige=boundary]{--prestige:#b2793c}
-.own-shell .own-prestige-tiles>button[data-prestige=reality]{--prestige:#72c090}
+.own-shell .own-prestige-tiles>button[data-prestige=transcend]{--prestige:var(--color-eternity)}
+.own-shell .own-prestige-tiles>button[data-prestige=distortion]{--prestige:var(--color-dilation)}
+.own-shell .own-prestige-tiles>button:is([data-prestige=boundary],[data-prestige=escape]){--prestige:var(--color-infinity)}
+.own-shell .own-prestige-tiles>button[data-prestige=reality]{--prestige:var(--color-reality)}
 .own-shell .own-prestige-tiles>button[data-prestige=collapse]{
   --collapse-reward:#d98a8a;
   background:#0d0c0f;color:#ddd4da;border:2px solid #b5545c;
@@ -594,3 +591,22 @@ html:has(.own-shell),body:has(.own-shell){background:#19191c}
 .own-shell .own-summary.is-stacked .own-summary__rate{grid-column:2;line-height:14px;white-space:normal;overflow-wrap:anywhere}
 .own-shell .own-summary--panel{margin:4px 0 6px}
 .own-shell .own-summary-note{display:flex;justify-content:center;align-items:center;gap:6px;font-size:11px;color:var(--muted);margin:0}
+/* Currency colours follow the engine's colour coding (owner, 2026-12-21). The engine's own variables with its dark
+   theme values (public/stylesheets/styles.css :root and .t-dark; the shell does not load that stylesheet).
+   Replicanti has no engine variable: the engine's replicanti accent (#2196f3, metro #03a9f4). The engine writes
+   imaginary machines inside the reality machine text; the "i" part uses the engine's light reality tone.
+   A colour picked in 설정 (파괴력, EX, BP) still wins. */
+.own-shell{--color-antimatter:#2196f3;--color-infinity:#ff9800;--color-eternity:#b341e0;--color-dilation:#64dd17;
+  --color-reality:#0ba00e;--color-reality-light:#d5ffd7;--color-pelle--base:crimson;--color-laitela--accent:#fff;
+  --own-replicanti:#03a9f4}
+.own-shell :is(.own-summary,.own-resource-ledger) [data-resource="antimatter"] .own-summary__value{color:var(--own-energy-color,var(--color-antimatter))}
+.own-shell :is(.own-summary,.own-resource-ledger) [data-resource="ex"] :is(.own-summary__value,dd:not(.own-resource-flow)){color:var(--own-ex-color,var(--color-infinity))}
+.own-shell :is(.own-summary,.own-resource-ledger) :is([data-resource="ep"],[data-resource="time"]) :is(.own-summary__value,dd:not(.own-resource-flow)){color:var(--own-ep-color,var(--color-eternity))}
+.own-shell :is(.own-summary,.own-resource-ledger) [data-resource="power"] :is(.own-summary__value,dd:not(.own-resource-flow)){color:var(--color-infinity)}
+.own-shell :is(.own-summary,.own-resource-ledger) :is([data-resource="rm"],[data-resource="perks"]) :is(.own-summary__value,dd:not(.own-resource-flow)){color:var(--color-reality)}
+.own-shell :is(.own-summary,.own-resource-ledger) [data-resource="im"] :is(.own-summary__value,dd:not(.own-resource-flow)),
+.own-shell .own-summary__imag{color:var(--color-reality-light)}
+.own-shell :is(.own-summary,.own-resource-ledger) :is([data-resource="tachyon"],[data-resource="distortion"]) :is(.own-summary__value,dd:not(.own-resource-flow)){color:var(--color-dilation)}
+.own-shell :is(.own-summary,.own-resource-ledger) [data-resource="replication"] :is(.own-summary__value,dd:not(.own-resource-flow)){color:var(--own-replicanti)}
+.own-shell :is(.own-summary,.own-resource-ledger) :is([data-resource="shards"],[data-resource="remnants"]) :is(.own-summary__value,dd:not(.own-resource-flow)){color:var(--color-pelle--base)}
+.own-shell :is(.own-summary,.own-resource-ledger) :is([data-resource="darkMatter"],[data-resource="darkEnergy"],[data-resource="singularities"]) :is(.own-summary__value,dd:not(.own-resource-flow)){color:var(--color-laitela--accent)}
