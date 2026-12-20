@@ -18272,13 +18272,13 @@ index 0000000000000000000000000000000000000000..4a259fa50e17dd8fd31c92141434e6cd
 +</style>
 diff --git a/src/components/own-game/YggdrasilPanel.vue b/src/components/own-game/YggdrasilPanel.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..66d391868ca95b8827b3a02cc8c7a32f4dced3dc
+index 0000000000000000000000000000000000000000..2ae78634956a03ee08116b7b2177e0788dc77f0a
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilPanel.vue
-@@ -0,0 +1,384 @@
+@@ -0,0 +1,386 @@
 +<script>
-+import { YGGDRASIL_DEVICE } from "@/own-game/yggdrasil-mock.mjs";
-+import { emberCap, formatYggTime, previewRate, timeBonus, upgradeQuote, yggdrasilGain, yggNumber } from "@/own-game/yggdrasil-state.mjs";
++import { YGGDRASIL_CODES, YGGDRASIL_DEVICE } from "@/own-game/yggdrasil-mock.mjs";
++import { emberCap, formatYggTime, previewRate, timeBonus, upgradeQuote, yggBalance, yggdrasilGain, yggNumber } from "@/own-game/yggdrasil-state.mjs";
 +
 +export default {
 +  name: "YggdrasilPanel",
@@ -18287,10 +18287,11 @@ index 0000000000000000000000000000000000000000..66d391868ca95b8827b3a02cc8c7a32f
 +    play: { type: Object, required: true },
 +    openIds: { type: Array, required: true },
 +  },
-+  data: () => ({ device: YGGDRASIL_DEVICE, selected: "upgrade" }),
++  data: () => ({ device: YGGDRASIL_DEVICE, selected: "upgrade", yg: YGGDRASIL_CODES.world, sd: YGGDRASIL_CODES.arbor }),
 +  computed: {
 +    world() { return this.section.id === "world"; },
 +    balance() { return this.play.balances[this.section.id]; },
++    balanceText() { return yggBalance(this.balance, Boolean(this.section.rate)); },
 +    total() { return this.play.totals[this.section.id]; },
 +    rate() { return previewRate(this.section, this.play); },
 +    gain() { return yggdrasilGain(this.play); },
@@ -18321,6 +18322,7 @@ index 0000000000000000000000000000000000000000..66d391868ca95b8827b3a02cc8c7a32f
 +  methods: {
 +    fmt: yggNumber,
 +    time: formatYggTime,
++    totalText(value) { return yggBalance(value, Boolean(this.section.rate)); },
 +    resourceColor(resource) { return { "--resource-tint": this.device.resourceColors[resource] }; },
 +  },
 +};
@@ -18330,14 +18332,14 @@ index 0000000000000000000000000000000000000000..66d391868ca95b8827b3a02cc8c7a32f
 +  <section class="yg-panel" :data-panel="section.id" :style="{ '--section-accent': section.color }" :aria-label="section.title">
 +    <header class="yg-panel-head">
 +      <h2>{{ section.title }}</h2>
-+      <p>{{ section.resource }} <strong>{{ fmt(balance) }}</strong><small v-if="!world"> +{{ fmt(rate) }}/초</small></p>
++      <p>{{ section.resource }} {{ section.code }} <strong>{{ balanceText }}</strong><small v-if="!world"> +{{ fmt(rate) }}/초</small></p>
 +      <template v-if="world">
-+        <p>이번 바퀴 획득 예상 <b>+{{ fmt(gain) }} 이그드라실</b></p>
++        <p>이번 바퀴 획득 예상 <b>+{{ fmt(gain) }} {{ yg }}</b></p>
 +        <details class="yg-disclosure yg-factors">
-+          <summary>이그드라실 획득 계수</summary>
++          <summary>이그드라실 {{ yg }} 획득 계수</summary>
 +          <dl>
 +            <div v-for="(factor, index) in device.factors" :key="factor.label">
-+              <dt>{{ factor.label }}</dt><dd>{{ index ? '×' : '' }}{{ fmt(factor.value) }}</dd>
++              <dt>{{ factor.label }}</dt><dd>{{ index ? '×' : '' }}{{ fmt(factor.value) }}{{ index ? '' : ' ' + yg }}</dd>
 +            </div>
 +            <div><dt>업그레이드</dt><dd>×{{ fmt(1 + (play.levels['world-1'] || 0) * 0.15) }}</dd></div>
 +          </dl>
@@ -18400,7 +18402,7 @@ index 0000000000000000000000000000000000000000..66d391868ca95b8827b3a02cc8c7a32f
 +      <template v-else-if="section.id === 'ramus'">
 +        <div class="yg-route" :style="resourceColor(play.branch)">
 +          <small>활성 갈래</small><b>{{ activeBranch ? activeBranch.label : "선택 없음" }}</b>
-+          <p>변경 비용 {{ fmt(device.branchPrice) }} 나이테</p>
++          <p>변경 비용 {{ fmt(device.branchPrice) }} {{ section.code }}</p>
 +        </div>
 +        <div class="yg-branches">
 +          <button v-for="branch in device.branches" :key="branch.id" type="button" class="ygg-control" :style="resourceColor(branch.id)"
@@ -18427,7 +18429,7 @@ index 0000000000000000000000000000000000000000..66d391868ca95b8827b3a02cc8c7a32f
 +                   :data-cleared="String(play.completed.includes(trial.id))" :data-active="String(play.active === trial.id)">
 +            <div class="yg-trial-card">
 +              <h4>{{ trial.name }}</h4>
-+              <p>{{ trial.condition }}</p><small>목표 {{ trial.goal }}</small><small>보상 {{ trial.reward }}</small>
++              <p>{{ trial.condition }}</p><small>목표 {{ fmt(trial.amount) }} {{ sd }}</small><small>보상 {{ trial.reward }}</small>
 +              <button type="button" class="ygg-control" :disabled="play.completed.includes(trial.id)"
 +                      :data-complete="String(play.completed.includes(trial.id))" @click="$emit('challenge', trial.id)">
 +                {{ play.completed.includes(trial.id) ? "완료" : play.active === trial.id ? "완료 기록" : "시작" }}
@@ -18453,7 +18455,7 @@ index 0000000000000000000000000000000000000000..66d391868ca95b8827b3a02cc8c7a32f
 +              <span>{{ row.effect }}</span>
 +              <b v-if="row.repeating">{{ fmt(row.current) }}× <span aria-hidden="true">→</span> {{ fmt(row.atCap ? row.current : row.next) }}×</b>
 +              <small v-else>{{ row.level > 0 ? "구매 완료" : "현재 미적용 → 구매 시 적용" }}</small>
-+              <small>{{ row.atCap ? (row.repeating ? "상한 도달" : "구매 완료") : '가격 ' + fmt(row.cost) + ' ' + section.resource }}</small>
++              <small>{{ row.atCap ? (row.repeating ? "상한 도달" : "구매 완료") : '가격 ' + fmt(row.cost) + ' ' + section.code }}</small>
 +            </button>
 +            <button v-if="row.repeating" type="button" class="yg-auto" :aria-pressed="String(Boolean(play.auto[row.id]))"
 +                    @click="$emit('auto', row.id)">자동 구매: {{ play.auto[row.id] ? "켜짐" : "꺼짐" }}</button>
@@ -18464,10 +18466,10 @@ index 0000000000000000000000000000000000000000..66d391868ca95b8827b3a02cc8c7a32f
 +    </div>
 +    <section v-show="selected === 'milestone'" class="yg-milestone-sheet">
 +      <h3>이정표 {{ done }} / {{ section.goals.length }}</h3>
-+      <p>누적 {{ section.resource }} <b>{{ fmt(total) }}</b></p>
++      <p>누적 {{ section.resource }} {{ section.code }} <b>{{ totalText(total) }}</b></p>
 +      <div class="yg-milestones">
 +        <article v-for="goal in section.goals" :key="goal.id" :data-milestone="goal.id" :data-done="String(total >= goal.amount)">
-+          <b>{{ fmt(goal.amount) }} {{ section.resource }}</b><span>{{ goal.effect }}</span>
++          <b>{{ fmt(goal.amount) }} {{ section.code }}</b><span>{{ goal.effect }}</span>
 +          <small>{{ total >= goal.amount ? "달성" : "미달성" }}</small>
 +        </article>
 +      </div>
@@ -18477,7 +18479,7 @@ index 0000000000000000000000000000000000000000..66d391868ca95b8827b3a02cc8c7a32f
 +      <div class="yg-challenges">
 +        <article v-for="trial in section.challenges" :key="trial.id" :data-challenge="trial.id">
 +          <h4>{{ trial.name }}</h4>
-+          <p>{{ trial.condition }}</p><small>목표 {{ trial.goal }}</small><small>보상 {{ trial.reward }}</small>
++          <p>{{ trial.condition }}</p><small>목표 {{ fmt(trial.amount) }} {{ section.code }} 누적</small><small>보상 {{ trial.reward }}</small>
 +          <button type="button" class="ygg-control" :disabled="play.completed.includes(trial.id)"
 +                  :data-complete="String(play.completed.includes(trial.id))" @click="$emit('challenge', trial.id)">
 +            {{ play.completed.includes(trial.id) ? "완료" : play.active === trial.id ? "완료 기록" : "시작" }}
@@ -18494,7 +18496,7 @@ index 0000000000000000000000000000000000000000..66d391868ca95b8827b3a02cc8c7a32f
 +    </section>
 +    <section v-if="section.next" class="yg-next" aria-label="다음 패널 열기">
 +      <h3>{{ section.next.title }} {{ nextOpen ? "해금 완료" : "열기" }}</h3>
-+      <p>누적 {{ section.resource }} {{ fmt(Math.min(total, section.next.amount)) }} / {{ fmt(section.next.amount) }}</p>
++      <p>누적 {{ section.code }} {{ totalText(Math.min(total, section.next.amount)) }} / {{ fmt(section.next.amount) }}</p>
 +      <progress :value="Math.min(total, section.next.amount)" :max="section.next.amount" aria-label="다음 패널 해금 진행도" />
 +      <button type="button" class="ygg-control" :disabled="nextOpen || total < section.next.amount" @click="$emit('unlock', section.next)">
 +        {{ nextOpen ? "해금 완료" : section.next.title + " 열기" }}
@@ -18512,7 +18514,7 @@ index 0000000000000000000000000000000000000000..66d391868ca95b8827b3a02cc8c7a32f
 +.yg-panel h4 { color:#e4dfe6; font-size:12px; line-height:1.22; }
 +.yg-panel-head { display:grid; justify-items:center; gap:3px; color:#d7d1d7; }
 +.yg-panel-head p { font-size:13px; }
-+.yg-panel-head p strong { display:inline-block; color:var(--section-accent); font-size:clamp(19px,5.25vw,25px); }
++.yg-panel-head p strong { display:inline-block; min-width:5.5ch; color:var(--section-accent); font-size:clamp(19px,5.25vw,25px); }
 +.yg-panel-head small { display:inline-block; min-width:8ch; color:#d3cbd6; font-size:11px; text-align:left; }
 +.yg-panel-head b { color:var(--section-accent); }
 +.yg-disclosure { width:min(100%,315px); color:#e6dfe8; border:1px solid var(--section-accent); border-radius:4px; background:var(--control); }
@@ -18662,12 +18664,12 @@ index 0000000000000000000000000000000000000000..66d391868ca95b8827b3a02cc8c7a32f
 +</style>
 diff --git a/src/components/own-game/YggdrasilResearch.vue b/src/components/own-game/YggdrasilResearch.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..08e9da30f8ebee872ef684abedc5ee61ebb9109a
+index 0000000000000000000000000000000000000000..ac6a34d9648607804aa5cd111e4b8a2d3f01cb57
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilResearch.vue
 @@ -0,0 +1,295 @@
 +<script>
-+import { YGGDRASIL_CIRCUIT, YGGDRASIL_RESEARCH } from "@/own-game/yggdrasil-mock.mjs";
++import { YGGDRASIL_CIRCUIT, YGGDRASIL_LEAF, YGGDRASIL_RESEARCH } from "@/own-game/yggdrasil-mock.mjs";
 +
 +const { nodes, width, height, budget } = YGGDRASIL_RESEARCH;
 +const nodeById = new Map(nodes.map(node => [node.id, node]));
@@ -18695,7 +18697,7 @@ index 0000000000000000000000000000000000000000..08e9da30f8ebee872ef684abedc5ee61
 +    this.moved = false;
 +    this.blockClickUntil = 0;
 +  },
-+  data: () => ({ selected: nodes[0].id, scale: 0.4, minScale: 0.4, x: 0, y: 0, width, height, states, message: "" }),
++  data: () => ({ selected: nodes[0].id, scale: 0.4, minScale: 0.4, x: 0, y: 0, width, height, states, message: "", leaf: YGGDRASIL_LEAF }),
 +  computed: {
 +    bought() { return new Set(this.owned); },
 +    points() { return budget - this.owned.reduce((sum, id) => sum + (nodeById.get(id)?.cost ?? 0), 0); },
@@ -18737,7 +18739,7 @@ index 0000000000000000000000000000000000000000..08e9da30f8ebee872ef684abedc5ee61
 +      if (this.bought.has(this.selected)) return states.owned;
 +      if (this.forkTaken(this.node)) return "같은 갈림길에서 이미 하나를 골랐습니다.";
 +      if (!hasRequirements(this.node, this.bought)) return "연결된 선행 연구를 구매해야 열립니다.";
-+      if (this.points < this.node.cost) return "연구점이 부족합니다.";
++      if (this.points < this.node.cost) return `${YGGDRASIL_LEAF.name} ${YGGDRASIL_LEAF.code}가 부족합니다.`;
 +      return states.ready;
 +    },
 +  },
@@ -18868,7 +18870,7 @@ index 0000000000000000000000000000000000000000..08e9da30f8ebee872ef684abedc5ee61
 +  <section class="ygg-research" aria-label="이그드라실 연구">
 +    <header class="yr-heading">
 +      <h2>연구</h2>
-+      <span class="yr-points">연구점 <strong>{{ points.toLocaleString("ko-KR") }}</strong></span>
++      <span class="yr-points">{{ leaf.name }} {{ leaf.code }} <strong>{{ points.toLocaleString("ko-KR") }}</strong></span>
 +      <button class="ygg-control" type="button" :disabled="!canReselect" @click="reselect">다시 고르기</button>
 +    </header>
 +    <div class="yr-tools" aria-label="연구 트리 보기">
@@ -18896,7 +18898,7 @@ index 0000000000000000000000000000000000000000..08e9da30f8ebee872ef684abedc5ee61
 +                @click="selectNode(entry, $event)" @focus="revealOnKeyboard(entry, $event)">
 +          <span class="yr-code" aria-hidden="true">{{ entry.code }}</span>
 +          <b>{{ entry.label }}</b>
-+          <small>{{ entry.state === "owned" ? "구매 완료" : "비용 " + entry.cost + "점" }}<template v-if="entry.unlocks"> · 블록 {{ entry.unlocks }}</template></small>
++          <small>{{ entry.state === "owned" ? "구매 완료" : "비용 " + entry.cost + " " + leaf.code }}<template v-if="entry.unlocks"> · 블록 {{ entry.unlocks }}</template></small>
 +        </button>
 +      </div>
 +    </div>
@@ -18910,7 +18912,7 @@ index 0000000000000000000000000000000000000000..08e9da30f8ebee872ef684abedc5ee61
 +        <small>{{ statusText }}</small>
 +      </div>
 +      <button class="ygg-control" type="button" :disabled="nodeState(node) !== 'ready'" @click="purchase">
-+        {{ bought.has(node.id) ? "구매 완료" : "구매 " + node.cost + "점" }}
++        {{ bought.has(node.id) ? "구매 완료" : "구매 " + node.cost + " " + leaf.code }}
 +      </button>
 +      <p v-if="circuitUnlocks.length" class="yr-unlocks">
 +        회로 해금 · {{ circuitUnlocks.map(block => block.name).join(" · ") }}
@@ -18963,14 +18965,14 @@ index 0000000000000000000000000000000000000000..08e9da30f8ebee872ef684abedc5ee61
 +</style>
 diff --git a/src/components/own-game/YggdrasilReview.vue b/src/components/own-game/YggdrasilReview.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..e6e07acc3772fc719247cd26c68f85b3923f0b5d
+index 0000000000000000000000000000000000000000..f31aa56d248ee007e100d8400b35d0100ec59057
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilReview.vue
-@@ -0,0 +1,200 @@
+@@ -0,0 +1,207 @@
 +<script>
-+import { YGGDRASIL_CIRCUIT, YGGDRASIL_DEVICE, YGGDRASIL_RESEARCH, YGGDRASIL_SECTIONS } from "@/own-game/yggdrasil-mock.mjs";
++import { YGGDRASIL_CIRCUIT, YGGDRASIL_CODES, YGGDRASIL_DEVICE, YGGDRASIL_RESEARCH, YGGDRASIL_SECTIONS } from "@/own-game/yggdrasil-mock.mjs";
 +import { advanceYggdrasil, createYggdrasilState, isYggdrasilOpen, previewRate, upgradeQuote,
-+  yggdrasilGain, yggNumber } from "@/own-game/yggdrasil-state.mjs";
++  yggBalance, yggdrasilGain, yggNumber } from "@/own-game/yggdrasil-state.mjs";
 +import YggdrasilCircuit from "./YggdrasilCircuit";
 +import YggdrasilPanel from "./YggdrasilPanel";
 +import YggdrasilResearch from "./YggdrasilResearch";
@@ -19016,7 +19018,7 @@ index 0000000000000000000000000000000000000000..e6e07acc3772fc719247cd26c68f85b3
 +  name: "YggdrasilReview",
 +  components: { YggdrasilCircuit, YggdrasilResearch, YggdrasilPanel },
 +  props: { panel: { type: String, required: true } },
-+  data: () => ({ preview: readPreview(), saveError: false }),
++  data: () => ({ preview: readPreview(), saveError: false, yg: YGGDRASIL_CODES.world }),
 +  computed: {
 +    sections() { return YGGDRASIL_SECTIONS.filter(section => isYggdrasilOpen(section, this.preview.play)); },
 +    openIds() { return this.sections.map(section => section.id); },
@@ -19035,6 +19037,7 @@ index 0000000000000000000000000000000000000000..e6e07acc3772fc719247cd26c68f85b3
 +  },
 +  methods: {
 +    fmt: yggNumber,
++    balanceText(resource) { return yggBalance(this.preview.play.balances[resource.id], Boolean(resource.rate)); },
 +    rate(section) { return previewRate(section, this.preview.play); },
 +    emitAccess() { this.$emit("access", this.openIds); },
 +    store(key, value) {
@@ -19113,9 +19116,10 @@ index 0000000000000000000000000000000000000000..e6e07acc3772fc719247cd26c68f85b3
 +<template>
 +  <section class="ygg-review" aria-label="이그드라실 시안">
 +    <dl class="yg-wallet" aria-label="이그드라실 자원">
-+      <div v-for="resource in sections" :key="resource.id" :data-resource="resource.id" :style="{ '--resource-color': resource.color }">
-+        <dt>{{ resource.resource }}</dt>
-+        <dd :title="fmt(preview.play.balances[resource.id])">{{ fmt(preview.play.balances[resource.id]) }}</dd>
++      <div v-for="resource in sections" :key="resource.id" :data-resource="resource.id" :data-rate="resource.rate ? 'true' : null"
++           :style="{ '--resource-color': resource.color }">
++        <dt>{{ resource.resource }} {{ resource.code }}</dt>
++        <dd>{{ balanceText(resource) }}</dd>
 +        <dd v-if="resource.rate" class="yg-rate">+{{ fmt(rate(resource)) }}/초</dd>
 +      </div>
 +    </dl>
@@ -19125,7 +19129,7 @@ index 0000000000000000000000000000000000000000..e6e07acc3772fc719247cd26c68f85b3
 +                    @buy="buy" @auto="auto" @bury="bury" @branch="branch" @challenge="challenge" @unlock="unlock" />
 +    <dialog ref="reset" class="yg-reset" aria-label="이그드라실 초기화 확인">
 +      <h3>이그드라실 초기화</h3>
-+      <p>이그드라실 {{ fmt(gain) }}개를 획득하고 이번 바퀴의 패널 자원과 시간이 초기화됩니다.</p>
++      <p>이그드라실 {{ fmt(gain) }} {{ yg }}를 획득하고 이번 바퀴의 패널 자원과 시간이 초기화됩니다.</p>
 +      <div>
 +        <button class="ygg-control" type="button" autofocus @click="$refs.reset.close()">취소</button>
 +        <button class="ygg-control" type="button" @click="reset">초기화</button>
@@ -19156,10 +19160,15 @@ index 0000000000000000000000000000000000000000..e6e07acc3772fc719247cd26c68f85b3
 +.own-shell[data-menu="yggdrasil"] .ops .ops-quick .ops-yggdrasil-reset { color:#c5f3e3; border:1px solid #4b826f; font-size:10px; }
 +.ygg-review .yg-wallet { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 6px;
 +  margin:0 0 6px; padding:4px 3px; border-block:1px solid #37333c; text-align:center; }
-+.yg-wallet div { min-width:0; display:flex; justify-content:center; align-items:baseline; gap:4px; height:19px; line-height:19px; }
-+.yg-wallet :is(dt,dd) { margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-+.yg-wallet dt { font-size:11px; color:#d1cbd4; flex:none; }
-+.yg-wallet dd:not(.yg-rate) { color:var(--resource-color); min-width:0; font-size:12px; font-weight:750; }
++/* Fixed columns: name right-aligned, value and rate left-aligned in reserved widths, so a value that grows every
++   second never moves its neighbours (same rule as the summary grid). */
++.yg-wallet div { min-width:0; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:baseline;
++  column-gap:4px; height:19px; line-height:19px; font-size:12px; }
++.yg-wallet div[data-rate] { grid-template-columns:minmax(0,1fr) 9.5ch 7ch; }
++.yg-wallet :is(dt,dd) { margin:0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
++.yg-wallet dt { font-size:11px; color:#d1cbd4; text-align:right; }
++.yg-wallet dd { text-align:left; }
++.yg-wallet dd:not(.yg-rate) { color:var(--resource-color); font-size:12px; font-weight:750; }
 +.yg-wallet .yg-rate { color:#bbb4be; font-size:9px; }
 +.yg-reset { width:min(325px,calc(100% - 20px)); padding:12px; color:#ece6ed; background:#1d1b20;
 +  border:1px solid #4fd1a5; border-radius:5px; text-align:center; }
@@ -42135,11 +42144,19 @@ index 0000000000000000000000000000000000000000..82e0cb20cde25d625741670eaee3f31f
 +}
 diff --git a/src/own-game/yggdrasil-mock.mjs b/src/own-game/yggdrasil-mock.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..e3e55e911fc6440d91202c564ceeebb4c2f4b8a9
+index 0000000000000000000000000000000000000000..22538f2943346aee79a11284f8eeb052dbe2fd9b
 --- /dev/null
 +++ b/src/own-game/yggdrasil-mock.mjs
-@@ -0,0 +1,260 @@
+@@ -0,0 +1,269 @@
 +// The review screens consume these records only. The main game never reads the preview state.
++
++// Two-letter codes shown next to each new resource, as the summary shows "폭발 포인트 EX" (owner, 2026-12-21).
++// Checked against the engine and shell codes (AM, IP/EX, EP/BP, RM, iM, TP, DT, TT, ST, PP, DM, DE, RS): no clash.
++export const YGGDRASIL_CODES = Object.freeze({
++  world: "YG", cinis: "EM", germen: "SP", radix: "NU", ramus: "TR", arbor: "SD", leaf: "LF",
++});
++// The research tree's currency (잎, Leaf).
++export const YGGDRASIL_LEAF = Object.freeze({ name: "잎", code: YGGDRASIL_CODES.leaf });
 +const researchRows = [
 +  ["기초 연구"],
 +  ["출력 특화", "속도 특화", "보상 특화"],
@@ -42339,6 +42356,7 @@ index 0000000000000000000000000000000000000000..e3e55e911fc6440d91202c564ceeebb4
 +
 +export const YGGDRASIL_SECTIONS = definitions.map((section, index) => ({
 +  ...section,
++  code: YGGDRASIL_CODES[section.id],
 +  upgrades: section.names.map((name, number) => {
 +    const repeating = number < section.repeat;
 +    return {
@@ -42354,8 +42372,8 @@ index 0000000000000000000000000000000000000000..e3e55e911fc6440d91202c564ceeebb4
 +    id: n + 1, amount: Math.round(section.step * Math.pow(1.88, n)), effect,
 +  })),
 +  challenges: index === 0 ? [] : [
-+    { id: `${section.id}-restricted`, name: "제한 운전", condition: "이 패널의 자동 구매 금지", goal: `${section.resource} ${section.step * 20}개 누적`, reward: "해당 자원 생산 +25%" },
-+    { id: `${section.id}-single`, name: "단일 주기", condition: "이그드라실 초기화 없이 진행", goal: `${section.resource} ${section.step * 60}개 누적`, reward: "해당 자원 초기 보유량 +10%" },
++    { id: `${section.id}-restricted`, name: "제한 운전", condition: "이 패널의 자동 구매 금지", amount: section.step * 20, reward: "해당 자원 생산 +25%" },
++    { id: `${section.id}-single`, name: "단일 주기", condition: "이그드라실 초기화 없이 진행", amount: section.step * 60, reward: "해당 자원 초기 보유량 +10%" },
 +  ],
 +  restores: index === 0 ? [] : [
 +    { name: "기본 연산기 자동 구매", at: 2 },
@@ -42378,11 +42396,11 @@ index 0000000000000000000000000000000000000000..e3e55e911fc6440d91202c564ceeebb4
 +  ],
 +  branchPrice: 1600,
 +  trials: [
-+    { id: "trial-1", name: "출력 제한", condition: "기본 연산기 배율이 1로 고정됩니다.", goal: "씨앗 2,000개", reward: "씨앗 생산 +10%" },
-+    { id: "trial-2", name: "시간 제한", condition: "시간 가속 없이 진행합니다.", goal: "씨앗 8,000개", reward: "씨앗 생산 +15%" },
-+    { id: "trial-3", name: "균열 제한", condition: "균열을 하나만 충전할 수 있습니다.", goal: "씨앗 25,000개", reward: "균열 충전 속도 +15%" },
-+    { id: "trial-4", name: "자동화 제한", condition: "모든 자동 구매가 정지합니다.", goal: "씨앗 80,000개", reward: "반복 강화 비용 −10%" },
-+    { id: "trial-5", name: "최종 제약", condition: "앞선 네 시련의 제약이 모두 적용됩니다.", goal: "씨앗 250,000개", reward: "세계를 다시 심은 자" },
++    { id: "trial-1", name: "출력 제한", condition: "기본 연산기 배율이 1로 고정됩니다.", amount: 2000, reward: "씨앗 생산 +10%" },
++    { id: "trial-2", name: "시간 제한", condition: "시간 가속 없이 진행합니다.", amount: 8000, reward: "씨앗 생산 +15%" },
++    { id: "trial-3", name: "균열 제한", condition: "균열을 하나만 충전할 수 있습니다.", amount: 25000, reward: "균열 충전 속도 +15%" },
++    { id: "trial-4", name: "자동화 제한", condition: "모든 자동 구매가 정지합니다.", amount: 80000, reward: "반복 강화 비용 −10%" },
++    { id: "trial-5", name: "최종 제약", condition: "앞선 네 시련의 제약이 모두 적용됩니다.", amount: 250000, reward: "세계를 다시 심은 자" },
 +  ],
 +  factors: [{ label: "기본 획득", value: 40 }, { label: "바퀴 보너스", value: 1.3 }, { label: "균열 보너스", value: 1.18 }],
 +};
@@ -42401,15 +42419,22 @@ index 0000000000000000000000000000000000000000..e3e55e911fc6440d91202c564ceeebb4
 +};
 diff --git a/src/own-game/yggdrasil-state.mjs b/src/own-game/yggdrasil-state.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..051baa599ace174e90d4f3a4c05df2ef23e67d98
+index 0000000000000000000000000000000000000000..2da1039425519b935f3018532c77d381fbef9203
 --- /dev/null
 +++ b/src/own-game/yggdrasil-state.mjs
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,82 @@
 +import { YGGDRASIL_DEVICE, YGGDRASIL_SECTIONS, YGGDRASIL_SEED } from "./yggdrasil-mock.mjs";
 +
-+const number = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 2 });
++// Fixed decimals: a growing balance keeps its width from tick to tick (no layout shift every second).
++const whole = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 0 });
++const fixed = new Intl.NumberFormat("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 +export function yggNumber(value) {
-+  return Math.abs(value) < 1e7 ? number.format(value) : value.toExponential(2).replace("e+", "e");
++  if (Math.abs(value) >= 1e7) return value.toExponential(2).replace("e+", "e");
++  return Number.isInteger(value) ? whole.format(value) : fixed.format(value);
++}
++// A balance that grows every second always keeps two decimals (a whole number in between would change its width).
++export function yggBalance(value, growing) {
++  return growing && Math.abs(value) < 1e7 ? fixed.format(value) : yggNumber(value);
 +}
 +
 +export function formatYggTime(seconds) {
