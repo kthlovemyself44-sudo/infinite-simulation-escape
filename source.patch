@@ -6823,7 +6823,7 @@ index 488b2afacf09ad0cc124e03c257951b6c0fdac25..145fbc8493058876fce173c335d6a0d9
  </template>
 diff --git a/src/components/modals/help-ko.js b/src/components/modals/help-ko.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..9d1b85fd1eb70a527b3d5577ea826f7455a88577
+index 0000000000000000000000000000000000000000..b3353d9376838a225d57a8300561e710b4fcd7b3
 --- /dev/null
 +++ b/src/components/modals/help-ko.js
 @@ -0,0 +1,51 @@
@@ -6875,7 +6875,7 @@ index 0000000000000000000000000000000000000000..9d1b85fd1eb70a527b3d5577ea826f74
 +  Continuum: ["연속 구매", "켜면 실제로 구매 버튼을 누르지 않아도 보유 파괴력에 따라 기본 연산기 수량이 달라져요."],
 +  Singularities: ["특이점", "암흑 에너지가 목표량에 도달하면 특이점으로 응축할 수 있어요. 누적 특이점이 이정표를 해금해요."],
 +  "Pelle, Celestial of Antimatter": ["Armageddon", "파멸된 현실에서는 일부 기능이 비활성화돼요. Armageddon을 실행하면 다시 시작하는 대신 잔해를 얻고, 잔해가 현실 파편을 생산해요."],
-+  "Pelle Strikes": ["Armageddon 스트라이크와 균열", "특정 목표를 달성할 때마다 제약과 균열이 열려요. 균열에 자원을 채워 보상을 얻으며, 진행은 Armageddon 후에도 유지돼요."],
++  "Pelle Strikes": ["Armageddon 스트라이크와 균열", "특정 목표를 달성할 때마다 제약과 균열이 열려요. 균열에 자원을 채워 보상을 얻으며, 진행은 Armageddon 후에도 유지돼요. 균열은 다섯 개예요: 허공(EX 소모), 부식(증식체 소모), 혼탁(부식 균열 충전량 소모), 재귀(BP 소모), 모순(붕괴된 시간 소모)."],
 +  "The Galaxy Generator": ["은하 생성기", "Armageddon 후반에서 은하를 생산하고 생성기를 강화할 수 있어요. 각 단계의 조건과 사용량은 생성기 화면에 표시돼요."],
 +};
 diff --git a/src/components/modals/options/HotkeysModal.vue b/src/components/modals/options/HotkeysModal.vue
@@ -12417,7 +12417,7 @@ index 0000000000000000000000000000000000000000..c532bbdbe8c5e3fa36cd96a3d0d655f6
 +</style>
 diff --git a/src/components/own-game/RegionFinalPanels.vue b/src/components/own-game/RegionFinalPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..85bbeef554602979828775e97fe1bc6964e49761
+index 0000000000000000000000000000000000000000..ecb98886ad7d4ccd227e77ee42c06dd9b4c11501
 --- /dev/null
 +++ b/src/components/own-game/RegionFinalPanels.vue
 @@ -0,0 +1,1036 @@
@@ -12482,7 +12482,7 @@ index 0000000000000000000000000000000000000000..85bbeef554602979828775e97fe1bc69
 +  paradox: "시간 붕괴가 항상 적용됨",
 +};
 +const STRIKE_REWARDS = {
-+  vacuum: "허공 개방 · 폭발 자동 구매기 영구 해금", decay: "Armageddon 균열 개방", chaos: "혼탁 개방",
++  vacuum: "허공 개방 · 폭발 자동 구매기 영구 해금", decay: "부식 개방", chaos: "혼탁 개방",
 +  recursion: "재귀 개방", paradox: "모순 개방 · Armageddon 후 시간 붕괴 연구 보존 · 잔해 획득량 증가",
 +};
 +const ORDINAL_DARK = ["첫 번째", "두 번째", "세 번째", "네 번째"];
@@ -21970,7 +21970,7 @@ index 8d947c8c34e1e50c81b6545eb9c70a9fc9d73c4f..840cedc6327972c58ade2e4a1a98eb01
 +}
  </style>
 diff --git a/src/components/tabs/celestial-pelle/PelleRift.vue b/src/components/tabs/celestial-pelle/PelleRift.vue
-index 7ec5c95753a229ccc1c48fa692086776be5e7aab..6caa6d444574fe99558675e7339f8701c089d640 100644
+index 7ec5c95753a229ccc1c48fa692086776be5e7aab..bdaadf5afdcc96f8e58222dc60702471910f05b4 100644
 --- a/src/components/tabs/celestial-pelle/PelleRift.vue
 +++ b/src/components/tabs/celestial-pelle/PelleRift.vue
 @@ -24,13 +24,25 @@ export default {
@@ -21991,10 +21991,10 @@ index 7ec5c95753a229ccc1c48fa692086776be5e7aab..6caa6d444574fe99558675e7339f8701
 +    phoneRift() {
 +      return {
 +        vacuum: ["허공", "EX"],
-+        decay: ["Armageddon", "증식체"],
-+        chaos: ["혼탁", "Armageddon 균열 충전량"],
++        decay: ["부식", "증식체"],
++        chaos: ["혼탁", "부식 균열 충전량"],
 +        recursion: ["재귀", "BP"],
-+        paradox: ["모순", "팽창된 시간"],
++        paradox: ["모순", "붕괴된 시간"],
 +      }[this.rift.key];
 +    },
      // We treat the 3rd rift slightly differently because it drains the 2nd rift, meaning it needs the word cycle
@@ -36028,7 +36028,7 @@ index 545a8d1c8d422fcd93cdaa79ba96e1f37c18da48..30a3ac7abd67d1a724eac70b1ebbc358
      isActive: () => V.isRunning,
      icon: MultiplierTabIcons.GENERIC_V,
 diff --git a/src/core/secret-formula/multiplier-tab/replicanti.js b/src/core/secret-formula/multiplier-tab/replicanti.js
-index b4ee709a9bc2f208d71abe74bc3ec4f4264e79f0..8f44778fb0f4471b01aeeeec9e5803308e5af1be 100644
+index b4ee709a9bc2f208d71abe74bc3ec4f4264e79f0..6029c07a55852dbc656e7409961a55ee2c62ad4c 100644
 --- a/src/core/secret-formula/multiplier-tab/replicanti.js
 +++ b/src/core/secret-formula/multiplier-tab/replicanti.js
 @@ -5,20 +5,20 @@ import { MultiplierTabIcons } from "./icons";
@@ -36104,7 +36104,7 @@ index b4ee709a9bc2f208d71abe74bc3ec4f4264e79f0..8f44778fb0f4471b01aeeeec9e580330
    },
    pelle: {
 -    name: "Pelle Strike - Decay Rift",
-+    name: "Armageddon 스트라이크: Armageddon 균열",
++    name: "Armageddon 스트라이크: 부식 균열",
      multValue: () => PelleRifts.decay.effectValue,
      isActive: () => Pelle.isDoomed && PelleRifts.decay.effectValue.gt(1),
      icon: MultiplierTabIcons.PELLE,
@@ -38400,10 +38400,10 @@ index 0000000000000000000000000000000000000000..ec5f2edd45ca5d00b1a9464c5770d81a
 +};
 diff --git a/src/own-game/final-region-rules.mjs b/src/own-game/final-region-rules.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..2e258bcaf8264487cfb9a8137033da8b907876a4
+index 0000000000000000000000000000000000000000..73211a52e146f041c58efe3306de667f3f3264ec
 --- /dev/null
 +++ b/src/own-game/final-region-rules.mjs
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,63 @@
 +// Presentation text only. Numerics, conditions and persistence remain in the host simulation.
 +export const MEMORY = Object.freeze({
 +  teresa: ["Omen", "현실 기계", "#a893ff"],
@@ -38425,17 +38425,17 @@ index 0000000000000000000000000000000000000000..2e258bcaf8264487cfb9a8137033da8b
 +];
 +export const RIFTS = Object.freeze({
 +  vacuum: ["허공", "EX", "첫 폭발", "EX 획득 배율 및 인장 결합"],
-+  decay: ["Armageddon", "증식체", "연쇄 효과 강화 구매", "경계 연산기 보너스"],
-+  chaos: ["혼탁", "Armageddon 균열 충전량", "첫 대폭발", "대폭발 자원 획득 강화"],
++  decay: ["부식", "증식체", "연쇄 효과 강화 구매", "경계 연산기 보너스"],
++  chaos: ["혼탁", "부식 균열 충전량", "첫 대폭발", "대폭발 자원 획득 강화"],
 +  recursion: ["재귀", "BP", "시간 정리 115개", "연산기 배율 및 은하 생성기"],
 +  paradox: ["모순", "붕괴된 시간", "시간 붕괴 진입", "시간 계열 연산기 보너스"],
 +});
 +export const RIFT_REWARDS = Object.freeze({
 +  vacuum: ["인장 슬롯 1개 열기", "증식체 상한 해제 및 구매비 감소", "BP 획득 강화"],
-+  decay: ["연산기 출력 강화가 1번 경계 연산기에 적용", "증식체 1e1300 초과 시 은하 효과 +10%", "균열 이정표에 따라 증식 은하 상한 증가"],
-+  chaos: ["Armageddon 균열의 효과와 이정표 최대 적용", "인장에 Armageddon 전용 효과 부여", "대폭발 때 얻는 BP의 1%를 매초 획득"],
++  decay: ["연산기 출력 강화가 1번 경계 연산기에 적용", "증식체 1e1300 초과 시 연쇄 효과 +10%", "균열 이정표에 따라 증식 연쇄 상한 증가"],
++  chaos: ["부식 균열의 효과와 이정표 최대 적용", "인장에 Armageddon 전용 효과 부여", "대폭발 때 얻는 BP의 1%를 매초 획득"],
 +  recursion: ["완료한 대폭발 도전이 재점화를 강화", "완료한 대폭발 도전이 경계 연산기를 강화", "은하 생성기 해금"],
-+  paradox: ["시간 연산기 5~8 비용 감소와 추가 강화 해금", "붕괴된 시간에 입자 ^1.4 배율 적용", "반복 시간 붕괴 강화 횟수가 경계 동력 전환율을 증가"],
++  paradox: ["시간 연산기 5~8 비용 감소와 추가 강화 해금", "붕괴된 시간에 입자 ^1.4 배율 적용", "반복 시간 붕괴 강화 횟수가 무한 파괴력 전환율을 증가"],
 +});
 +export const SINGULAR_NAMES = Object.freeze({
 +  continuumMult: "연속 구매 효과", darkMatterMult: "암흑 물질 생산", darkEnergyMult: "암흑 에너지 생산",
@@ -38455,14 +38455,16 @@ index 0000000000000000000000000000000000000000..2e258bcaf8264487cfb9a8137033da8b
 +});
 +export const GENERATOR_NAMES = ["기본 출력 +2/초", "생성 배율 ×2.5", "파괴력 연동 · 생성 ×2", "EX 연동 · 생성 ×2", "BP 연동 · 생성 ×2"];
 +export const GENERATOR_CURRENCIES = ["은하", "은하", "파괴력", "EX", "BP"];
-+export const REPEAT_NAMES = ["연산기 출력", "게임 시간 증폭", "인장 레벨 상한", "경계 동력 전환", "은하 효과"];
++// Armageddon upgrades, labelled from each engine description in our names (owner, 2026-12-21; every label distinct,
++// listed in CLAUDE.md). Indexed by the engine id (rebuyables in engine order).
++export const REPEAT_NAMES = ["기본 연산기 배율", "게임 속도 배율", "인장 레벨 상한", "무한 파괴력 전환율", "연쇄 효과 배율"];
 +export const PRESERVATION_NAMES = [
-+  "연산기 1~4 자동 구매", "재점화 자동 구매", "자동 구매기 강화 보존", "연산기 5~8 자동 구매",
-+  "연쇄 자동 구매", "클록 자동 구매", "EX 강화 보존", "재점화 시 자원 보존", "임계 돌파 강화 보존",
-+  "경계 연산기 자동 구매", "폭발 도전 해금과 완료 기록 보존", "연쇄 확장 시 재점화 유지",
-+  "증식체 자동 구매", "폭발 시 증식 은하 보존", "대폭발 횟수 보존", "시간 연구·시간 정리 보존",
-+  "증식체 영구 해금", "대폭발 강화 보존", "시간 연산기 자동 구매", "대폭발 도전 기록 보존",
-+  "시간 붕괴 강화 보존", "시간 입자 보존", "증식 은하 확장 시 초기화 없음",
++  "기본 연산기 1~4 영구 자동 구매", "재점화 영구 자동 구매", "자동 구매기 강화 유지", "기본 연산기 5~8 영구 자동 구매",
++  "연쇄 영구 자동 구매", "폭주 가속 영구 자동 구매", "폭발 업그레이드 유지", "재점화가 아무것도 초기화하지 않음",
++  "임계 돌파 업그레이드 유지", "경계 연산기 영구 자동 구매", "무한 도전 해금·완료 기록 유지", "연쇄가 재점화를 초기화하지 않음",
++  "증식체 업그레이드 영구 자동 구매", "폭발해도 증식 연쇄 유지", "대폭발 횟수 유지", "현실 법칙 연구·설계점 유지",
++  "증식체 영구 해금", "대폭발 업그레이드 유지", "시간 연산기 영구 자동 구매", "대폭발 도전 완료 기록 유지",
++  "시간 붕괴 업그레이드 유지", "붕괴 입자 유지", "증식 연쇄가 아무것도 초기화하지 않음",
 +];
 +export const unitProgress = value => (Number.isFinite(value) ? Math.max(0, Math.min(100, value * 100)) : 0);
 diff --git a/src/own-game/fit-numbers.mjs b/src/own-game/fit-numbers.mjs
