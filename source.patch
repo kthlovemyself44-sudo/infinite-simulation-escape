@@ -1,6 +1,6 @@
 diff --git a/build/mobile-files.cjs b/build/mobile-files.cjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..ec083589f2605ca33677393fc455152de6ad8aab
+index 0000000000000000000000000000000000000000..d5887850f2f5063d3b98a9b318a5feb9d8254a7f
 --- /dev/null
 +++ b/build/mobile-files.cjs
 @@ -0,0 +1,28 @@
@@ -10201,10 +10201,10 @@ index 0000000000000000000000000000000000000000..9c643f7b48b68c734274450d2ac00551
 +</style>
 diff --git a/src/components/own-game/OwnGameShell.vue b/src/components/own-game/OwnGameShell.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..77e636979293d3f3dcc2d2143c92232f2c0751c5
+index 0000000000000000000000000000000000000000..0622b4ee2083a1dc7bcab3fc2da29c9676233a48
 --- /dev/null
 +++ b/src/components/own-game/OwnGameShell.vue
-@@ -0,0 +1,849 @@
+@@ -0,0 +1,851 @@
 +<script>
 +import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import OperationsPanel from "./OperationsPanel";
@@ -10221,6 +10221,7 @@ index 0000000000000000000000000000000000000000..77e636979293d3f3dcc2d2143c92232f
 +import RunRecords from "./RunRecords";
 +import SaveSlots from "./SaveSlots";
 +import InstallGame from "./InstallGame";
++import StageProgress from "./StageProgress";
 +import { beginProcessReality, getRealityProps, isInCelestialReality } from "@/core/reality";
 +import { getTachyonGain } from "@/core/dilation";
 +import { END_STATE_MARKERS } from "@/core/celestials/pelle/game-end";
@@ -10275,7 +10276,7 @@ index 0000000000000000000000000000000000000000..77e636979293d3f3dcc2d2143c92232f
 +  components: {
 +    OperationsPanel, AutomationPanel, ShopTab, ProtocolMark, ExpansionPanels, SealPanels,
 +    ControlPanels, UtilityPanels, RegionFirstPanels, RegionFinalPanels, TimeOperations, RealityEntry, RunRecords, SaveSlots,
-+    InstallGame
++    InstallGame, StageProgress
 +  },
 +  data() {
 +    return {
@@ -10902,6 +10903,7 @@ index 0000000000000000000000000000000000000000..77e636979293d3f3dcc2d2143c92232f
 +                       @manual-purchase="toggleContinuum"
 +                       :class="{ 'ops-dock-only': tab !== 'operations' && tab !== 'boundary-operations' }" />
 +      <TimeOperations v-if="tab === 'time-operations'" />
++      <StageProgress v-if="['production', 'escape', 'transcend', 'challenges', 'reality', 'zones'].includes(activeGroup.id)" />
 +      <ControlPanels :panel="tab" :scope="scopeKey" :review="review" :escaped="escaped" @play="selectPanel('operations')" />
 +      <RealityEntry v-if="sealActive && tab !== 'seals'" ref="realityEntry" @entered="selectPanel('seals')" />
 +      <RunRecords v-if="runRecordActive" :panel="selectedSub" />
@@ -15115,6 +15117,68 @@ index 0000000000000000000000000000000000000000..66690311029b84c227157dda2bcddd74
 +  color:#fff;text-shadow:0 1px 2px #000;font-size:clamp(8px,2.4vw,11px)}
 +.sp[data-seal-panel="seals"] .sp-inventory .sp-token {border-color:#34323a}
 +.sp[data-seal-panel="seals"] .sp-inventory .sp-mark {left:6%;top:1%;width:88%;height:80%}
++</style>
+diff --git a/src/components/own-game/StageProgress.vue b/src/components/own-game/StageProgress.vue
+new file mode 100644
+index 0000000000000000000000000000000000000000..99263892abb0485e0d5b09b2beac875d6e8c29e8
+--- /dev/null
++++ b/src/components/own-game/StageProgress.vue
+@@ -0,0 +1,56 @@
++<script>
++import { progressPercent, readStageGoal } from "@/own-game/stage-progress.mjs";
++import { formatWallet } from "@/own-game/production-status.mjs";
++
++export default {
++  name: "StageProgress",
++  data: () => ({ objective: null, percent: 0, amount: "", updatedAt: 0 }),
++  mounted() { this.update(); },
++  methods: {
++    update() {
++      const now = performance.now();
++      if (this.objective && now - this.updatedAt < 150) return;
++      this.updatedAt = now;
++      const objective = readStageGoal();
++      const percent = progressPercent(objective.current, objective.target, objective.logarithmic !== false);
++      this.objective = objective;
++      this.percent = objective.ready ? 100 : percent;
++      this.amount = `${formatWallet(objective.current, 2, 2)} / ${formatWallet(objective.target, 2, 2)} ${objective.unit}`;
++    },
++  },
++};
++</script>
++
++<template>
++  <section v-if="objective" class="stage-progress" :data-stage="objective.stage" aria-label="현재 단계 진행도">
++    <div class="stage-progress__heading">
++      <h2>{{ objective.title }}</h2>
++      <strong>{{ percent.toFixed(2) }}%</strong>
++    </div>
++    <progress :aria-label="objective.title + ' 진행도'" :value="percent" max="100" />
++    <div class="stage-progress__detail">
++      <span>{{ amount }}</span>
++      <small v-if="objective.note">{{ objective.note }}</small>
++    </div>
++  </section>
++</template>
++
++<style scoped>
++.stage-progress { --goal-accent: #f0a977; display: grid; gap: 6px; min-width: 0;
++  padding: 8px 10px; border: 1px solid #453741; border-radius: 6px; background: #1a151c; }
++.stage-progress[data-stage="boundary"] { --goal-accent: #e9ca77; }
++.stage-progress[data-stage="large-explosion"] { --goal-accent: #c5aaff; }
++.stage-progress[data-stage="supernova"] { --goal-accent: #92dcb8; }
++.stage-progress[data-stage="armageddon"] { --goal-accent: #f397a2; }
++.stage-progress__heading, .stage-progress__detail { display: flex; justify-content: space-between;
++  align-items: baseline; gap: 4px 12px; flex-wrap: wrap; }
++.stage-progress__heading h2 { font-size: 14px; }
++.stage-progress__heading strong { color: var(--goal-accent); font-variant-numeric: tabular-nums; }
++.stage-progress progress { width: 100%; height: 7px; border: 0; border-radius: 5px;
++  appearance: none; background: #302632; accent-color: var(--goal-accent); }
++.stage-progress progress::-webkit-progress-bar { background: #302632; border-radius: 5px; }
++.stage-progress progress::-webkit-progress-value { background: var(--goal-accent); border-radius: 5px; }
++.stage-progress progress::-moz-progress-bar { background: var(--goal-accent); border-radius: 5px; }
++.stage-progress__detail { font-size: 11px; color: #ded3df; overflow-wrap: anywhere; }
++.stage-progress__detail small { color: #b8aeba; font-size: inherit; }
 +</style>
 diff --git a/src/components/own-game/StudyAtlasBoard.vue b/src/components/own-game/StudyAtlasBoard.vue
 new file mode 100644
@@ -36334,7 +36398,7 @@ index 0000000000000000000000000000000000000000..4e69ded1194113fb853dd56aa71d3c6c
 +export const unitProgress = value => (Number.isFinite(value) ? Math.max(0, Math.min(100, value * 100)) : 0);
 diff --git a/src/own-game/fit-numbers.mjs b/src/own-game/fit-numbers.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..eb8148bcda3dc2cd2d0c8ebd503e204037328b8e
+index 0000000000000000000000000000000000000000..96238d8d6fb851de6515c0ea8a4ebb512c9e07e2
 --- /dev/null
 +++ b/src/own-game/fit-numbers.mjs
 @@ -0,0 +1,48 @@
@@ -37071,6 +37135,136 @@ index 0000000000000000000000000000000000000000..883a52517a7e3a40feee582e5c51499b
 +  realityrow1pow: "현실 반복 설비 증폭", realityDTglyph: "섬광 인장 강화", companionEP: "첫 초신성의 BP",
 +  companiondescription: "동행 각인",
 +});
+diff --git a/src/own-game/stage-progress.mjs b/src/own-game/stage-progress.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..5e3234a1ac8dd7e3b590740e3bbfa48067ebc237
+--- /dev/null
++++ b/src/own-game/stage-progress.mjs
+@@ -0,0 +1,124 @@
++import { getTachyonGain, getTachyonReq } from "@/core/dilation";
++import { END_STATE_MARKERS } from "@/core/celestials/pelle/game-end";
++
++function goal(stage, title, current, target, unit, options = {}) {
++  return { stage, title, current, target, unit, ...options };
++}
++
++export function progressPercent(current, target, logarithmic = true) {
++  const value = new Decimal(current);
++  const required = new Decimal(target);
++  if (required.lte(0)) return 0;
++  if (value.gte(required)) return 100;
++  const ratio = logarithmic && required.gt(1)
++    ? value.clampMin(1).log10() / required.log10()
++    : value.div(required).toNumber();
++  if (!Number.isFinite(ratio)) return 0;
++  return Math.min(99.99, Math.max(0, ratio * 100));
++}
++
++function explosionGoal(title = "폭발까지") {
++  return goal("explosion", title, player.records.thisInfinity.maxAM, Player.infinityGoal, "파괴력",
++    { note: "이번 폭발 최고치" });
++}
++
++function largeExplosionGoal(title = "대폭발까지", target = Player.eternityGoal) {
++  return goal("large-explosion", title, player.records.thisEternity.maxIP, target, "EX",
++    { note: "이번 대폭발 최고치" });
++}
++
++function armageddonGoal() {
++  if (Pelle.hasGalaxyGenerator) {
++    if (GalaxyGenerator.generationCap === Infinity) {
++      return goal("armageddon", "아마겟돈 끝까지", GameEnd.endState * 100, END_STATE_MARKERS.GAME_END * 100,
++        "%", { logarithmic: false });
++    }
++    if (GalaxyGenerator.sacrificeActive && GalaxyGenerator.capRift) {
++      return goal("armageddon", "균열 소모", (1 - GalaxyGenerator.capRift.reducedTo) * 100, 100, "%",
++        { logarithmic: false });
++    }
++    return goal("armageddon", "생성기 다음 상한까지", GalaxyGenerator.generatedGalaxies,
++      GalaxyGenerator.generationCap, "연쇄", { logarithmic: false });
++  }
++  if (!PelleStrikes.infinity.hasStrike) return explosionGoal("아마겟돈 첫 폭발까지");
++  if (!PelleStrikes.powerGalaxies.hasStrike) {
++    if (!player.break) return explosionGoal("아마겟돈 임계 돌파 준비");
++    return goal("armageddon", "두 번째 균열까지", Currency.infinityPoints.value, BreakInfinityUpgrade.galaxyBoost.cost, "EX",
++      { note: "목표 EX로 연쇄 효과 강화 구매" });
++  }
++  if (!PelleStrikes.eternity.hasStrike) return largeExplosionGoal("아마겟돈 첫 대폭발까지");
++  if (!PelleStrikes.ECs.hasStrike) {
++    return goal("armageddon", "네 번째 균열까지", Currency.timeTheorems.max, 115, "설계점",
++      { logarithmic: false, note: "최고 설계점" });
++  }
++  if (!PelleStrikes.dilation.hasStrike) {
++    if (!TimeStudy.dilation.isBought) {
++      return goal("armageddon", "아마겟돈 시간 붕괴까지", Currency.timeTheorems.max,
++        TimeStudy.dilation.totalTimeTheoremRequirement, "설계점", {
++          logarithmic: false, note: "설계점과 선행 연구·도전 조건 확인", ready: TimeStudy.dilation.canBeBought,
++        });
++    }
++    return goal("armageddon", "아마겟돈 시간 붕괴 진입", 1, 1, "단계", { note: "시간 붕괴 화면에서 시작" });
++  }
++  const rift = PelleRifts.recursion;
++  const generator = rift.milestones[2];
++  return goal("armageddon", "생성기 해금까지", rift.percentage * 100, generator.requirement * 100, "%",
++    { logarithmic: false, note: "네 번째 균열 충전", ready: generator.canBeApplied });
++}
++
++function ordinaryGoal() {
++  if (Enslaved.isCompleted) {
++    return goal("supernova", "다음 초입방체까지", Currency.infinityPoints.value, Tesseracts.nextCost, "EX");
++  }
++  if (PlayerProgress.dilationUnlocked() || TimeStudy.reality.isBought) {
++    return goal("supernova", "초신성까지", player.records.thisReality.maxEP, "1e4000", "BP", {
++      note: TimeStudy.reality.isBought ? "이번 초신성 최고치" : "이번 초신성 최고치 · 초신성 연구 필요",
++    });
++  }
++  if (PlayerProgress.eternityUnlocked() && !TimeStudy.dilation.isBought) {
++    return goal("large-explosion", "시간 붕괴 해금까지", Currency.timeTheorems.max,
++      TimeStudy.dilation.totalTimeTheoremRequirement, "설계점", {
++        logarithmic: false,
++        note: TimeStudy.dilation.canBeBought ? "현실 법칙 연구에서 해금 가능" : "설계점과 선행 연구·도전 조건 확인",
++        ready: TimeStudy.dilation.canBeBought,
++      });
++  }
++  if (InfinityDimension(8).isUnlocked || Player.canEternity) return largeExplosionGoal();
++  if (player.break) {
++    const next = InfinityDimensions.next();
++    if (!next) return largeExplosionGoal();
++    const title = `${next.tier}번 경계 연산기까지`;
++    if (!next.ipRequirementReached) {
++      return goal("boundary", title, Currency.infinityPoints.value, next.ipRequirement, "EX", { note: "해금에 필요한 EX" });
++    }
++    return goal("boundary", title, player.records.thisEternity.maxAM, next.amRequirement, "파괴력",
++      { note: "이번 대폭발 최고치", ready: next.canUnlock });
++  }
++  return explosionGoal();
++}
++
++export function readStageGoal() {
++  if (Player.isInAntimatterChallenge) {
++    const challenge = Player.antimatterChallenge;
++    const code = NormalChallenge.isRunning ? "C" : "IC";
++    return explosionGoal(`${code}${challenge.id} 도전 목표`);
++  }
++  if (EternityChallenge.isRunning) {
++    const challenge = EternityChallenge.current;
++    const target = Perk.studyECBulk.isBought ? challenge.gainedCompletionStatus.nextGoalAt : null;
++    return largeExplosionGoal(`EC${challenge.id} 도전 목표`, target || Player.eternityGoal);
++  }
++  if (Laitela.isRunning) {
++    return goal("supernova", "심판 시험 진행", player.celestials.laitela.entropy * 100, 100, "%",
++      { logarithmic: false });
++  }
++  if (Pelle.isDoomed) return armageddonGoal();
++  if (player.dilation.active) {
++    if (player.dilation.lastEP.gt(0)) {
++      return goal("large-explosion", "다음 붕괴 입자까지", Currency.antimatter.value, getTachyonReq(), "파괴력",
++        { ready: getTachyonGain(true).gt(0) });
++    }
++    return largeExplosionGoal("시간 붕괴 중 대폭발까지");
++  }
++  return ordinaryGoal();
++}
 diff --git a/src/own-game/story.mjs b/src/own-game/story.mjs
 new file mode 100644
 index 0000000000000000000000000000000000000000..fff9e37da0632ce25e4286ce7efc9956efcdbcc3
