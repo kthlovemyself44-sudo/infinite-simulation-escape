@@ -68,4 +68,4 @@ git -C engine diff --cached --binary --full-index --output=../source.patch
 - 확인: 드물고 큰 초기화만 두 번 누르기(`own-game/arm-confirm.mjs`): 붕괴, 붕괴 재시작, 붕괴 진입, 현재 상위 현실 다시 시작, 기억·불안정 현실 시작, 암흑 연산기 소멸, 하위 세계 현실 진입. 탈출·재부팅·연산망·초월·복제망·최대·구매는 한 번에 실행, 자동화는 확인을 거치지 않음.
 - 업그레이드 카드 효과 줄: `own-game/upgrade-effect.mjs`가 엔진 자신의 효과 공식과 formatEffect로 현재 값(반복 구매는 다음 값도)을 보여줌. 수치가 없는 해금형은 짧은 문구.
 - 구간 저장: 소유자 메뉴 "구간 저장 불러오기"는 `?snapshot=1` 별도 레인을 열고 `public/snapshots/index.json`의 저장을 그 레인의 키에만 씀(오프라인 진행 없이 저장 당시 그대로). 일반 저장은 건드리지 않음.
-- 세계 엠블럼과 근원 탐사 지도: 소유자 원화 기반의 선 그림 엠블럼은 `engine/src/own-game/world-emblems.mjs` 한 곳(64 격자, 세계별 색)에 있고 `WorldEmblem.vue`(currentColor 한 색)와 `RegionExplorerMap.vue`가 같이 쓴다. 지도는 붉은 이중 궤도, 옅은 청록 궤도 호, 별과 성운(SVG 필터, 이미지 파일 없음), 세계 색의 연결선(잠긴 쪽이 있으면 점선)으로 그린다. 잠긴 세계는 점선 테두리와 흐림.
+- 세계 엠블럼과 근원 탐사 지도: 지도는 소유자 원화 그대로(`engine/public/zones-map.webp`, 930x756으로 잘라 Gemini 표식은 잘려 나감) 위에 세계마다 투명한 탭 영역과 세계 색 이름을 얹는다(`RegionExplorerMap.vue`의 PLACES: 중심, 탭 크기, 이름 위치). 잠긴 세계는 어두운 반투명 원과 자물쇠, 선택은 얇은 테두리만(빛 번짐 없음). 다른 곳의 엠블럼은 `own-game/world-emblems.mjs`의 평면 선 그림(`WorldEmblem.vue`, currentColor 한 색, 필터·그림자 없음).

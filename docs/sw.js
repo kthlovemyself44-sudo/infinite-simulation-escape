@@ -1,18 +1,18 @@
-const RELEASE_ID = "b38449c04bc7d5a0190541ba";
+const RELEASE_ID = "518ab4cf130ee087f78b2d0e";
 const PRECACHE_PATHS = [
   "LICENSE.txt",
   "app-icon-180.png",
   "app-icon-192.png",
   "app-icon-512.png",
   "app-icon-maskable.png",
-  "css/app.9473b3b0.css",
+  "css/app.8440519a.css",
   "css/chunk-vendors.ee48f387.css",
   "fonts/fa-regular-400.2ffd018f..woff2",
   "fonts/fa-regular-400.da02cb7e..ttf",
   "fonts/fa-solid-900.3a463ec3..ttf",
   "fonts/fa-solid-900.40ddefd7..woff2",
   "index.html",
-  "js/app.a0dc5660.js",
+  "js/app.75021fab.js",
   "js/chunk-vendors.49e6611d.js",
   "manifest.webmanifest",
   "own-game.css",
@@ -21,7 +21,8 @@ const PRECACHE_PATHS = [
   "snapshots/02-break.txt",
   "snapshots/03-last.txt",
   "snapshots/index.json",
-  "version.txt"
+  "version.txt",
+  "zones-map.webp"
 ];
 
 const scope = new URL(self.registration.scope);
