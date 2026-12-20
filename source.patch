@@ -1,6 +1,6 @@
 diff --git a/build/mobile-files.cjs b/build/mobile-files.cjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..ec083589f2605ca33677393fc455152de6ad8aab
+index 0000000000000000000000000000000000000000..d5887850f2f5063d3b98a9b318a5feb9d8254a7f
 --- /dev/null
 +++ b/build/mobile-files.cjs
 @@ -0,0 +1,28 @@
@@ -7984,10 +7984,10 @@ index 0000000000000000000000000000000000000000..1d3f2a7616ce6371ad9a0de5132419db
 +</style>
 diff --git a/src/components/own-game/ControlPanels.vue b/src/components/own-game/ControlPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..2507c930332e56a8e6b8b6aa30a44e1e1947c661
+index 0000000000000000000000000000000000000000..7d1132907e84a0f5a1f02b2eb250a833a946dcc6
 --- /dev/null
 +++ b/src/components/own-game/ControlPanels.vue
-@@ -0,0 +1,616 @@
+@@ -0,0 +1,621 @@
 +<script>
 +import AutobuyerValue from "./AutobuyerValue";
 +
@@ -8450,8 +8450,7 @@ index 0000000000000000000000000000000000000000..2507c930332e56a8e6b8b6aa30a44e1e
 +          <header class="control-challenge-id">
 +            <b>{{ r.code }}</b>
 +            <span v-if="r.active" class="control-stamp" data-state="active">진행 중</span>
-+            <span v-else-if="r.done" class="control-stamp" data-state="done">완료</span>
-+            <span v-else-if="!r.open && !r.canResearch" class="control-stamp" data-state="locked">잠김</span>
++            <span v-else-if="!r.done && !r.open && !r.canResearch" class="control-stamp" data-state="locked">잠김</span>
 +          </header>
 +          <article class="control-box control-challenge" :data-challenge="r.code" :data-complete="String(r.done)"
 +            :class="{ 'control-active':r.active }" :aria-label="r.code + (r.title ? ' ' + r.title : '')">
@@ -8459,16 +8458,18 @@ index 0000000000000000000000000000000000000000..2507c930332e56a8e6b8b6aa30a44e1e
 +              <p>{{ r.rule }}</p>
 +            </div>
 +            <div class="control-challenge-mid">
-+              <button v-if="r.firstEscape && !r.done && !r.active" type="button" class="control-challenge-action" @click="$emit('play')">첫 폭발 진행</button>
++              <span v-if="r.done && !r.active" class="control-complete">완료</span>
++              <button v-else-if="r.firstEscape && !r.active" type="button" class="control-challenge-action" @click="$emit('play')">첫 폭발 진행</button>
 +              <button v-else-if="r.canResearch" type="button" class="control-challenge-action" @click="researchChallenge(r.id)">
-+                {{ r.done ? "연구 다시 해금" : "도전 연구 해금" }}
++                도전 연구 해금
 +              </button>
 +              <button v-else-if="r.canStart && !r.firstEscape" type="button" class="control-challenge-action" @click="actChallenge(r,'start')">
-+                {{ r.done ? "다시 도전" : "시작" }}
++                시작
 +              </button>
 +              <span v-else-if="r.active" class="control-challenge-placeholder">진행 중</span>
 +              <span v-else-if="!r.open && !r.done && r.unlockHelp" class="control-challenge-placeholder">연구 또는 해금 조건 필요</span>
-+              <button v-if="r.record || r.effect || r.rangeHelp || r.unlockHelp" type="button" class="control-info"
++              <button v-if="r.record || r.effect || r.rangeHelp || r.unlockHelp || r.done && (r.canStart || r.canResearch)"
++                type="button" class="control-info"
 +                :aria-label="r.code + ' 기록 및 도움말'" :aria-expanded="String(openedChallengeHelp === r.id)"
 +                @click="openedChallengeHelp = openedChallengeHelp === r.id ? null : r.id">?</button>
 +            </div>
@@ -8484,6 +8485,9 @@ index 0000000000000000000000000000000000000000..2507c930332e56a8e6b8b6aa30a44e1e
 +            <div v-if="openedChallengeHelp === r.id" class="control-challenge-help" role="status">
 +              <span v-if="r.record">최고 기록 {{ r.record }}</span><span v-if="r.rangeHelp">전체 목표 범위: {{ r.rangeHelp }}</span>
 +              <span v-if="r.unlockHelp">{{ r.unlockHelp }}</span><span v-if="r.effect">현재 보상 {{ r.effect }}</span>
++              <button v-if="r.done && r.canResearch" type="button" @click="researchChallenge(r.id)">연구 다시 해금</button>
++              <button v-else-if="r.done && r.canStart && !r.firstEscape" type="button"
++                      @click="actChallenge(r,'start')">다시 도전</button>
 +            </div>
 +          </article>
 +        </div>
@@ -8573,12 +8577,11 @@ index 0000000000000000000000000000000000000000..2507c930332e56a8e6b8b6aa30a44e1e
 +.control-challenges .control-challenge-live button{flex:0 auto;padding:3px 5px;min-height:37px}
 +.control-challenges .control-challenge-live strong{font-size:11px;color:#9cdbc1}
 +.control-challenges .control-challenge-grid{display:grid;width:min(100%,840px);margin-inline:auto;
-+  grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 4px}
++  grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 5px}
 +.control-challenge-slot{display:grid;grid-template-rows:16px 1fr;min-width:0;gap:1px}
 +.control-challenges .control-challenge-id{display:flex;justify-content:space-between;align-items:baseline;color:#e8e8e8;
 +  font-size:13px;line-height:1.14;padding:0 1px;font-variant-numeric:tabular-nums}
 +.control-challenges .control-challenge-id .control-stamp{font-weight:720;font-size:10px;color:#b1acb1}
-+.control-challenges .control-challenge-id .control-stamp[data-state="done"]{color:#d98a8a;background:#2e2326;border-radius:2px;padding:0 3px}
 +.control-challenges .control-challenge-id .control-stamp[data-state="active"]{color:#a1dec8}
 +.control-challenges .control-challenge{display:grid;grid-template-rows:minmax(41px,1fr) 44px minmax(24px,auto);
 +  align-content:stretch;gap:2px;padding:4px;min-height:clamp(145px,44vw,190px);border:2px solid var(--challenge-line);
@@ -8590,6 +8593,8 @@ index 0000000000000000000000000000000000000000..2507c930332e56a8e6b8b6aa30a44e1e
 +.control-challenge-rule{display:grid;place-items:center;min-height:0}
 +.control-challenge-rule p{margin:0;color:inherit;text-align:center}
 +.control-challenge-mid{position:relative;display:grid;place-items:center;min-width:0}
++.control-complete{display:grid;place-items:center;width:clamp(72px,65%,132px);min-height:33px;padding:3px 8px;
++  border:2px solid #37694b;border-radius:8px;background:#3b774f;color:#f0f5ec;font-weight:750}
 +.control-challenge-placeholder{font-size:11px;color:var(--challenge-ink);opacity:.85;padding:0 19px;text-align:center}
 +.control-challenges .control-challenge .control-challenge-action{width:auto;max-width:calc(100% - 37px);margin:0;
 +  font-size:clamp(10px,2.8vw,13px);font-weight:700;line-height:1.1;color:var(--challenge-ink);
@@ -8603,6 +8608,107 @@ index 0000000000000000000000000000000000000000..2507c930332e56a8e6b8b6aa30a44e1e
 +.control-challenge-help{display:flex;flex-direction:column;gap:2px;grid-row:4;min-height:18px;padding:3px 0;border-top:1px solid var(--challenge-line);
 +  color:var(--challenge-ink);font-size:11px}
 +.control-challenges button:focus-visible{outline:2px solid #ffeea9;outline-offset:1px}
++</style>
+diff --git a/src/components/own-game/DimensionPurchaseList.vue b/src/components/own-game/DimensionPurchaseList.vue
+new file mode 100644
+index 0000000000000000000000000000000000000000..9e60ab0d9634792f096c0e176d967c5cb9b139ec
+--- /dev/null
++++ b/src/components/own-game/DimensionPurchaseList.vue
+@@ -0,0 +1,95 @@
++<script>
++import { compactLiveValue } from "@/own-game/layout-number.mjs";
++
++export default {
++  name: "DimensionPurchaseList",
++  props: {
++    rows: { type: Array, required: true },
++    name: { type: String, required: true },
++    tone: { type: String, required: true },
++    currency: { type: String, required: true },
++    canMax: Boolean,
++    hasAuto: Boolean,
++    autoOn: Boolean,
++  },
++  data: () => ({ selectedTier: null }),
++  computed: {
++    lockedRow() {
++      return this.rows.find(row => row.tier === this.selectedTier && !row.open);
++    },
++  },
++  methods: {
++    compact: compactLiveValue,
++    pick(row) {
++      if (row.active) this.$emit("buy", row.tier);
++      else if (!row.open) this.selectedTier = this.selectedTier === row.tier ? null : row.tier;
++    },
++  },
++};
++</script>
++
++<template>
++  <div class="dp-list" :data-tone="tone">
++    <div class="dp-controls">
++      <button type="button" class="dp-max" :disabled="!canMax" @click="$emit('max')">모두 최대 구매</button>
++      <button v-if="hasAuto" type="button" :aria-pressed="String(autoOn)" @click="$emit('auto', 0)">
++        자동: {{ autoOn ? "켜짐" : "꺼짐" }}
++      </button>
++    </div>
++    <ol :aria-label="name">
++      <li v-for="row in rows" :key="row.tier" :data-open="String(row.open)">
++        <div class="dp-name">
++          <b>{{ row.tier }}번 {{ name }}</b>
++          <small :title="'배율 ×' + row.mult">×{{ compact(row.mult) }}</small>
++        </div>
++        <strong class="dp-amount" :title="row.count">{{ compact(row.count) }}</strong>
++        <button type="button" class="dp-buy" :disabled="row.open && !row.active"
++                :aria-expanded="!row.open && !row.active ? String(selectedTier === row.tier) : null"
++                :aria-label="row.tier + '번 ' + name + ' · ' + (row.open ? row.price + ' ' + currency : row.requirement)"
++                :title="row.open ? row.price + ' ' + currency : row.requirement"
++                @click="pick(row)">
++          {{ row.open ? (row.capped ? "구매 상한 도달" : "가격 " + compact(row.price) + " " + currency) : row.lockLabel }}
++        </button>
++      </li>
++    </ol>
++    <p v-if="lockedRow" class="dp-info" role="status">
++      {{ lockedRow.tier }}번 {{ name }} · {{ lockedRow.requirement }} · 구매 가격 {{ lockedRow.price }} {{ currency }}
++    </p>
++    <details v-if="hasAuto" class="dp-automation">
++      <summary>연산기별 자동 구매</summary>
++      <div>
++        <button v-for="row in rows.filter(d => d.autoOpen)" :key="row.tier" type="button"
++                :aria-pressed="String(row.auto)" @click="$emit('auto', row.tier)">
++          {{ row.tier }}번 {{ row.auto ? "켜짐" : "꺼짐" }}
++        </button>
++      </div>
++    </details>
++  </div>
++</template>
++
++<style scoped>
++.dp-list { --dp-stripe:#483b27; --dp-edge:#588358; color:#ebe9e9; font-variant-numeric:tabular-nums; }
++.dp-list[data-tone="time"] { --dp-stripe:#352d49; --dp-edge:#975970; }
++.dp-list * { box-sizing:border-box; min-width:0; }
++.dp-controls { display:flex; justify-content:center; gap:5px; margin:7px 0 5px; }
++.dp-list button { background:#222224; border:1px solid var(--dp-edge); border-radius:4px; color:#eee9ec;
++  font:650 clamp(11px,3vw,14px)/1.2 system-ui,sans-serif; min-height:32px; padding:4px 7px; }
++.dp-list button:focus-visible { outline:2px solid #f3e3b7; outline-offset:1px; }
++.dp-list button:disabled { color:#c4b9c0; background:#242225; border-color:#78505c; }
++.dp-list .dp-max:not(:disabled), .dp-list button[aria-pressed="true"] { border-color:#527f55; color:#deecdb; }
++.dp-list button[aria-pressed="false"] { border-color:#99586d; }
++.dp-list ol { margin:0; padding:0; list-style:none; border:1px solid #4d4149; border-radius:5px; background:#1d1d21; }
++.dp-list li { display:grid; grid-template-columns:minmax(0,28fr) minmax(0,31fr) minmax(0,41fr); align-items:center;
++  min-height:35px; gap:5px; padding:1px 4px 1px 6px; }
++.dp-list li:nth-child(even) { background:var(--dp-stripe); }
++.dp-name { display:grid; gap:1px; font-size:clamp(10px,2.9vw,14px); line-height:1.18; }
++.dp-name small { color:#d3c8cb; font-size:clamp(9px,2.45vw,12px); }
++.dp-name small, .dp-amount, .dp-list .dp-buy { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
++.dp-amount { text-align:center; font-size:clamp(13px,4.15vw,21px); }
++.dp-list li[data-open="false"] .dp-amount { color:#c1b4bf; }
++.dp-list .dp-buy[aria-expanded] { border-color:#78505c; color:#d0bdc7; }
++.dp-list .dp-buy { font-weight:550; min-width:0; padding-inline:3px; }
++.dp-list .dp-info { margin:5px 0; text-align:center; color:#d0c9d1; font-size:12px; }
++.dp-automation { margin:5px 0 0; text-align:center; font-size:12px; color:#d0c9d1; }
++.dp-automation div { display:flex; justify-content:center; flex-wrap:wrap; gap:4px; padding:4px 0; }
 +</style>
 diff --git a/src/components/own-game/ExpansionPanels.vue b/src/components/own-game/ExpansionPanels.vue
 new file mode 100644
@@ -9827,10 +9933,10 @@ index 0000000000000000000000000000000000000000..1352d5a3bacb12fa44da6aa4d33d6419
 +</style>
 diff --git a/src/components/own-game/OperationsPanel.vue b/src/components/own-game/OperationsPanel.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..cac68394b2eafb3bd985136cbcdb51d3ec645ff0
+index 0000000000000000000000000000000000000000..0788e7bd2176549ac8d6800b90560e29f891c330
 --- /dev/null
 +++ b/src/components/own-game/OperationsPanel.vue
-@@ -0,0 +1,608 @@
+@@ -0,0 +1,651 @@
 +<script>
 +import { DC } from "@/core/constants";
 +import { eternity } from "@/core/eternity";
@@ -9841,6 +9947,7 @@ index 0000000000000000000000000000000000000000..cac68394b2eafb3bd985136cbcdb51d3
 +import { compactLiveValue } from "@/own-game/layout-number.mjs";
 +import { productionMeter } from "@/own-game/production-meter.mjs";
 +import { createSteady } from "@/own-game/steady.mjs";
++import DimensionPurchaseList from "./DimensionPurchaseList";
 +import RunExit from "./RunExit";
 +// Read through the simulation's public accessors; only the existing action functions spend currency.
 +const lanes = ["기폭기", "증폭기", "확산기", "응축기", "점화기", "연쇄 코어", "충격 코어", "종말 시계"];
@@ -9889,7 +9996,7 @@ index 0000000000000000000000000000000000000000..cac68394b2eafb3bd985136cbcdb51d3
 +
 +export default {
 +  name: "OperationsPanel",
-+  components: { RunExit },
++  components: { DimensionPurchaseList, RunExit },
 +  props: { mode: { type: String, default: "basic" } },
 +  beforeCreate() {
 +    // Non-reactive: the steady (debounced) affordable states shown on buttons.
@@ -9899,7 +10006,7 @@ index 0000000000000000000000000000000000000000..cac68394b2eafb3bd985136cbcdb51d3
 +    return {
 +      rows: [], actions: [],
 +      quickId: null, compression: null, buyMultiplier: "", clock: null, tickRate: "–",
-+      continuum: false, boundary: [], boundarySeen: [], next: null, boundaryPower: "", boundaryVisible: false, canMax: false, starterAvailable: false,
++      continuum: false, boundary: [], next: null, boundaryStats: null, boundaryVisible: false, canMax: false, starterAvailable: false,
 +    };
 +  },
 +  computed: {
@@ -9917,7 +10024,8 @@ index 0000000000000000000000000000000000000000..cac68394b2eafb3bd985136cbcdb51d3
 +    EventHub.logic.on(GAME_EVENT.GAME_LOAD, () => {
 +      this.clock = null;
 +      this.compression = null;
-+      this.boundarySeen = [];
++      this.boundary = [];
++      this.boundaryStats = null;
 +      this.boundaryVisible = false;
 +      this.next = null;
 +      this.steady = createSteady();
@@ -9995,28 +10103,50 @@ index 0000000000000000000000000000000000000000..cac68394b2eafb3bd985136cbcdb51d3
 +        .filter(Boolean);
 +      this.refreshBoundary(closed);
 +    },
-+    // The boundary block, its rows and the next-unlock box stay mounted once seen (until another save loads):
-+    // fast automatic resets lock and unlock them many times a second, which made the whole panel jump.
++    // Keep the eight boundary rows mounted through automated resets.
 +    refreshBoundary(closed) {
-+      if (player.break || InfinityDimension(1).isUnlocked) this.boundaryVisible = true;
++      if (this.mode === "boundary" || player.break || InfinityDimension(1).isUnlocked) this.boundaryVisible = true;
 +      if (!this.boundaryVisible) return;
-+      this.boundaryPower = display(Currency.infinityPower.value);
-+      for (const d of InfinityDimensions.all) {
-+        if (d.isUnlocked && !this.boundarySeen.includes(d.tier)) this.boundarySeen.push(d.tier);
++      const next = (player.break || PlayerProgress.eternityUnlocked()) && !InfinityDimension(8).isUnlocked
++        ? InfinityDimensions.next() : null;
++      this.next = next ? { tier: next.tier, requirement: this.boundaryRequirement(next), active: !closed && next.canUnlock } : null;
++      if (this.mode !== "boundary") return;
++      const blocked = closed || ImaginaryUpgrade(15).isLockingMechanics;
++      const power = Currency.infinityPower.value;
++      const exponent = InfinityDimensions.powerConversionRate;
++      const ec9 = EternityChallenge(9).isRunning;
++      const stopped = ["real-time", "ending", "waiting"].includes(gameProductionPause());
++      const output = stopped ? DC.D0 : InfinityDimension(1).productionPerRealSecond;
++      this.boundary = InfinityDimensions.all.map(d => {
++        const auto = Autobuyer.infinityDimension(d.tier);
++        const canUnlock = d === next && next.canUnlock && !closed;
++        return {
++          tier: d.tier, count: display(d.amount), mult: display(d.multiplier), price: display(d.cost),
++          open: d.isUnlocked, capped: d.isCapped, auto: auto.isActive, autoOpen: auto.isUnlocked,
++          active: this.steady(`boundary${d.tier}`, d.isUnlocked ? !blocked && d.isAvailableForPurchase : canUnlock),
++          requirement: d.isUnlocked ? "" : this.boundaryRequirement(d),
++          lockLabel: canUnlock ? "경계 열기" : "해금 조건 필요",
++        };
++      });
++      const autos = this.boundary.filter(d => d.autoOpen);
++      this.boundaryStats = {
++        power: display(power), exponent: display(exponent), ec9,
++        effect: display(ec9 ? Decimal.pow(Math.max(power.log2(), 1), 4).max(1) : power.pow(exponent).max(1)),
++        output: display(output), target: EternityChallenge(7).isRunning ? "7번 기본 연산기" : "무한 파괴력",
++        cap: formatInt(InfinityDimensions.totalDimCap),
++        max: !blocked && (Boolean(next?.canUnlock) || this.boundary.some(d => d.open && d.active)),
++        hasAuto: autos.length > 0, autoOn: autos.length > 0 && autos.every(d => d.auto),
++        tesseract: Enslaved.isCompleted ? {
++          bought: formatInt(Tesseracts.bought), gain: display(Tesseracts.nextTesseractIncrease),
++          cost: display(Tesseracts.nextCost), canBuy: !closed && Tesseracts.canBuyTesseract,
++        } : null,
++      };
++    },
++    boundaryRequirement(dimension) {
++      if (dimension.hasIPUnlock) {
++        return `최고 파괴력 ${display(dimension.amRequirement)} · ${display(dimension.ipRequirement)} EX 보유`;
 +      }
-+      this.boundary = InfinityDimensions.all.filter(d => this.boundarySeen.includes(d.tier)).map(d => ({
-+        tier: d.tier, count: display(d.amount), mult: display(d.multiplier), price: display(d.cost), open: d.isUnlocked,
-+        active: this.steady(`boundary${d.tier}`, !closed && d.isUnlocked && d.isAvailableForPurchase &&
-+          !ImaginaryUpgrade(15).isLockingMechanics)
-+      }));
-+      if (player.break && !InfinityDimension(8).isUnlocked) {
-+        const d = InfinityDimensions.next();
-+        const requirements = [`최고 파괴력 ${display(d.amRequirement)} 파괴력`];
-+        if (d.hasIPUnlock) requirements.push(`${display(d.ipRequirement)} EX 보유`);
-+        this.next = { tier: d.tier, requirement: requirements.join(" · "), active: this.steady("next", !closed && d.canUnlock) };
-+      } else if (this.next) {
-+        this.next = { ...this.next, active: this.steady("next", false) };
-+      }
++      return `최고 파괴력 ${display(dimension.amRequirement)} 필요`;
 +    },
 +    purchase(tier) {
 +      if (GameEnd.creditsEverClosed || nativeManualBaseIsBlocked() || !this.rows.some(r => r.tier === tier && r.active)) return;
@@ -10097,17 +10227,37 @@ index 0000000000000000000000000000000000000000..cac68394b2eafb3bd985136cbcdb51d3
 +      this.update();
 +    },
 +    openBoundary() {
-+      if (!GameEnd.creditsEverClosed && player.break && !InfinityDimension(8).isUnlocked) {
++      if (!GameEnd.creditsEverClosed && this.next && !InfinityDimension(8).isUnlocked) {
 +        const d = InfinityDimensions.next();
-+        if (this.next && d.tier === this.next.tier && d.canUnlock) d.unlock();
++        if (d.tier === this.next.tier && d.canUnlock) d.unlock();
 +      }
 +      this.update();
 +    },
 +    buyBoundary(tier) {
-+      if (!GameEnd.creditsEverClosed && !ImaginaryUpgrade(15).isLockingMechanics) {
-+        const d = InfinityDimension(tier);
-+        if (d.isAvailableForPurchase) d.buySingle();
++      if (GameEnd.creditsEverClosed) return;
++      const d = InfinityDimension(tier);
++      if (!d.isUnlocked && this.next?.tier === tier) this.openBoundary();
++      else if (!ImaginaryUpgrade(15).isLockingMechanics && d.isAvailableForPurchase) d.buySingle();
++      this.update();
++    },
++    maxBoundary() {
++      if (!GameEnd.creditsEverClosed && !ImaginaryUpgrade(15).isLockingMechanics) InfinityDimensions.buyMax();
++      this.update();
++    },
++    autoBoundary(tier) {
++      if (GameEnd.creditsEverClosed) return;
++      const autos = InfinityDimensions.all.map(d => Autobuyer.infinityDimension(d.tier)).filter(auto => auto.isUnlocked);
++      if (tier === 0) {
++        const enable = !autos.every(auto => auto.isActive);
++        for (const auto of autos) auto.isActive = enable;
++      } else {
++        const auto = Autobuyer.infinityDimension(tier);
++        if (auto.isUnlocked) auto.isActive = !auto.isActive;
 +      }
++      this.update();
++    },
++    buyTesseract() {
++      Tesseracts.buyTesseract();
 +      this.update();
 +    }
 +  }
@@ -10230,40 +10380,30 @@ index 0000000000000000000000000000000000000000..cac68394b2eafb3bd985136cbcdb51d3
 +      </div>
 +    </div>
 +    </template>
-+    <template v-if="boundaryVisible && (mode === 'boundary' || (mode === 'basic' && !boundarySeen.length))">
-+      <div class="ops-heading">
-+        <div><h2>경계 연쇄</h2><p>무한 파괴력 {{ boundaryPower }}</p></div>
++    <section v-if="mode === 'boundary' && boundaryStats" class="ops-boundary" aria-label="경계 연산기 구매">
++      <div class="ops-boundary-summary">
++        <p>무한 파괴력 <strong :title="boundaryStats.power">{{ compact(boundaryStats.power) }}</strong> 보유</p>
++        <p>{{ boundaryStats.ec9 ? "도전 중 시간 연산" : "기본 연산" }}
++          <b :title="boundaryStats.effect">×{{ compact(boundaryStats.effect) }}</b>
++          <small v-if="!boundaryStats.ec9"> · 환산 지수 {{ compact(boundaryStats.exponent) }}</small>
++        </p>
++        <small>{{ boundaryStats.target }} 생산 <b :title="boundaryStats.output">+{{ compact(boundaryStats.output) }}/초</b></small>
 +      </div>
-+      <div
-+        v-for="r in boundary"
-+        :key="'b' + r.tier"
-+        class="ops-clock"
-+      >
-+        <div><b>{{ r.tier }}층 경계 노드</b><small>보유 {{ r.count }} · 출력 ×{{ r.mult }}</small></div>
-+        <button
-+          type="button"
-+          class="ops-boundary-buy"
-+          :disabled="!r.active"
-+          :title="r.open ? '' : '이번 실행에서는 아직 잠김'"
-+          @click="buyBoundary(r.tier)"
-+        >
-+          10개 연결 · {{ r.price }} EX
-+        </button>
-+      </div>
-+      <div
-+        v-if="next"
-+        class="ops-clock"
-+      >
-+        <div><b>{{ next.tier }}층 진입 조건</b><small>{{ next.requirement }}</small></div>
-+        <button
-+          type="button"
-+          :disabled="!next.active"
-+          @click="openBoundary"
-+        >
-+          경계 열기
-+        </button>
-+      </div>
-+    </template>
++      <button v-if="boundaryStats.tesseract" class="ops-tesseract" type="button"
++              :disabled="!boundaryStats.tesseract.canBuy" @click="buyTesseract">
++        <b>초입방체 구매 ({{ boundaryStats.tesseract.bought }})</b>
++        <span>경계 연산기 구매 상한 +{{ compact(boundaryStats.tesseract.gain) }}</span>
++        <span :title="boundaryStats.tesseract.cost">가격 {{ compact(boundaryStats.tesseract.cost) }} EX</span>
++      </button>
++      <small class="ops-boundary-cap">1~7번 연산기는 각각 최대 {{ boundaryStats.cap }}번 구매할 수 있습니다.</small>
++      <DimensionPurchaseList :rows="boundary" name="경계 연산기" tone="boundary" currency="EX"
++                             :can-max="boundaryStats.max" :has-auto="boundaryStats.hasAuto" :auto-on="boundaryStats.autoOn"
++                             @max="maxBoundary" @buy="buyBoundary" @auto="autoBoundary" />
++    </section>
++    <div v-else-if="mode === 'basic' && next && next.tier === 1" class="ops-clock">
++      <div><b>첫 경계 연산기</b><small>{{ next.requirement }}</small></div>
++      <button type="button" :disabled="!next.active" @click="openBoundary">경계 열기</button>
++    </div>
 +    <div
 +      class="ops-dock"
 +      role="group"
@@ -10369,6 +10509,15 @@ index 0000000000000000000000000000000000000000..cac68394b2eafb3bd985136cbcdb51d3
 +.ops-rail i { background: #477365; height: 100%; display: block; }
 +.ops-clock { border-bottom: 1px solid var(--stroke); padding: 10px 0; }
 +.ops-clock button { max-width: 49%; }
++.ops-boundary-summary { display:grid; gap:3px; margin:3px 3px 8px; text-align:center; }
++.ops .ops-boundary-summary p { color:#e5d9cd; font-size:clamp(12px,3vw,15px); }
++.ops-boundary-summary :is(b,strong) { color:#e3ad66; }
++.ops-boundary-summary strong { font-size:clamp(18px,5.1vw,25px); }
++.ops .ops-boundary-summary p small { display:inline; }
++.ops .ops-boundary-cap { margin:6px 0 3px; text-align:center; font-size:clamp(10px,2.7vw,13px); }
++.ops .ops-tesseract { display:grid; gap:3px; max-width:min(100%,360px); margin:7px auto;
++  padding:8px 13px; border:2px solid #83bec3; color:#d5f1ee; background:#243134; text-align:center; }
++.ops .ops-tesseract:disabled { color:#bdc8c8; border-color:#677e82; background:#23292c; }
 +.ops .ops-boundary-buy { flex: 0 0 auto; width: min(49%, 210px); max-width: 49%; min-height: 40px; white-space: nowrap; overflow: hidden; text-overflow: clip; }
 +.ops-clock-top {
 +  display: grid;
@@ -10441,10 +10590,10 @@ index 0000000000000000000000000000000000000000..cac68394b2eafb3bd985136cbcdb51d3
 +</style>
 diff --git a/src/components/own-game/OwnGameShell.vue b/src/components/own-game/OwnGameShell.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..2f93f7154ea46792be7d5a668e303c7434fa744d
+index 0000000000000000000000000000000000000000..fca28a5201a1c6a22f87627f156915f3334109f2
 --- /dev/null
 +++ b/src/components/own-game/OwnGameShell.vue
-@@ -0,0 +1,916 @@
+@@ -0,0 +1,917 @@
 +<script>
 +import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import OperationsPanel from "./OperationsPanel";
@@ -10563,7 +10712,7 @@ index 0000000000000000000000000000000000000000..2f93f7154ea46792be7d5a668e303c74
 +      // Global balances are already rendered immediately above. Omit panel-owned readouts as well.
 +      const headline = new Set(this.headlineWallet.map(r => r.id));
 +      const panelOwned = {
-+        "time-operations": ["time"], "time-distortion": ["distortion", "tachyon"],
++        "boundary-operations": ["power"], "time-operations": ["time"], "time-distortion": ["distortion", "tachyon"],
 +        "echo-network": ["replication"],
 +        instability: ["darkEnergy"],
 +      }[this.tab] || [];
@@ -11187,7 +11336,8 @@ index 0000000000000000000000000000000000000000..2f93f7154ea46792be7d5a668e303c74
 +    </section>
 +
 +    <main id="own-main" class="own-main" :inert="nativeEnded ? '' : null">
-+      <div v-if="tab !== 'operations' && tab !== 'echo-network' && !sealActive && !firstActive && !finalActive" class="own-view-heading"><p class="own-stage-title">{{ currentTitle }}</p></div>
++      <div v-if="activeGroup.id !== 'production' && tab !== 'echo-network' && !sealActive && !firstActive && !finalActive"
++           class="own-view-heading"><p class="own-stage-title">{{ currentTitle }}</p></div>
 +      <dl v-if="panelResources.length" class="own-summary own-summary--panel" :class="{ 'is-stacked': summaryStacked }"
 +          data-summary="panel" data-fit-manual aria-label="이 패널의 보유 자원과 초당 생산량">
 +        <div v-for="resource in panelResources" :key="resource.id" class="own-summary__row" :data-resource="resource.id">
@@ -11625,7 +11775,7 @@ index 0000000000000000000000000000000000000000..46be8f19436386ed478c99cf96fbcb94
 +</style>
 diff --git a/src/components/own-game/RealityUpgradeDeck.vue b/src/components/own-game/RealityUpgradeDeck.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..f4fe0e3141d398ac6075c2a2161921eb2c58b3ea
+index 0000000000000000000000000000000000000000..0819fe5b8a95c23723d3c9215deb9f7a53a43198
 --- /dev/null
 +++ b/src/components/own-game/RealityUpgradeDeck.vue
 @@ -0,0 +1,204 @@
@@ -11774,7 +11924,7 @@ index 0000000000000000000000000000000000000000..f4fe0e3141d398ac6075c2a2161921eb
 +.rup-deck {
 +  --plate-rim: #3b9c4e;
 +  --plate-green: #64a45d;
-+  --plate-forest: #398344;
++  --plate-owned: #a64853;
 +  --plate-muted: #913c4e;
 +  --plate-panel: #28282b;
 +  width: min(100%, 740px);
@@ -11810,7 +11960,7 @@ index 0000000000000000000000000000000000000000..f4fe0e3141d398ac6075c2a2161921eb
 +  box-shadow:inset 0 0 0 1px rgb(0 0 0 / 12%);
 +}
 +.rup-deck .rup-buy[data-appearance="ready"] { color:#100f11; background:var(--plate-green); }
-+.rup-deck .rup-buy[data-appearance="owned"] { color:#fff; background:var(--plate-forest); }
++.rup-deck .rup-buy[data-appearance="owned"] { color:#fff3f2; background:var(--plate-owned); }
 +.rup-deck .rup-buy[data-appearance="suppressed"] { color:#fff; background:var(--plate-muted); }
 +.rup-deck .rup-buy[data-appearance="locked"], .rup-deck .rup-buy[data-appearance="failed"] {
 +  background:repeating-linear-gradient(135deg,#252427 0 4px,#302c33 4px 7px);
@@ -11820,7 +11970,7 @@ index 0000000000000000000000000000000000000000..f4fe0e3141d398ac6075c2a2161921eb
 +.rup-description > small { color:inherit; font-size:11px; font-weight:500; }
 +.rup-description > strong { font-size:11px; }
 +.rup-description .rup-effect {font-weight:650;}
-+/* The effect line takes the plate's own text colour (dark on green, white on forest, neutral on dark plates). */
++/* The effect line inherits the text color of the current state. */
 +.rup-description .rup-value {display:block;font-weight:800;white-space:nowrap;color:inherit;}
 +.rup-requirement { color:#ead9ac; font-size:11px; }
 +.rup-inactive { text-decoration:line-through; }
@@ -11901,10 +12051,10 @@ index 0000000000000000000000000000000000000000..c532bbdbe8c5e3fa36cd96a3d0d655f6
 +</style>
 diff --git a/src/components/own-game/RegionFinalPanels.vue b/src/components/own-game/RegionFinalPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..14869e3ddc5875306e451ba1c88368af74addb5c
+index 0000000000000000000000000000000000000000..bd8be442e7ad540dfa5770e9b46f41ecf422bb26
 --- /dev/null
 +++ b/src/components/own-game/RegionFinalPanels.vue
-@@ -0,0 +1,1008 @@
+@@ -0,0 +1,1018 @@
 +<script>
 +import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import ProtocolMark from "./ProtocolMark";
@@ -12119,6 +12269,7 @@ index 0000000000000000000000000000000000000000..14869e3ddc5875306e451ba1c88368af
 +          cap: dim.interval <= dim.intervalPurchaseCap, ascendDelay: timer(dim.intervalAfterAscension),
 +          costs: [dim.intervalCost, dim.powerDMCost, dim.powerDECost].map(dmCost),
 +          can: [dim.canBuyInterval || dim.interval <= dim.intervalPurchaseCap, dim.canBuyPowerDM, dim.canBuyPowerDE],
++          canMax: dim.isUnlocked && (dim.canBuyInterval || dim.canBuyPowerDM || dim.canBuyPowerDE),
 +        };
 +      });
 +      const hasMilestones = Currency.singularities.gt(0);
@@ -12227,6 +12378,12 @@ index 0000000000000000000000000000000000000000..14869e3ddc5875306e451ba1c88368af
 +    darkMax() {
 +      if (!this.isAvailable() || this.panel !== "instability" || Pelle.isDoomed || GameEnd.creditsEverClosed) return;
 +      Laitela.maxAllDMDimensions(4);
++      this.afterAction();
++    },
++    darkMaxTier(tier) {
++      if (!this.isAvailable() || this.panel !== "instability" || Pelle.isDoomed || GameEnd.creditsEverClosed) return;
++      if (!DarkMatterDimension(tier)?.isUnlocked) return;
++      Laitela.maxAllDMDimensions(tier, tier);
 +      this.afterAction();
 +    },
 +    condense(kind) {
@@ -12497,7 +12654,8 @@ index 0000000000000000000000000000000000000000..14869e3ddc5875306e451ba1c88368af
 +            </section>
 +          </template>
 +        </section>
-+        <button class="fr-dark-max" type="button" :disabled="negative" @click="darkMax">모든 암흑 연산기 최대 구매</button>
++        <button class="fr-dark-max" type="button" :disabled="negative || !dark.some(d => d.canMax)"
++                @click="darkMax">모든 암흑 연산기 최대 구매</button>
 +        <section class="fr-bank fr-dark-bank" data-fr-section="dark" aria-label="암흑 연산기">
 +          <article v-for="d in dark" :key="d.id" :data-tier="d.id" class="fr-card fr-dark">
 +            <div class="fr-dark-title">
@@ -12517,6 +12675,8 @@ index 0000000000000000000000000000000000000000..14869e3ddc5875306e451ba1c88368af
 +                  <strong>DE +{{ d.de }}</strong><small>비용: {{ d.costs[2] }} DM</small>
 +                </button>
 +              </div>
++              <button class="fr-dark-max fr-dark-tier-max" type="button" :disabled="negative || !d.canMax"
++                      :aria-label="d.name + ' 암흑 연산기 최대 구매'" @click="darkMaxTier(d.id)">최대 구매</button>
 +              <p class="fr-dark-tick">틱: {{ d.timer }} ms ({{ d.tick.toFixed(1) }}%)<br>암흑 에너지: {{ d.deRate }}</p>
 +            </template>
 +          </article>
@@ -14937,10 +15097,10 @@ index 0000000000000000000000000000000000000000..7888aa58f151119f3955d747ad360518
 +</style>
 diff --git a/src/components/own-game/SealPanels.vue b/src/components/own-game/SealPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..57f7e5d05ad1d70f5b277f7801ab42702a4c7b46
+index 0000000000000000000000000000000000000000..d011ab6a8be855c6a7fbba8efea8527c2e7837dd
 --- /dev/null
 +++ b/src/components/own-game/SealPanels.vue
-@@ -0,0 +1,1028 @@
+@@ -0,0 +1,1124 @@
 +<script>
 +import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import ProtocolMark from "./ProtocolMark";
@@ -14960,6 +15120,22 @@ index 0000000000000000000000000000000000000000..57f7e5d05ad1d70f5b277f7801ab4270
 +  Common: "일반", Uncommon: "고급", Rare: "희귀", Epic: "영웅",
 +  Legendary: "전설", Mythical: "신화", Transcendent: "초월", Celestial: "천상",
 +};
++const BUFFER_PARTS = [
++  ["intervalUpgrade", "대기 시간 20% 단축"],
++  ["powerUpgrade", "가속 배율 35% 증가"],
++  ["durationUpgrade", "지속 시간 30% 증가"],
++];
++
++function canBuyBufferPart(device, key) {
++  return device.isUnlocked && (!device.isPermanent || key === "powerUpgrade") &&
++    device[key].isAffordable && device[key].value > 0;
++}
++
++function bufferDuration(seconds) {
++  if (seconds >= 3600) return `${formatFloat(seconds / 3600, 2)}시간`;
++  if (seconds >= 60) return `${formatFloat(seconds / 60, 2)}분`;
++  return `${formatFloat(seconds, 2)}초`;
++}
 +
 +export default {
 +  name: "SealPanels",
@@ -15140,11 +15316,15 @@ index 0000000000000000000000000000000000000000..57f7e5d05ad1d70f5b277f7801ab4270
 +      this.count = `${this.formatted(Currency.realityMachines.value)} 초신성 핵`;
 +      const es = player.celestials.enslaved;
 +      const holding = value => TimeSpan.fromMilliseconds(value).toStringShort();
-+      // Read the current clock values and canonical action eligibility, never infer effects from the UI.
++      const available = !Pelle.isDoomed && !Enslaved.isRunning && !Laitela.isRunning && !GameEnd.creditsEverClosed;
++      const devices = BlackHoles.list.filter(b => b.isUnlocked);
++      const pauseModes = this.bufferPauseModes(devices);
++      const pauseMode = pauseModes.find(mode => mode.id === player.blackHoleAutoPauseMode) ?? pauseModes[0];
 +      this.buffer = {
-+        doomed: Pelle.isDoomed, locked: !BlackHoles.areUnlocked, unlock: BlackHoles.canBeUnlocked && !Pelle.isDoomed,
-+        available: !Pelle.isDoomed && !Enslaved.isRunning && !Laitela.isRunning,
-+        paused: BlackHoles.arePaused, storage: Enslaved.isUnlocked,
++        doomed: Pelle.isDoomed, locked: !BlackHoles.areUnlocked, unlock: BlackHoles.canBeUnlocked && available,
++        available, paused: BlackHoles.arePaused, storage: Enslaved.isUnlocked,
++        pauseMode: pauseMode.label, autoPause: pauseModes.length > 1,
++        canMax: available && devices.some(b => BUFFER_PARTS.some(([key]) => canBuyBufferPart(b, key))),
 +        game: holding(es.stored), real: holding(es.storedReal), realCap: holding(Enslaved.storedRealTimeCap),
 +        gameStore: Enslaved.isStoringGameTime, realStore: Enslaved.isStoringRealTime,
 +        canAdjustGame: Enslaved.canModifyGameTimeStorage, canAdjustReal: Enslaved.canModifyRealTimeStorage,
@@ -15152,16 +15332,39 @@ index 0000000000000000000000000000000000000000..57f7e5d05ad1d70f5b277f7801ab4270
 +        realRelease: Enslaved.canAmplify, excited: Enslaved.boostReality, ratio: Enslaved.realityBoostRatio,
 +        offline: es.autoStoreReal, autoRelease: Enslaved.isAutoReleasing,
 +        autoPulse: Ra.unlocks.autoPulseTime.canBeApplied && !BlackHoles.areNegative,
-+        devices: BlackHoles.list.filter(b => b.isUnlocked).map(b => ({
-+          id: b.id, progress: b.stateProgress, active: b.isActive, items: this.bufferItems(b),
++        devices: devices.map(b => ({
++          id: b.id, status: this.bufferStatus(b), active: available && !BlackHoles.arePaused && b.isActive,
++          uptime: formatPercents(b.dutyCycle, 3), items: this.bufferItems(b),
 +        })),
 +      };
 +    },
++    bufferPauseModes(devices) {
++      const { NO_PAUSE, PAUSE_BEFORE_BH1, PAUSE_BEFORE_BH2 } = BLACK_HOLE_PAUSE_MODE;
++      const modes = [{ id: NO_PAUSE, label: "정지 안 함" }];
++      if (devices.some(b => b.id === 1 && !b.isPermanent)) modes.push({ id: PAUSE_BEFORE_BH1, label: "1번 가동 전" });
++      if (devices.some(b => b.id === 2 && !b.isPermanent)) modes.push({ id: PAUSE_BEFORE_BH2, label: "2번 가동 전" });
++      return modes;
++    },
++    bufferStatus(device) {
++      if (Laitela.isRunning) return "현재 시험에서 정지";
++      if (BlackHoles.areNegative) return "역가속 중";
++      if (Enslaved.isAutoReleasing) return "자동 방출 중";
++      if (Enslaved.isStoringGameTime) return "시간 저장 중";
++      const remaining = device.timeToNextStateChange;
++      const time = remaining >= 60 && Number.isFinite(remaining) ? TimeSpan.fromSeconds(remaining).toStringShort(true) :
++        bufferDuration(Number.isFinite(remaining) ? Math.max(0, remaining) : 0);
++      if (BlackHoles.arePaused) return device.isPermanent ? "일시정지" : `일시정지 · ${time} 남음`;
++      if (device.isPermanent) return "상시 가동";
++      return device.isActive ? `가동 중 · 종료까지 ${time}` : `대기 중 · 가동까지 ${time}`;
++    },
 +    bufferItems(b) {
-+      return [["intervalUpgrade", "대기", b.interval, "초"], ["powerUpgrade", "속도", b.power, "배"],
-+        ["durationUpgrade", "가동", b.duration, "초"]].map(([key, name, value, unit]) => ({
-+        key, name, value: this.formatted(value) + unit, cost: this.formatted(b[key].cost),
-+        available: b[key].isAffordable && b[key].value !== 0,
++      const values = [
++        b.isPermanent ? "상시 가동" : bufferDuration(b.interval),
++        formatFloat(b.power, 2) + "배",
++        bufferDuration(b.duration),
++      ];
++      return BUFFER_PARTS.map(([key, name], i) => ({
++        key, name, value: values[i], cost: this.formatted(b[key].cost), available: canBuyBufferPart(b, key),
 +      }));
 +    },
 +    refreshSynthesis() {
@@ -15419,15 +15622,39 @@ index 0000000000000000000000000000000000000000..57f7e5d05ad1d70f5b277f7801ab4270
 +      this.refresh();
 +    },
 +    bufferAction(action, id, key) {
-+      if (!this.canUse() || this.panel !== "buffer" || Pelle.isDoomed) return;
-+      if (action === "unlock") BlackHoles.unlock();
-+      if (action === "pause") {
++      if (!this.canUse() || this.panel !== "buffer" || Pelle.isDoomed || GameEnd.creditsEverClosed) return;
++      const available = !Enslaved.isRunning && !Laitela.isRunning;
++      if (action === "unlock" && available) BlackHoles.unlock();
++      if (action === "pause" && available) {
 +        BlackHoles.togglePause();
 +        if (BlackHoles.arePaused) player.celestials.enslaved.isAutoReleasing = false;
 +      }
-+      if (action === "buy" && ["intervalUpgrade", "powerUpgrade", "durationUpgrade"].includes(key)) {
++      if (action === "auto-pause" && available && BlackHoles.areUnlocked) {
++        const modes = this.bufferPauseModes(BlackHoles.list.filter(b => b.isUnlocked));
++        const index = modes.findIndex(mode => mode.id === player.blackHoleAutoPauseMode);
++        player.blackHoleAutoPauseMode = modes[(index + 1) % modes.length].id;
++      }
++      if (action === "buy" && available && BUFFER_PARTS.some(([part]) => part === key)) {
 +        const device = BlackHole(id);
-+        if (device?.isUnlocked && !Enslaved.isRunning && !Laitela.isRunning) device[key].purchase();
++        if (device && canBuyBufferPart(device, key)) device[key].purchase();
++      }
++      if (action === "max" && available) {
++        const devices = BlackHoles.list.filter(b => b.isUnlocked);
++        let count = 0;
++        while (true) {
++          let cheapest = null;
++          for (const b of devices) {
++            for (const [part] of BUFFER_PARTS) {
++              if (canBuyBufferPart(b, part) && (!cheapest || Decimal.lt(b[part].cost, cheapest.cost))) cheapest = b[part];
++            }
++          }
++          if (!cheapest) break;
++          const previousCost = cheapest.cost;
++          cheapest.purchase();
++          if (!Decimal.gt(cheapest.cost, previousCost)) break;
++          count++;
++        }
++        if (count) this.status = `블랙홀 업그레이드 ${formatInt(count)}회 구매`;
 +      }
 +      if (Enslaved.isUnlocked) {
 +        if (action === "game") Enslaved.toggleStoreBlackHole();
@@ -15723,28 +15950,43 @@ index 0000000000000000000000000000000000000000..57f7e5d05ad1d70f5b277f7801ab4270
 +      Armageddon 현실에서는 시간 버퍼를 가동할 수 없습니다.
 +    </p>
 +    <template v-else-if="panel === 'buffer' && buffer">
-+      <article class="sp-card sp-buffer-intro">
-+        <ProtocolMark kind="core" />
-+        <h3>시간 가속 회로</h3>
-+        <p v-if="!buffer.available">현재 구역에서는 가속 회로가 정지합니다.</p>
-+        <button v-else-if="buffer.locked" type="button" :disabled="!buffer.unlock" @click="bufferAction('unlock')">
-+          해금 · 초신성 핵 100
-+        </button>
-+        <button v-else type="button" @click="bufferAction('pause')">{{ buffer.paused ? "다시 가동" : "가속 일시 정지" }}</button>
-+      </article>
-+      <article v-for="device in buffer.devices" :key="device.id" class="sp-card sp-detail">
-+        <div class="sp-subhead"><h3>{{ device.id }}번 버퍼</h3><small>{{ device.active ? '가동 중' : '대기 중' }}</small></div>
-+        <progress :value="device.progress" max="1" aria-label="버퍼 주기 진행률" />
-+        <div class="sp-device-parts">
-+          <button v-for="unit in device.items" :key="unit.key" type="button" class="sp-buy"
-+                  :disabled="!unit.available || !buffer.available" @click="bufferAction('buy', device.id, unit.key)">
-+            <b>{{ unit.name }} · {{ unit.value }}</b><small>{{ unit.cost }} 초신성 핵</small>
++      <section class="sp-hole" aria-label="시간 버퍼 블랙홀">
++        <header class="sp-hole-head">
++          <h3>블랙홀</h3>
++        </header>
++        <p v-if="!buffer.available" class="sp-hole-blocked">현재 구역에서는 블랙홀을 가동할 수 없습니다.</p>
++        <div v-else-if="buffer.locked" class="sp-hole-unlock">
++          <button type="button" :disabled="!buffer.unlock" @click="bufferAction('unlock')">
++            <b>블랙홀 해금</b><span>초신성 핵 100개</span>
++          </button>
++          <p>첫 블랙홀은 1시간마다 10초 동안 게임 속도를 180배로 높입니다.</p>
++        </div>
++        <div v-else class="sp-hole-actions">
++          <button type="button" @click="bufferAction('pause')">{{ buffer.paused ? "블랙홀 재개" : "블랙홀 일시정지" }}</button>
++          <button v-if="buffer.autoPause" type="button" @click="bufferAction('auto-pause')">
++            자동 일시정지: {{ buffer.pauseMode }}
 +          </button>
 +        </div>
-+      </article>
-+      <h3>시간 저장과 방출</h3>
-+      <p v-if="!buffer.storage" class="sp-note">시간 저장소를 개방하면 보관과 방출을 사용할 수 있습니다.</p>
-+      <div v-else class="sp-times">
++        <template v-if="buffer.devices.length">
++          <article v-for="device in buffer.devices" :key="device.id" class="sp-hole-device">
++            <p class="sp-hole-state" :data-active="String(device.active)">
++              <b>{{ device.id }}번 블랙홀</b> · {{ device.status }}
++            </p>
++            <small>가동률 <b>{{ device.uptime }}</b> · 99.99%부터 상시 가동</small>
++            <div class="sp-device-parts">
++              <button v-for="unit in device.items" :key="unit.key" type="button" class="sp-buy"
++                      :disabled="!unit.available || !buffer.available" @click="bufferAction('buy', device.id, unit.key)">
++                <b>{{ unit.name }}</b><span>현재 {{ unit.value }}</span><small>가격 {{ unit.cost }} 초신성 핵</small>
++              </button>
++            </div>
++          </article>
++          <button type="button" class="sp-hole-max" :disabled="!buffer.canMax" @click="bufferAction('max')">
++            블랙홀 최대 구매
++          </button>
++        </template>
++      </section>
++      <h3 v-if="buffer.storage">시간 저장과 방출</h3>
++      <div v-if="buffer.storage" class="sp-times">
 +        <article class="sp-card sp-detail">
 +          <h3>게임 시간</h3><strong>{{ buffer.game }}</strong>
 +          <button type="button" :disabled="!buffer.canAdjustGame" @click="bufferAction('game')">{{ buffer.gameStore ? '저장 중단' : '게임 시간 저장' }}</button>
@@ -15777,7 +16019,7 @@ index 0000000000000000000000000000000000000000..57f7e5d05ad1d70f5b277f7801ab4270
 +.sp { --accent: #c88bff; --sub: #b7b2bd; --frame: #4d4455; min-width: 0; color: #f3f1f4; }
 +.sp[data-seal-panel="virtual"] { --accent: #6ed8f0; --frame: #46646d; }
 +.sp[data-seal-panel="perks"] { --accent: #ead37b; --frame: #625540; }
-+.sp[data-seal-panel="buffer"] { --accent: #ffb38d; --frame: #725649; }
++.sp[data-seal-panel="buffer"] { --accent: #94cf9b; --frame: #506955; }
 +.sp[data-seal-panel="synthesis"] { --accent: #67daa4; --frame: #48755b; }
 +.sp-head { border-bottom: 1px solid var(--accent); padding: .15rem .15rem .8rem; margin-bottom: .9rem; }
 +.sp h2, .sp h3, .sp p { margin: 0; }
@@ -15821,8 +16063,6 @@ index 0000000000000000000000000000000000000000..57f7e5d05ad1d70f5b277f7801ab4270
 +.sp .sp-buy:disabled { border-color: var(--frame); }
 +.sp .sp-buy.purchased { box-shadow: inset 0 2px var(--accent); border-color: var(--accent); }
 +.sp-neighbors { display: block; padding: .2rem; }
-+.sp-buffer-intro { display: grid; justify-items: center; text-align: center; border-color: var(--accent); }
-+.sp-buffer-intro svg { color: var(--accent); width: 3.2rem; height: 3.2rem; }
 +.sp progress { width: 100%; height: .65rem; accent-color: var(--accent); }
 +.sp-device-parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; margin: .42rem 0; }
 +.sp-times button { display: block; width: 100%; margin-top: .35rem; }
@@ -15855,8 +16095,24 @@ index 0000000000000000000000000000000000000000..57f7e5d05ad1d70f5b277f7801ab4270
 +.sp .sp-repeat {grid-template-columns:repeat(auto-fit,minmax(min(100%,90px),1fr))}
 +.sp[data-seal-panel="facilities"] .sp-buy {border-radius:2px;border-bottom-width:3px}
 +.sp[data-seal-panel="virtual"] .sp-buy {border-radius:9px 1px 9px 1px}
-+.sp[data-seal-panel="buffer"] .sp-buffer-intro {border-inline:0;border-radius:0;padding:14px 4px}
-+.sp[data-seal-panel="buffer"] .sp-device-parts .sp-buy {min-height:64px}
++.sp-hole { display:grid; justify-items:center; gap:9px; min-height:210px; padding:12px 5px; text-align:center;
++  border:1px solid #374a42; border-radius:7px; background:radial-gradient(ellipse at 50% 15%, #162820, #111917 42%, #111416 75%); }
++.sp-hole-head { display:grid; justify-items:center; gap:2px; }
++.sp-hole-head h3 { color:#e3eee6; }
++.sp-hole-unlock { display:grid; justify-items:center; gap:9px; }
++.sp-hole-unlock p,.sp-hole-blocked { margin:0; max-width:34rem; color:#c3cec7; font-size:clamp(11px,3vw,14px); }
++.sp .sp-hole-unlock button { display:grid; align-content:center; gap:3px; min-width:min(100%,166px);
++  min-height:73px; padding:7px 11px; border-width:2px; color:#c9eccd; background:#111b16; }
++.sp-hole-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:5px; }
++.sp .sp-hole-actions button,.sp .sp-hole-max { min-height:37px; padding:4px 9px; background:#19261d; color:#def2de; }
++.sp-hole-device { width:min(100%,600px); }
++.sp-hole-state { margin:0 0 3px; font-size:clamp(12px,3.5vw,16px); color:#d9dfdc; }
++.sp-hole-state[data-active="true"] { color:#a7e7ae; }
++.sp-hole-device > small { font-size:11px; color:#c7cec8; }
++.sp[data-seal-panel="buffer"] .sp-device-parts .sp-buy { display:grid; align-content:center; gap:3px;
++  min-height:70px; padding:4px; font-size:clamp(10px,2.8vw,14px); line-height:1.18; background:#233b28; color:#e1eee1; }
++.sp[data-seal-panel="buffer"] .sp-device-parts .sp-buy small { color:inherit; font-size:clamp(9px,2.55vw,12px); }
++.sp[data-seal-panel="buffer"] .sp-hole button:disabled { color:#c3c8c3; border-color:#56715d; background:#2e3632; }
 +.sp-spec {list-style:none;margin:.4rem 0;padding:0}
 +.sp-spec li {display:flex;justify-content:space-between;gap:5px;border-top:1px solid var(--frame);padding:3px 0;font-size:12px}
 +.sp-spec li b {overflow-wrap:anywhere;text-align:end;color:var(--accent)}
@@ -16313,29 +16569,37 @@ index 0000000000000000000000000000000000000000..09c495d9385b47fdcc38e6377ba38225
 +</style>
 diff --git a/src/components/own-game/TimeOperations.vue b/src/components/own-game/TimeOperations.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..a1cc5691dfa1d616e8bba375dd6f6d4aca77dc1a
+index 0000000000000000000000000000000000000000..686c2a9a3530d77c612839246e7c66ff949cc8a6
 --- /dev/null
 +++ b/src/components/own-game/TimeOperations.vue
-@@ -0,0 +1,107 @@
+@@ -0,0 +1,103 @@
 +<script>
 +import { DC } from "@/core/constants";
-+import { buySingleTimeDimension, maxAllTimeDimensions, tryUnlockTimeDimensions, toggleAllTimeDims } from "@/core/dimensions/time-dimension";
++import { buySingleTimeDimension, maxAllTimeDimensions, tryUnlockTimeDimensions } from "@/core/dimensions/time-dimension";
 +import { gameProductionPause, formatWallet } from "@/own-game/production-status.mjs";
 +import { compactLiveValue } from "@/own-game/layout-number.mjs";
++import DimensionPurchaseList from "./DimensionPurchaseList";
 +
 +const f = x => formatWallet(x, 2, 0);
 +export default {
 +  name: "TimeOperations",
++  components: { DimensionPurchaseList },
 +  data() {
-+    return { rows: [], pulseFill: 0, rate: "", target: "", gained: "", canMax: false, autoOpen: false, redirected: false };
++    return { rows: [], shards: "", rate: "", target: "", gained: "", scaling: "", softcap: "", priceSteps: "",
++      canMax: false, autoOpen: false, autoOn: false, redirected: false };
 +  },
 +  methods: {
 +    compact: compactLiveValue,
 +    update() {
 +      const shards = Currency.timeShards.value;
 +      const target = FreeTickspeed.fromShards(shards).nextShards;
++      this.shards = f(shards);
 +      this.target = f(target);
-+      this.pulseFill = target.gt(0) && shards.gt(0) ? Math.max(0, Math.min(100, shards.div(target).toNumber() * 100)) : 0;
++      this.scaling = formatWallet(FreeTickspeed.multToNext, 2, 2);
++      this.softcap = formatInt(FreeTickspeed.softcap);
++      if (!this.priceSteps) {
++        this.priceSteps = TimeDimension(1).costIncreaseThresholds.map(step => this.compact(f(step))).join(" · ");
++      }
 +      const stopped = ["real-time", "ending", "waiting"].includes(gameProductionPause());
 +      this.redirected = EternityChallenge(7).isRunning;
 +      const out = stopped ? DC.D0 : TimeDimension(1).productionPerRealSecond;
@@ -16343,26 +16607,30 @@ index 0000000000000000000000000000000000000000..a1cc5691dfa1d616e8bba375dd6f6d4a
 +      this.gained = formatInt(player.totalTickGained);
 +      const blocked = GameEnd.creditsEverClosed ||
 +        (ImaginaryUpgrade(15).isLockingMechanics && EternityChallenge(7).completions > 0);
-+      this.rows = TimeDimensions.all.filter(d => PlayerProgress.realityUnlocked() || d.isUnlocked || d.requirementReached).map(d => {
++      this.rows = TimeDimensions.all.map(d => {
 +        const open = d.isUnlocked;
 +        const auto = Autobuyer.timeDimension(d.tier);
-+        const gross = stopped || d.tier === 8 ? DC.D0 : TimeDimension(d.tier + 1).productionPerRealSecond.div(10);
-+        return { tier: d.tier, count: f(d.amount), multiplier: f(d.multiplier), cost: f(d.cost), open,
-+          unitRate: gross.eq(0) ? "0/s" : "+" + f(gross) + "/s",
-+          unlockPrice: open ? "" : f(TimeStudy.timeDimension(d.tier).cost),
-+          canUnlock: !blocked && !open && d.requirementReached && TimeStudy.timeDimension(d.tier).canBeBought,
-+          auto: auto.isActive, autoOpen: auto.isUnlocked,
-+          canBuy: !blocked && open && d.isAffordable && !(d.tier > 4 && RealityUpgrade(13).isLockingMechanics) &&
-+            !(Enslaved.isRunning && d.bought > 0) };
++        const study = open ? null : TimeStudy.timeDimension(d.tier);
++        const canUnlock = !blocked && Boolean(study && d.requirementReached && study.canBeBought);
++        const canBuy = !blocked && open && d.isAffordable && !(d.tier > 4 && RealityUpgrade(13).isLockingMechanics) &&
++          !(Enslaved.isRunning && d.bought > 0);
++        const unlockPrice = study ? f(study.cost) : "";
++        return {
++          tier: d.tier, count: f(d.amount), mult: f(d.multiplier), price: f(d.cost), open, canUnlock,
++          active: canBuy || canUnlock, auto: auto.isActive, autoOpen: auto.isUnlocked,
++          requirement: study ? "시간 연구 · " + unlockPrice + " RP" : "",
++          lockLabel: canUnlock ? "해금 " + this.compact(unlockPrice) + " RP" : "시간 연구 필요",
++        };
 +      });
 +      this.autoOpen = this.rows.some(d => d.autoOpen);
-+      this.canMax = this.rows.some(d => d.canBuy || d.canUnlock);
++      this.autoOn = this.autoOpen && this.rows.filter(d => d.autoOpen).every(d => d.auto);
++      this.canMax = this.rows.some(d => d.active);
 +    },
 +    buy(tier) {
 +      this.update();
 +      const row = this.rows.find(d => d.tier === tier);
 +      if (row?.canUnlock) TimeDimension(tier).tryUnlock();
-+      else if (row?.canBuy) buySingleTimeDimension(tier, true);
++      else if (row?.active) buySingleTimeDimension(tier, true);
 +      this.update();
 +    },
 +    buyMax() {
@@ -16372,7 +16640,11 @@ index 0000000000000000000000000000000000000000..a1cc5691dfa1d616e8bba375dd6f6d4a
 +    },
 +    toggleAuto(tier) {
 +      if (GameEnd.creditsEverClosed) return;
-+      if (tier === 0 && this.autoOpen) toggleAllTimeDims();
++      if (tier === 0 && this.autoOpen) {
++        for (const row of this.rows) {
++          if (row.autoOpen) Autobuyer.timeDimension(row.tier).isActive = !this.autoOn;
++        }
++      }
 +      else if (tier > 0 && Autobuyer.timeDimension(tier).isUnlocked) {
 +        const auto = Autobuyer.timeDimension(tier); auto.isActive = !auto.isActive;
 +      }
@@ -16383,46 +16655,26 @@ index 0000000000000000000000000000000000000000..a1cc5691dfa1d616e8bba375dd6f6d4a
 +</script>
 +<template>
 +  <section class="own-time" aria-label="시간 연산기 구매">
-+    <div class="own-time__step"><span>무료 클록 <b>{{ gained }}회</b></span><span>다음 <b :title="target">{{ compact(target) }}</b></span></div>
-+    <progress class="own-time__gauge" :value="pulseFill" max="100" aria-label="다음 무료 클록" />
-+    <div class="own-time__controls"><b>출력 → {{ redirected ? "8번 무한 연산기" : "시간 파편" }} <span :title="rate">{{ compact(rate) }}</span></b>
-+      <button v-if="autoOpen" type="button" @click="toggleAuto(0)">전체 자동</button>
-+      <button type="button" :disabled="!canMax" @click="buyMax">최대 구매</button>
++    <div class="own-time__summary">
++      <p>무료 클록을 <b>{{ gained }}회</b> 얻었습니다.</p>
++      <p>시간 파편 <strong :title="shards">{{ compact(shards) }}</strong> 보유</p>
++      <p><b :title="target">{{ compact(target) }}</b>에 도달하면 다음 무료 클록을 얻습니다.</p>
++      <small>{{ redirected ? "8번 경계 연산기 생산" : "시간 파편 생산" }} <b :title="rate">{{ compact(rate) }}</b></small>
++      <small>클록마다 필요한 파편은 현재 <b>×{{ scaling }}</b> · {{ softcap }}회부터 요구량이 더 빠르게 증가</small>
++      <small>1~4번 연산기 가격 상승 구간 <b>{{ priceSteps }}</b> BP</small>
 +    </div>
-+    <ol class="own-time__rows">
-+      <li v-for="d in rows" :key="d.tier">
-+        <span><b>{{ d.tier }}번 시간 연산기</b><small :title="d.multiplier">×{{ compact(d.multiplier) }}</small></span>
-+        <span class="own-time__amount"><b :title="d.count">{{ compact(d.count) }}</b><small :title="d.unitRate">{{ compact(d.unitRate) }}</small></span>
-+        <div>
-+          <button type="button" :disabled="!d.canBuy && !d.canUnlock" @click="buy(d.tier)"
-+                  :aria-label="d.tier + '번 시간 연산기 ' + (d.open ? '구매 ' + d.cost + ' BP' : '해금 ' + d.unlockPrice + ' RP')"
-+                  :title="d.open ? d.cost + ' BP' : d.unlockPrice + ' RP'">
-+            {{ d.open ? compact(d.cost) + " BP" : "해금 " + compact(d.unlockPrice) + " RP" }}
-+          </button>
-+          <button v-if="d.autoOpen" type="button" class="own-time__auto" :aria-pressed="String(d.auto)" @click="toggleAuto(d.tier)">자동 {{ d.auto ? "켜짐" : "꺼짐" }}</button>
-+        </div>
-+      </li>
-+    </ol>
++    <DimensionPurchaseList :rows="rows" name="시간 연산기" tone="time" currency="BP"
++                           :can-max="canMax" :has-auto="autoOpen" :auto-on="autoOn"
++                           @max="buyMax" @buy="buy" @auto="toggleAuto" />
 +  </section>
 +</template>
 +<style scoped>
-+.own-time{--td:#b8a1e0;min-width:0;color:#f2eafa;font-variant-numeric:tabular-nums}
-+.own-time *{box-sizing:border-box;min-width:0}
-+.own-time__dial{display:flex;align-items:center;justify-content:center;gap:12px;padding:10px;background:#231e2c;border-block:1px solid #675777}
-+.own-time__dial svg{width:36px;height:36px;fill:none;stroke:#b495dc;stroke-width:1.65}
-+.own-time__dial div{display:grid;gap:1px}.own-time__dial strong{font-size:clamp(21px,5vw,30px);color:var(--td)}.own-time__dial span,.own-time small{color:#c8bdd4;font-size:12px}
-+.own-time__step,.own-time__controls{display:flex;justify-content:space-between;align-items:center;gap:4px;padding:5px 4px;font-size:12px}
-+.own-time__controls>b{margin-right:auto;color:var(--td)}.own-time__step{border-bottom:1px solid #4c4257}
-+.own-time button{background:#24202c;border:1px solid #ae95cd;color:#efdcff;border-radius:3px;font:650 12px/1.2 system-ui,sans-serif;min-height:44px;padding:3px 6px;touch-action:manipulation}
-+.own-time button:disabled{background:#1c1a20;border-color:#514756;color:#bbafbe}
-+.own-time button:focus-visible{outline:2px solid #f5d88e;outline-offset:1px}.own-time__rows{list-style:none;margin:0;padding:0;border-block:1px solid #53485e}
-+.own-time__rows li{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,.96fr) minmax(0,1fr);align-items:center;gap:4px;min-height:57px;border-bottom:1px solid #423847;padding:3px}
-+.own-time__rows li:nth-child(even){background:#28222f}.own-time__rows li>span,.own-time__rows li>div{display:grid;gap:2px}.own-time__rows li>span>b,.own-time__rows small,.own-time__controls>b,.own-time__dial strong,.own-time__step b,.own-time__rows button{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-+.own-time__step b{display:inline}.own-time__rows li>span>b{font-size:clamp(11px,3.2vw,15px)}.own-time__amount{text-align:center}
-+.own-time__auto{font-size:11px!important}.own-time__auto[aria-pressed="true"]{background:#382a45}
-+.own-time__gauge{width:100%;display:block;border:0;height:6px;accent-color:#ac72ce;background:#34273c}
-+.own-time__gauge::-webkit-progress-bar{background:#34273c}.own-time__gauge::-webkit-progress-value{background:#ac72ce}
-+.own-time__amount b{color:#e9ae60}.own-time__rows li>span{min-width:0}
++.own-time { min-width:0; font-variant-numeric:tabular-nums; }
++.own-time__summary { display:grid; gap:3px; margin:2px 3px 7px; text-align:center; font-size:clamp(12px,3vw,15px); }
++.own-time__summary p { margin:0; }
++.own-time__summary strong { font-size:clamp(18px,5.1vw,25px); }
++.own-time__summary :is(b,strong) { color:#c49af2; }
++.own-time__summary small { color:#c6bccb; font-size:clamp(10px,2.7vw,13px); }
 +</style>
 diff --git a/src/components/own-game/UtilityPanels.vue b/src/components/own-game/UtilityPanels.vue
 new file mode 100644
@@ -30175,6 +30427,23 @@ index 54e3f78f7b41483bfc543eba856ea24e568a8ddc..2e3d891b18783d9ac8ebcdc428eaa770
          dim.timeSinceLastUpdate -= dim.interval * ticks;
        }
      }
+diff --git a/src/core/celestials/laitela/laitela.js b/src/core/celestials/laitela/laitela.js
+index 8690584362947c31ac92e223b78fa6d7961f5418..32060758970b6df4cafb325985f796d8577b967f 100644
+--- a/src/core/celestials/laitela/laitela.js
++++ b/src/core/celestials/laitela/laitela.js
+@@ -84,10 +84,10 @@ export const Laitela = {
+     return true;
+   },
+   // Greedily buys the cheapest available upgrade until none are affordable
+-  maxAllDMDimensions(maxTier) {
++  maxAllDMDimensions(maxTier, minTier = 1) {
+     // Note that tier is 1-indexed
+     const unlockedDimensions = DarkMatterDimensions.all
+-      .filter(d => d.isUnlocked && d.tier <= maxTier);
++      .filter(d => d.isUnlocked && d.tier >= minTier && d.tier <= maxTier);
+     const upgradeInfo = unlockedDimensions
+       .map(d => [
+         [d.rawIntervalCost, d.intervalCostIncrease, d.maxIntervalPurchases, x => d.buyManyInterval(x)],
 diff --git a/src/core/celestials/pelle/pelle.js b/src/core/celestials/pelle/pelle.js
 index 36e4d2216cbad4819b3a6f3607702c7e63f3848b..dc81ddbb1dedd4e3fb7e9d999c5d85e292d938ec 100644
 --- a/src/core/celestials/pelle/pelle.js
@@ -37537,7 +37806,7 @@ index 0000000000000000000000000000000000000000..2e258bcaf8264487cfb9a8137033da8b
 +export const unitProgress = value => (Number.isFinite(value) ? Math.max(0, Math.min(100, value * 100)) : 0);
 diff --git a/src/own-game/fit-numbers.mjs b/src/own-game/fit-numbers.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..85055eaf71595de6cb29e581d36d7973bab35563
+index 0000000000000000000000000000000000000000..48b8ab7b7838d35bd0b4b14e8b67d4c182a7635f
 --- /dev/null
 +++ b/src/own-game/fit-numbers.mjs
 @@ -0,0 +1,70 @@
@@ -39195,7 +39464,7 @@ index 0000000000000000000000000000000000000000..0ef458c5f9a5c363a706bd58e7d2398b
 +}
 diff --git a/src/own-game/steady.mjs b/src/own-game/steady.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..b87e0d647bd7b51c4da542b79bc221dc22897738
+index 0000000000000000000000000000000000000000..d89869d1fe89dbc0a7b637a56d123265d72ac137
 --- /dev/null
 +++ b/src/own-game/steady.mjs
 @@ -0,0 +1,68 @@
