@@ -1,18 +1,18 @@
-const RELEASE_ID = "3f7fc1d24addca0ba1cb646a";
+const RELEASE_ID = "d084396a3331435b4684e14a";
 const PRECACHE_PATHS = [
   "LICENSE.txt",
   "app-icon-180.png",
   "app-icon-192.png",
   "app-icon-512.png",
   "app-icon-maskable.png",
-  "css/app.61fb3011.css",
+  "css/app.fd361219.css",
   "css/chunk-vendors.ee48f387.css",
   "fonts/fa-regular-400.2ffd018f..woff2",
   "fonts/fa-regular-400.da02cb7e..ttf",
   "fonts/fa-solid-900.3a463ec3..ttf",
   "fonts/fa-solid-900.40ddefd7..woff2",
   "index.html",
-  "js/app.3b42d449.js",
+  "js/app.19a6f6d6.js",
   "js/chunk-vendors.eba1a2b4.js",
   "manifest.webmanifest",
   "own-game.css",

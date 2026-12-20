@@ -18272,10 +18272,10 @@ index 0000000000000000000000000000000000000000..4a259fa50e17dd8fd31c92141434e6cd
 +</style>
 diff --git a/src/components/own-game/YggdrasilPanel.vue b/src/components/own-game/YggdrasilPanel.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..9d3f5fdb140a9dba6d4fd8a0a047d56d049f6966
+index 0000000000000000000000000000000000000000..66d391868ca95b8827b3a02cc8c7a32f4dced3dc
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilPanel.vue
-@@ -0,0 +1,246 @@
+@@ -0,0 +1,384 @@
 +<script>
 +import { YGGDRASIL_DEVICE } from "@/own-game/yggdrasil-mock.mjs";
 +import { emberCap, formatYggTime, previewRate, timeBonus, upgradeQuote, yggdrasilGain, yggNumber } from "@/own-game/yggdrasil-state.mjs";
@@ -18296,7 +18296,9 @@ index 0000000000000000000000000000000000000000..9d3f5fdb140a9dba6d4fd8a0a047d56d
 +    gain() { return yggdrasilGain(this.play); },
 +    cap() { return emberCap(this.play); },
 +    nextCap() { return emberCap({ cycles: this.play.cycles + 1 }); },
++    emberFill() { return 100 * Math.min(1, this.balance / this.cap); },
 +    clockLimit() { return this.device.time.maxHours * 3600; },
++    clockFill() { return 100 * Math.min(1, this.play.elapsed / this.clockLimit); },
 +    timeMultiplier() { return timeBonus(this.play); },
 +    groups() {
 +      const rows = this.section.upgrades.map(upgrade => ({ ...upgrade, ...upgradeQuote(upgrade, this.play, this.section.id) }));
@@ -18307,14 +18309,20 @@ index 0000000000000000000000000000000000000000..9d3f5fdb140a9dba6d4fd8a0a047d56d
 +      return result;
 +    },
 +    done() { return this.section.goals.filter(goal => this.total >= goal.amount).length; },
-+    allTrials() { return this.device.trials.every(trial => this.play.completed.includes(trial.id)); },
++    clearedTrials() { return this.device.trials.filter(trial => this.play.completed.includes(trial.id)).length; },
++    allTrials() { return this.clearedTrials === this.device.trials.length; },
++    activeBranch() { return this.device.branches.find(branch => branch.id === this.play.branch); },
 +    nextOpen() { return this.section.next && this.openIds.includes(this.section.next.id); },
 +    views() {
 +      const items = [{ id: "upgrade", label: "업그레이드" }, { id: "milestone", label: "이정표" }];
 +      return this.world ? items : [...items, { id: "challenge", label: "도전" }, { id: "restore", label: "되살아난 효과" }];
 +    },
 +  },
-+  methods: { fmt: yggNumber, time: formatYggTime },
++  methods: {
++    fmt: yggNumber,
++    time: formatYggTime,
++    resourceColor(resource) { return { "--resource-tint": this.device.resourceColors[resource] }; },
++  },
 +};
 +</script>
 +
@@ -18343,27 +18351,59 @@ index 0000000000000000000000000000000000000000..9d3f5fdb140a9dba6d4fd8a0a047d56d
 +    <section v-if="section.device" class="yg-device" :data-device="section.id" :aria-label="section.device">
 +      <h3>{{ section.device }}</h3>
 +      <template v-if="section.id === 'cinis'">
-+        <p>바퀴 {{ fmt(play.cycles) }}회 · 바퀴마다 잔불 상한 ×{{ device.ember.growth }}</p>
-+        <progress :value="balance" :max="cap" aria-label="잔불 상한 진행도" />
-+        <div class="yg-device-pair"><span>현재 상한 <b>{{ fmt(cap) }}</b></span><span>다음 상한 <b>{{ fmt(nextCap) }}</b></span></div>
++        <div class="yg-furnace">
++          <div class="yg-furnace-readout">
++            <span>잔불 충전율</span><b>{{ emberFill.toFixed(1) }}%</b><span>바퀴 {{ fmt(play.cycles) }}회</span>
++          </div>
++          <div class="yg-furnace-meter">
++            <progress :value="balance" :max="cap" aria-label="잔불 상한 진행도" />
++          </div>
++          <div class="yg-furnace-scale" aria-hidden="true"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
++        </div>
++        <div class="yg-cap-cards">
++          <div><span>현재 상한</span><b>{{ fmt(cap) }}</b></div>
++          <span class="yg-cap-arrow" :aria-label="'바퀴마다 상한 ' + device.ember.growth + '배'">→<small>×{{ device.ember.growth }}</small></span>
++          <div><span>다음 상한</span><b>{{ fmt(nextCap) }}</b></div>
++        </div>
 +      </template>
 +      <template v-else-if="section.id === 'germen'">
-+        <p>초기화 없이 누적된 시간만큼 수액 생산이 증가합니다.</p>
-+        <progress :value="play.elapsed" :max="clockLimit" aria-label="자라는 시간" />
-+        <div class="yg-device-pair"><span>{{ time(play.elapsed) }} / {{ device.time.maxHours }}시간</span><b>수액 ×{{ fmt(timeMultiplier) }}</b></div>
++        <div class="yg-time-device">
++          <div class="yg-time-readout">
++            <div><small>누적 시간</small><strong>{{ time(play.elapsed) }}</strong></div>
++            <div><small>수액 생산</small><strong>×{{ fmt(timeMultiplier) }}</strong></div>
++            <p>초기화 없이 보낸 시간이 수액 생산에 적용됩니다.</p>
++          </div>
++          <div class="yg-reservoir">
++            <progress :value="play.elapsed" :max="clockLimit" aria-label="자라는 시간" />
++            <div class="yg-reservoir-fill" :style="{ height: clockFill + '%' }" aria-hidden="true"></div>
++            <div v-for="hours in device.time.markers" :key="hours" class="yg-time-marker"
++                 :data-reached="String(play.elapsed >= hours * 3600)" :style="{ bottom: 100 * hours / device.time.maxHours + '%' }">
++              <span>{{ hours }}시간</span>
++            </div>
++          </div>
++        </div>
 +      </template>
 +      <template v-else-if="section.id === 'radix'">
-+        <label v-for="resource in device.burial" :key="resource" class="yg-bury">
-+          <b>{{ resource }}</b>
-+          <input type="range" min="0" max="100" :value="play.burial[resource]"
-+                 :aria-label="resource + ' 묻기 비율'" @input="$emit('bury', resource, Number($event.target.value))">
-+          <output>{{ play.burial[resource] }}%</output>
-+        </label>
++        <p>자원별로 묻을 비율을 정합니다.</p>
++        <div class="yg-vault">
++          <label v-for="resource in device.burial" :key="resource" class="yg-bury" :style="resourceColor(resource)">
++            <b>{{ resource }}</b>
++            <span class="yg-vault-slider">
++              <input type="range" min="0" max="100" :value="play.burial[resource]"
++                     :aria-label="resource + ' 묻기 비율'" @input="$emit('bury', resource, Number($event.target.value))">
++              <small aria-hidden="true"><span>0%</span><span>100%</span></small>
++            </span>
++            <output>{{ play.burial[resource] }}%</output>
++          </label>
++        </div>
 +      </template>
 +      <template v-else-if="section.id === 'ramus'">
-+        <p>변경 비용 {{ fmt(device.branchPrice) }} 나이테</p>
++        <div class="yg-route" :style="resourceColor(play.branch)">
++          <small>활성 갈래</small><b>{{ activeBranch ? activeBranch.label : "선택 없음" }}</b>
++          <p>변경 비용 {{ fmt(device.branchPrice) }} 나이테</p>
++        </div>
 +        <div class="yg-branches">
-+          <button v-for="branch in device.branches" :key="branch.id" type="button" class="ygg-control"
++          <button v-for="branch in device.branches" :key="branch.id" type="button" class="ygg-control" :style="resourceColor(branch.id)"
 +                  :aria-pressed="String(play.branch === branch.id)" :disabled="play.branch !== branch.id && balance < device.branchPrice"
 +                  @click="$emit('branch', branch.id)">
 +            <b>{{ branch.label }}</b><small>{{ branch.effect }}</small>
@@ -18374,17 +18414,25 @@ index 0000000000000000000000000000000000000000..9d3f5fdb140a9dba6d4fd8a0a047d56d
 +        </div>
 +      </template>
 +      <template v-else>
-+        <p class="yg-trial-result" :data-done="String(allTrials)">
-+          {{ allTrials ? "세계를 다시 심은 자" : device.trials.filter(trial => play.completed.includes(trial.id)).length + " / 5 완료" }}
-+        </p>
-+        <div class="yg-challenges">
-+          <article v-for="trial in device.trials" :key="trial.id" :data-challenge="trial.id">
-+            <h4>{{ trial.name }}</h4>
-+            <p>{{ trial.condition }}</p><small>목표 {{ trial.goal }}</small><small>보상 {{ trial.reward }}</small>
-+            <button type="button" class="ygg-control" :disabled="play.completed.includes(trial.id)"
-+                    :data-complete="String(play.completed.includes(trial.id))" @click="$emit('challenge', trial.id)">
-+              {{ play.completed.includes(trial.id) ? "완료" : play.active === trial.id ? "완료 기록" : "시작" }}
-+            </button>
++        <div class="yg-trial-summary">
++          <p class="yg-trial-result" :data-done="String(allTrials)">
++            {{ allTrials ? "세계를 다시 심은 자" : clearedTrials + " / " + device.trials.length + " 완료" }}
++          </p>
++          <div aria-hidden="true" class="yg-trial-marks">
++            <i v-for="trial in device.trials" :key="trial.id" :data-cleared="String(play.completed.includes(trial.id))"></i>
++          </div>
++        </div>
++        <div class="yg-trials">
++          <article v-for="trial in device.trials" :key="trial.id" :data-challenge="trial.id"
++                   :data-cleared="String(play.completed.includes(trial.id))" :data-active="String(play.active === trial.id)">
++            <div class="yg-trial-card">
++              <h4>{{ trial.name }}</h4>
++              <p>{{ trial.condition }}</p><small>목표 {{ trial.goal }}</small><small>보상 {{ trial.reward }}</small>
++              <button type="button" class="ygg-control" :disabled="play.completed.includes(trial.id)"
++                      :data-complete="String(play.completed.includes(trial.id))" @click="$emit('challenge', trial.id)">
++                {{ play.completed.includes(trial.id) ? "완료" : play.active === trial.id ? "완료 기록" : "시작" }}
++              </button>
++            </div>
 +          </article>
 +        </div>
 +      </template>
@@ -18471,20 +18519,13 @@ index 0000000000000000000000000000000000000000..9d3f5fdb140a9dba6d4fd8a0a047d56d
 +.yg-disclosure summary { padding:5px 8px; cursor:pointer; font-size:12px; }
 +.yg-disclosure p,.yg-disclosure dl { padding:4px 7px 7px; }
 +.yg-disclosure dl div { display:flex; justify-content:space-between; gap:8px; font-size:12px; }
-+.yg-device,.yg-next,.yg-restores,.yg-milestone-sheet,.yg-challenge-sheet { display:grid; gap:5px; padding:6px;
++.yg-next,.yg-restores,.yg-milestone-sheet,.yg-challenge-sheet { display:grid; gap:5px; padding:6px;
 +  border:1px solid var(--section-accent); border-radius:4px; background:var(--bed); }
 +.yg-device p,.yg-next p,.yg-milestone-sheet p { font-size:12px; color:#cfc7d1; }
 +.yg-panel progress { display:block; width:100%; height:11px; accent-color:var(--section-accent); }
-+.yg-device-pair,.yg-records { display:flex; justify-content:space-around; gap:5px; font-size:12px; }
-+.yg-device-pair b,.yg-records b { color:var(--section-accent); }
-+.yg-bury { display:grid; grid-template-columns:3ch minmax(0,1fr) 5ch; align-items:center; gap:5px; font-size:12px; }
-+.yg-bury input { width:100%; margin:0; accent-color:var(--section-accent); min-height:24px; }
-+.yg-bury output { text-align:right; }
-+.yg-branches,.yg-panel-tabs { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:4px; }
-+.yg-branches small { display:block; font-size:10px; line-height:1.2; }
-+.yg-records { font-size:10px; }
 +.yg-panel .ygg-control { border-color:var(--section-accent); }
 +.yg-panel .ygg-control[aria-pressed="true"] { color:var(--section-accent); background:#141316; }
++.yg-panel-tabs { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:4px; }
 +.yg-panel-tabs button { border:1px solid #524b57; border-radius:3px; color:#e3dce5; background:#19181c;
 +  padding:4px 2px; min-height:34px; font-size:clamp(10px,2.92vw,13px); }
 +.yg-panel-tabs button[aria-pressed="true"] { border-color:var(--section-accent); color:var(--section-accent); }
@@ -18515,12 +18556,109 @@ index 0000000000000000000000000000000000000000..9d3f5fdb140a9dba6d4fd8a0a047d56d
 +.yg-challenges p,.yg-challenges small { font-size:11px; color:#dcd2dc; }
 +.yg-challenges .ygg-control { justify-self:center; min-width:70%; border-color:#976273; }
 +.yg-challenges .ygg-control[data-complete="true"] { color:#ebf5e7; background:#3f764e; border-color:#477e55; }
-+.yg-trial-result[data-done="true"] { color:var(--section-accent); }
 +.yg-restores div { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 5px; padding:4px 6px;
 +  border:1px solid var(--fine); text-align:left; font-size:12px; }
 +.yg-restores div strong { grid-column:2; grid-row:1/3; align-self:center; color:#bfb5c2; }
 +.yg-restores div[data-restored="true"] strong { color:var(--section-accent); }
 +.yg-next button { justify-self:center; }
++
++.yg-device {
++  display:grid; gap:8px; min-width:0; padding:10px 8px; border:1px solid var(--section-accent);
++  border-radius:5px; background:var(--bed); font-variant-numeric:tabular-nums;
++}
++.yg-device h3 { font-size:16px; }
++.yg-device[data-device="cinis"] { background:#241a18; }
++.yg-furnace { display:grid; gap:5px; padding:8px; border:1px solid #744635; border-radius:3px; background:#151011; }
++.yg-furnace-readout { display:grid; grid-template-columns:1fr minmax(6ch,auto) 1fr; align-items:center; gap:3px;
++  color:#e8c3b6; font-size:11px; }
++.yg-furnace-readout b { color:#ffab7e; font-size:22px; line-height:1.1; }
++.yg-furnace-meter { position:relative; }
++.yg-furnace-meter progress { height:18px; border:1px solid #9b5239; border-radius:2px; overflow:hidden; background:#37251f; }
++.yg-furnace-meter progress::-webkit-progress-bar { background:#37251f; }
++.yg-furnace-meter progress::-webkit-progress-value { background:linear-gradient(90deg,#a43f27,#ff9e65); }
++.yg-furnace-meter progress::-moz-progress-bar { background:linear-gradient(90deg,#a43f27,#ff9e65); }
++.yg-furnace-meter::after { content:""; position:absolute; inset:1px; pointer-events:none;
++  background:repeating-linear-gradient(to right,transparent 0 calc(25% - 1px),#ffae8660 calc(25% - 1px) 25%); }
++.yg-furnace-scale { display:flex; justify-content:space-between; color:#d8b2a3; font-size:10px; }
++.yg-cap-cards { display:grid; grid-template-columns:minmax(0,1fr) 40px minmax(0,1fr); align-items:center; gap:4px; }
++.yg-cap-cards div { display:grid; gap:2px; padding:5px; border:1px solid #774633; background:#201412;
++  border-radius:3px; color:#f3ceb9; font-size:11px; }
++.yg-cap-cards div:last-child { border-color:#d1825b; }
++.yg-cap-cards b { color:#ffb187; font-size:16px; overflow-wrap:anywhere; }
++.yg-cap-arrow { color:#eba07b; line-height:1; }
++.yg-cap-arrow small { display:block; margin-top:4px; font-size:10px; }
++
++.yg-device[data-device="germen"] { background:#192117; }
++.yg-time-device { display:grid; grid-template-columns:minmax(0,1fr) 33px;
++  gap:clamp(9px,3vw,18px); align-items:center; padding:13px 68px 7px 7px; }
++.yg-time-readout { display:grid; gap:7px; text-align:left; }
++.yg-time-readout div { display:grid; gap:2px; padding:5px 8px; border-left:2px solid #89bd5b; background:#10170f; }
++.yg-time-readout small { color:#d8e4c7; font-size:11px; }
++.yg-time-readout strong { color:#b4ec86; font-size:18px; overflow-wrap:anywhere; }
++.yg-time-readout p { color:#c6d7b8; line-height:1.4; }
++.yg-reservoir { position:relative; align-self:stretch; min-height:133px; border:1px solid #8eb46f;
++  border-radius:4px; background:#0e150c; }
++.yg-reservoir progress { position:absolute; inline-size:1px; block-size:1px; clip-path:inset(50%); }
++.yg-reservoir-fill { position:absolute; inset-inline:0; bottom:0;
++  background:linear-gradient(to top,#4f791d,#a5e36b); border-radius:2px; }
++.yg-time-marker { position:absolute; left:100%; width:8px; border-top:1px solid #769367; }
++.yg-time-marker span { position:absolute; left:11px; top:0; transform:translateY(-50%); width:46px;
++  padding:3px 2px; border:1px solid #54674e; border-radius:3px; background:#10170f; color:#c9d6be; font-size:10px; }
++.yg-time-marker[data-reached="true"] span { border-color:#a5e36b; background:#334c28; color:#e1f7ce; }
++
++.yg-device[data-device="radix"] { background:#24201b; }
++.yg-vault { display:grid; gap:5px; }
++.yg-bury { display:grid; grid-template-columns:40px minmax(0,1fr) 48px; gap:7px; align-items:center;
++  color:var(--resource-tint); padding:4px 6px; border:1px solid #635141; border-left:3px solid var(--resource-tint);
++  border-radius:3px; background:#171418; font-size:12px; }
++.yg-bury b { padding:6px 0; border:1px solid var(--resource-tint); border-radius:3px; }
++.yg-vault-slider { min-width:0; }
++.yg-vault-slider small { display:flex; justify-content:space-between; color:#c6bac5; font-size:10px; line-height:1.1; }
++.yg-bury input { display:block; width:100%; margin:0; min-height:25px; accent-color:var(--resource-tint); cursor:pointer; }
++.yg-bury output { padding:6px 1px; border-radius:2px; background:#272028; font-size:13px; font-weight:700; }
++
++.yg-device[data-device="ramus"] { background:#241f19; gap:5px; }
++.yg-route { display:grid; justify-self:center; gap:2px; min-width:54%; padding:6px; border:1px solid var(--resource-tint);
++  border-radius:3px; background:#191519; }
++.yg-route small { color:#dfd1d6; font-size:11px; }
++.yg-route b { color:var(--resource-tint); font-size:15px; }
++.yg-branches,.yg-records { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
++.yg-branches { position:relative; padding-top:18px; }
++.yg-branches::before { content:""; position:absolute; top:4px; left:16.67%; right:16.67%; height:11px;
++  border:1px solid #aa9068; border-bottom:0; border-radius:4px 4px 0 0; pointer-events:none; }
++.yg-branches::after { content:""; position:absolute; top:-5px; left:50%; height:20px; border-left:1px solid #aa9068; pointer-events:none; }
++.yg-branches .ygg-control { min-height:58px; min-width:0; padding:4px 2px; border-color:var(--resource-tint);
++  background:#191519; color:#dcd3db; font-size:12px; overflow-wrap:anywhere; }
++.yg-branches .ygg-control[aria-pressed="true"] { color:var(--resource-tint);
++  background:color-mix(in srgb,var(--resource-tint) 18%,#191519); box-shadow:inset 0 0 0 1px var(--resource-tint); }
++.yg-branches small { display:block; margin-top:4px; font-size:10px; line-height:1.25; }
++.yg-records span { display:grid; gap:2px; padding:3px 2px; border:1px solid #635444; border-radius:3px; font-size:10px; }
++.yg-records b { color:var(--section-accent); font-size:12px; overflow-wrap:anywhere; }
++
++.yg-device[data-device="arbor"] { background:#201d17; }
++.yg-trial-summary { display:grid; justify-items:center; gap:5px; }
++.yg-device .yg-trial-result { color:#f6df99; font-weight:700; }
++.yg-trial-marks { display:flex; gap:8px; }
++.yg-trial-marks i { width:8px; height:8px; border:1px solid #b49a5b; transform:rotate(45deg); }
++.yg-trial-marks i[data-cleared="true"] { background:var(--section-accent); }
++.yg-trials { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; width:min(100%,520px); margin:auto; }
++.yg-trials article { display:grid; position:relative; grid-column:span 2; min-width:0; isolation:isolate;
++  --trial-edge:#8a7549; --trial-fill:#181517;
++  --trial-cut:polygon(13px 0,calc(100% - 13px) 0,100% 13px,100% calc(100% - 13px),
++    calc(100% - 13px) 100%,13px 100%,0 calc(100% - 13px),0 13px);
++}
++.yg-trials article:first-child { grid-column:2 / span 2; }
++.yg-trials article::before,.yg-trials article::after { content:""; position:absolute; clip-path:var(--trial-cut); pointer-events:none; }
++.yg-trials article::before { z-index:-2; inset:0; background:var(--trial-edge); }
++.yg-trials article::after { z-index:-1; inset:2px; background:var(--trial-fill); }
++.yg-trials article[data-cleared="true"] { --trial-edge:#ffe082; --trial-fill:#4b3d20; }
++.yg-trials article[data-active="true"] { --trial-edge:#f0b97f; --trial-fill:#3d2a25; }
++.yg-trial-card { display:grid; grid-template-rows:auto 1fr auto auto auto; gap:3px; min-height:152px; padding:8px 9px; }
++.yg-trial-card h4 { color:#ffe6a2; }
++.yg-device .yg-trial-card p,.yg-trial-card small { color:#f0e1c8; font-size:11px; line-height:1.3; overflow-wrap:anywhere; }
++.yg-trial-card .ygg-control { justify-self:center; min-height:30px; min-width:75%; padding:2px 6px;
++  background:#241e17; border-color:#b49960; color:#ffe6a2; font-size:11px; }
++.yg-trial-card .ygg-control[data-complete="true"] { border-color:#e2c16f; color:#261b0c; background:#d3b265; }
 +</style>
 diff --git a/src/components/own-game/YggdrasilResearch.vue b/src/components/own-game/YggdrasilResearch.vue
 new file mode 100644
@@ -41997,10 +42135,10 @@ index 0000000000000000000000000000000000000000..82e0cb20cde25d625741670eaee3f31f
 +}
 diff --git a/src/own-game/yggdrasil-mock.mjs b/src/own-game/yggdrasil-mock.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..bb1303c90ce1b24040fd73984a5ee8640f2a9b17
+index 0000000000000000000000000000000000000000..e3e55e911fc6440d91202c564ceeebb4c2f4b8a9
 --- /dev/null
 +++ b/src/own-game/yggdrasil-mock.mjs
-@@ -0,0 +1,259 @@
+@@ -0,0 +1,260 @@
 +// The review screens consume these records only. The main game never reads the preview state.
 +const researchRows = [
 +  ["기초 연구"],
@@ -42230,8 +42368,9 @@ index 0000000000000000000000000000000000000000..bb1303c90ce1b24040fd73984a5ee864
 +
 +export const YGGDRASIL_DEVICE = {
 +  ember: { baseCap: 1050, growth: 1.45 },
-+  time: { maxHours: 12, maxBonus: 3 },
++  time: { maxHours: 12, maxBonus: 3, markers: [12, 6, 3] },
 +  burial: ["EX", "BP", "RM"],
++  resourceColors: { EX: "#e89763", BP: "#bba1f4", RM: "#82cfb1" },
 +  branches: [
 +    { id: "EX", label: "EX 가지", effect: "폭발 포인트 획득량 강화" },
 +    { id: "BP", label: "BP 가지", effect: "대폭발 포인트 획득량 강화" },
