@@ -400,16 +400,16 @@ html:has(.own-shell),body:has(.own-shell){background:#19191c}
 .own-shell .own-prestige-tiles>button[data-prestige=boundary]{--prestige:#b2793c}
 .own-shell .own-prestige-tiles>button[data-prestige=reality]{--prestige:#72c090}
 .own-shell .own-prestige-tiles>button[data-prestige=collapse]{
-  --collapse-reward:#ec5575;
-  background:#0d0c0f;color:#ddd4da;border:2px solid #b42348;
+  --collapse-reward:#d98a8a;
+  background:#0d0c0f;color:#ddd4da;border:2px solid #b5545c;
   block-size:57px;gap:1px;border-radius:5px
 }
 .own-shell .own-prestige-tiles>button[data-prestige=collapse]:disabled{
-  --collapse-reward:#c66178;
-  color:#b3a8b0;border-color:#771a34;opacity:1
+  --collapse-reward:#b98088;
+  color:#b3a8b0;border-color:#6e3a40;opacity:1
 }
-.own-shell .own-prestige-tiles>button[data-prestige=collapse]:focus-visible{outline:2px solid #ec5575;outline-offset:1px}
-.own-shell .own-prestige-tiles>button[data-prestige=collapse]:active:not(:disabled){background:#220e16;border-color:#ec5575}
+.own-shell .own-prestige-tiles>button[data-prestige=collapse]:focus-visible{outline:2px solid #d98a8a;outline-offset:1px}
+.own-shell .own-prestige-tiles>button[data-prestige=collapse]:active:not(:disabled){background:#22141a;border-color:#d98a8a}
 .own-prestige-tiles button>:is(strong,span,small){display:block;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .own-prestige-tiles button>strong{color:#e7e3e9;font-size:clamp(13px,3.7vw,19px)}
 .own-prestige-tiles button:disabled>strong{color:#a19ca7}
@@ -492,23 +492,30 @@ html:has(.own-shell),body:has(.own-shell){background:#19191c}
   .own-shell .ops .ops-main-heading p,.own-shell .ops .ops-main-heading small{font-size:11px}
   .own-shell .ops .ops-tools button{min-height:27px;padding:2px 8px;font-size:11px;border-color:#896676}
   .own-shell .ops .ops-rows{overflow:hidden;border:1px solid #543f46;border-radius:7px;background:#202024}
-  .own-shell .ops .ops-row{--columns:minmax(0,31fr) minmax(0,31fr) minmax(0,38fr);
-    block-size:42px;min-height:42px;gap:4px;padding:2px 4px 2px 6px;border-radius:0}
   .own-shell .ops .ops-row + .ops-row{border-top:1px solid #4e373d}
-  .own-shell .ops .ops-row:nth-child(even){background:#482b30}
-  .own-shell .ops .ops-name{min-height:34px;padding:0}
-  .own-shell .ops .ops-name b,.own-shell .ops .ops-buy b{font-size:clamp(10px,3.05vw,14px)}
-  .own-shell .ops .ops-name small,.own-shell .ops .ops-buy small{font-size:10px;line-height:11px}
-  .own-shell .ops .ops-row button.ops-buy{min-height:34px;height:auto;padding:2px 3px;
-    border-color:#9f586e;border-radius:5px;background:#2a282b}
-  .own-shell .ops .ops-row button.ops-buy:not(:disabled){border-color:#578957;background:#263b28;color:#e5eee5}
   .own-shell .ops .ops-row.ops-dormant button.ops-buy{border-color:#805363;color:#cfbec4}
-  .own-shell .ops .ops-count small{font-size:10px;line-height:11px}
-  .own-shell .ops .ops-count strong{font-size:clamp(15px,4.75vw,22px);font-weight:750}
   .own-shell .ops .ops-dormant .ops-count{color:#bbaab8}
   .own-shell .ops .ops-reset{margin:9px clamp(4px,2vw,12px) 0;gap:clamp(9px,3vw,17px)}
   .own-shell .ops .ops-reset .ops-action{block-size:auto;min-height:47px;border-color:#a45870;background:#28272a}
   .own-shell .ops .ops-reset .ops-action:not(:disabled){color:#e5eee5;border-color:#578957;background:#222b23}
+  /* Device rows (owner 2026-12-21): two fixed lines per column, the amount and its rate stacked in the widest
+     middle column; every number stays on one line and shrinks to fit (fit-numbers), never wraps or overlaps. */
+  .own-shell .ops .ops-row{--columns:minmax(0,29fr) minmax(0,39fr) minmax(0,32fr);block-size:44px;min-height:44px;
+    gap:4px;padding:1px 4px;border-radius:0}
+  .own-shell .ops .ops-name{display:flex;align-items:center;min-height:40px;padding:0;overflow:hidden}
+  .own-shell .ops .ops-name>span{display:grid;grid-template-rows:17px 14px;align-content:center;min-width:0}
+  .own-shell .ops .ops-name b,.own-shell .ops .ops-buy b{font-size:clamp(11px,3.3vw,13px);line-height:17px}
+  .own-shell .ops .ops-name small{font-size:11px;line-height:14px}
+  .own-shell .ops .ops-row button.ops-buy{display:grid;grid-template-rows:17px 13px;align-content:center;min-height:40px;
+    height:40px;padding:1px 3px;border-color:#9f586e;border-radius:5px;background:#2a282b;min-width:0;overflow:hidden}
+  .own-shell .ops .ops-row button.ops-buy:not(:disabled){border-color:#578957;background:#263b28;color:#e5eee5}
+  .own-shell .ops .ops-buy small{font-size:10px;line-height:13px;white-space:nowrap;overflow:hidden}
+  .own-shell .ops .ops-count{grid-template-rows:18px 14px;align-content:center;min-width:0;overflow:hidden}
+  .own-shell .ops .ops-count strong{font-size:clamp(13px,4.2vw,17px);font-weight:750;line-height:18px}
+  .own-shell .ops .ops-count small{font-size:11px;line-height:14px}
+  .own-shell .ops :is(.ops-count strong,.ops-count small,.ops-name b,.ops-name small,.ops-buy b,.ops-buy small){
+    text-overflow:clip!important;white-space:nowrap!important;overflow:hidden}
+  .own-shell .ops .ops-row:nth-child(even){background:#482b30}
 }
 
 /* Stable layout: digits share one width everywhere in the shell, and the centred balance lines keep a fixed
@@ -539,7 +546,7 @@ html:has(.own-shell),body:has(.own-shell){background:#19191c}
 /* Two-tap confirmation (arm-confirm.mjs): the armed button keeps its box; the prompt is painted over it. */
 .own-shell button[data-armed="true"]{position:relative;overflow:hidden}
 .own-shell button[data-armed="true"]::after{content:"한 번 더 눌러 확인";position:absolute;inset:0;display:grid;place-items:center;
-  padding:2px 4px;background:#e0587a;color:#1a0a0f;font:700 13px/1.2 system-ui,sans-serif;text-align:center;border-radius:inherit}
+  padding:2px 4px;background:#b5545c;color:#fff3f3;font:700 13px/1.2 system-ui,sans-serif;text-align:center;border-radius:inherit}
 
 /* Story line: help intro and the one-time intro on a fresh normal game. */
 .own-shell .own-story-line { margin:0 0 10px; color:#e9dcc8; font-size:13.5px; line-height:1.6; word-break:keep-all; overflow-wrap:anywhere; }
@@ -552,3 +559,25 @@ html:has(.own-shell),body:has(.own-shell){background:#19191c}
 
 /* Longer stage names (대폭발 업그레이드): sub-tab labels wrap only between words, never inside one. */
 .own-shell .own-subnav > * { word-break:keep-all; overflow-wrap:normal; line-height:1.15; }
+
+/* One summary layout (owner 2026-12-21), used by the main summary and every per-panel currency line:
+   label (right) | value (left) | rate (left, smaller, muted) on one shared grid, the same value size on every
+   row and a fixed row height. `is-stacked` (set for the whole grid by OwnGameShell.layoutSummaries) puts every
+   rate under its value. Values never shrink; a value too long even when stacked wraps its digits instead. */
+.own-shell .own-summary{display:grid;grid-template-columns:minmax(var(--sum-c1,0px),max-content) minmax(var(--sum-c2,0px),max-content) minmax(var(--sum-c3,0px),max-content);
+  grid-auto-rows:23px;align-items:baseline;justify-content:safe center;column-gap:8px;row-gap:0;width:100%;margin:2px 0;
+  padding:0;font-variant-numeric:tabular-nums;--sum-value:clamp(15px,4.2vw,17px)}
+.own-shell .own-summary__row{display:contents}
+.own-shell .own-summary dt{grid-column:1;justify-self:end;text-align:right;font-size:12px;line-height:23px;
+  color:var(--muted);white-space:nowrap}
+.own-shell .own-summary dd{justify-self:start;margin:0;min-width:0;white-space:nowrap;overflow-wrap:normal;inline-size:auto;text-align:left}
+.own-shell .own-summary .own-summary__value{grid-column:2;min-inline-size:10ch;font-size:var(--sum-value);font-weight:700;line-height:23px;color:#f4f1f6}
+.own-shell .own-summary .own-summary__rate{grid-column:3;font-size:11px;font-weight:500;line-height:23px;color:var(--muted)}
+.own-shell .own-summary .own-summary__rate[data-trend="up"]{color:#86dfac}
+.own-shell .own-summary .own-summary__rate[data-trend="down"]{color:#f1a5b6}
+.own-shell .own-summary.is-stacked{grid-template-columns:minmax(var(--sum-c1,0px),max-content) minmax(0,max-content);grid-auto-rows:20px 14px;align-items:center}
+.own-shell .own-summary.is-stacked dt{grid-row:span 2;align-self:center;line-height:16px}
+.own-shell .own-summary.is-stacked .own-summary__value{grid-column:2;line-height:20px;white-space:normal;overflow-wrap:anywhere}
+.own-shell .own-summary.is-stacked .own-summary__rate{grid-column:2;line-height:14px;white-space:normal;overflow-wrap:anywhere}
+.own-shell .own-summary--panel{margin:4px 0 6px}
+.own-shell .own-summary-note{display:flex;justify-content:center;align-items:center;gap:6px;font-size:11px;color:var(--muted);margin:0}
