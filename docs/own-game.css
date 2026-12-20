@@ -158,6 +158,7 @@ html:has(.own-shell),body:has(.own-shell){background:#19191c}
 .own-nav__tab[data-tab="zones"]{--icon:#8ca4f1}
 .own-nav__tab[data-tab="achievements"]{--icon:#e7c371}
 .own-nav__tab[data-tab="settings"]{--icon:#c7c6d3}
+.own-nav__tab[data-tab="yggdrasil"]{--icon:#4fd1a5}
 .own-shell .own-subnav--scroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
 .own-shell .own-subnav--scroll > button{flex:1 0 auto;min-width:56px;padding-inline:7px}
 .own-shell .own-subnav--scroll::-webkit-scrollbar{display:none}

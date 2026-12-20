@@ -2136,10 +2136,10 @@ index 0000000000000000000000000000000000000000..3ac7938ce80f369fcd3c520c365d7558
 +}
 diff --git a/public/own-game.css b/public/own-game.css
 new file mode 100644
-index 0000000000000000000000000000000000000000..e33293e86fe0bbaa3bdc5f86b377565103f324c0
+index 0000000000000000000000000000000000000000..8c12c0184dea6fa342c869318d5015c7a2643088
 --- /dev/null
 +++ b/public/own-game.css
-@@ -0,0 +1,559 @@
+@@ -0,0 +1,560 @@
 +/* 무한 비트 · process console. No dependency on legacy game themes. */
 +html:has(.own-shell), body:has(.own-shell) { margin:0; padding:0; width:100%; min-width:0; height:auto; min-height:100%; background:#14191a; overflow:visible; color-scheme:dark; }
 +html:has(.own-shell) { scrollbar-gutter:stable; }
@@ -2300,6 +2300,7 @@ index 0000000000000000000000000000000000000000..e33293e86fe0bbaa3bdc5f86b3775651
 +.own-nav__tab[data-tab="zones"]{--icon:#8ca4f1}
 +.own-nav__tab[data-tab="achievements"]{--icon:#e7c371}
 +.own-nav__tab[data-tab="settings"]{--icon:#c7c6d3}
++.own-nav__tab[data-tab="yggdrasil"]{--icon:#4fd1a5}
 +.own-shell .own-subnav--scroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
 +.own-shell .own-subnav--scroll > button{flex:1 0 auto;min-width:56px;padding-inline:7px}
 +.own-shell .own-subnav--scroll::-webkit-scrollbar{display:none}
@@ -10838,10 +10839,10 @@ index 0000000000000000000000000000000000000000..975286b11f3c7fee6dce120dc4af27e1
 +</style>
 diff --git a/src/components/own-game/OwnGameShell.vue b/src/components/own-game/OwnGameShell.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..ed58c9fa3baf8dc8599e45128d3197533ccfe389
+index 0000000000000000000000000000000000000000..f773dfd4be565fefae5208ea8d3858ec0a0a7ec1
 --- /dev/null
 +++ b/src/components/own-game/OwnGameShell.vue
-@@ -0,0 +1,765 @@
+@@ -0,0 +1,766 @@
 +<script>
 +import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import OperationsPanel from "./OperationsPanel";
@@ -10891,7 +10892,8 @@ index 0000000000000000000000000000000000000000..ed58c9fa3baf8dc8599e45128d319753
 +  clock: "M5 3h10 M5 17h10 M6 3c0 3 1 4 4 7-3 3-4 4-4 7 M14 3c0 3-1 4-4 7 3 3 4 4 4 7",
 +  explore: "M10 2l6 4v7l-6 5-6-5V6l6-4Z M10 7l3 3-3 3-3-3 3-3Z",
 +  store: "M3 8h14l-1 9H4L3 8Z M7 8V6a3 3 0 0 1 6 0v2",
-+  yggdrasil: "M7 2h6v5H7z M10 7v4H5v2m5-2h5v2M2 13h6v5H2z M12 13h6v5h-6z",
++  // 뿌리 회로 (owner pick, simplified): top node, trunk, bar with elbow legs, two lower nodes.
++  yggdrasil: "M7.5 2h5v5h-5Z M10 7v3 M4 13v-3h12v3 M1.5 13h5v5h-5Z M13.5 13h5v5h-5Z",
 +};
 +const RESET_AUTOBUYERS = Object.freeze([
 +  ["bigCrunch","폭발"],["eternity","대폭발"],["reality","초신성"],
