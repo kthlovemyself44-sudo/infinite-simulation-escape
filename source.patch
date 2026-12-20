@@ -8170,7 +8170,7 @@ index 0000000000000000000000000000000000000000..585f9b2c7281606f0f3899fc25196f0e
 +</style>
 diff --git a/src/components/own-game/ControlPanels.vue b/src/components/own-game/ControlPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..cefb86941ecb03bedeaff5396742e25f87556ff2
+index 0000000000000000000000000000000000000000..175b7cd049654b3a52f939d5b420ac984fe311b1
 --- /dev/null
 +++ b/src/components/own-game/ControlPanels.vue
 @@ -0,0 +1,647 @@
@@ -8212,7 +8212,7 @@ index 0000000000000000000000000000000000000000..cefb86941ecb03bedeaff5396742e25f
 +    .replace(/\bC(\d+)\b/g, (_, id) => `기본 ${id.padStart(2, "0")}`)
 +    .replace(/제(\d+)무한 차원/g, "$1번 무한 연산기")
 +    .replace(/제(\d+)시간 차원/g, "$1번 시간 연산기")
-+    .replace(/무한 차원/g, "무한 연산기").replace(/무한력/g, "경계 동력")
++    .replace(/무한 차원/g, "무한 연산기").replace(/무한력/g, "무한 파괴력")
 +    .replace(/시간 차원/g, "시간 연산기").replace(/시간 파편/g, "시간 신호")
 +    .replace(/일반 도전/g, "기본 도전").replace(/무한 도전/g, "경계 도전")
 +    .replace(/모든 차원/g, "모든 연산 계통").replace(/틱스피드/g, "클록")
@@ -17102,7 +17102,7 @@ index 0000000000000000000000000000000000000000..d82bb4e893c2a711fe0097100767c4d7
 +</style>
 diff --git a/src/components/own-game/UtilityPanels.vue b/src/components/own-game/UtilityPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..cea32437713e8ec024cc8cfedb04a308209eb4da
+index 0000000000000000000000000000000000000000..c5626be237588722cf94325376a8b103c4ea5ffa
 --- /dev/null
 +++ b/src/components/own-game/UtilityPanels.vue
 @@ -0,0 +1,718 @@
@@ -17138,7 +17138,7 @@ index 0000000000000000000000000000000000000000..cea32437713e8ec024cc8cfedb04a308
 +};
 +const breakdownText = str => String(str ?? "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim()
 +  .replace(/반물질/g,"파괴력").replace(/빅 크런치/g,"폭발").replace(/글리프|문양/g,"인장")
-+  .replace(/무한 차원/g,"무한 연산기").replace(/시간 차원/g,"시간 연산기")
++  .replace(/무한 차원/g,"무한 연산기").replace(/시간 차원/g,"시간 연산기").replace(/무한력/g,"무한 파괴력")
 +  .replace(/틱스피드|임계 압축/g,"클록").replace(/은하/g,"연쇄").replace(/시간 연구/g,"현실 법칙 연구")
 +  .replace(/펠레/g,"Armageddon").replace(/에파리그/g,"Mors").replace(/파멸된 현실/g,"Armageddon 현실");
 +const SUBS = {
