@@ -535,3 +535,15 @@ html:has(.own-shell),body:has(.own-shell){background:#19191c}
 .own-shell button[data-armed="true"]{position:relative;overflow:hidden}
 .own-shell button[data-armed="true"]::after{content:"한 번 더 눌러 확인";position:absolute;inset:0;display:grid;place-items:center;
   padding:2px 4px;background:#e0587a;color:#1a0a0f;font:700 13px/1.2 system-ui,sans-serif;text-align:center;border-radius:inherit}
+
+/* Story line: help intro and the one-time intro on a fresh normal game. */
+.own-shell .own-story-line { margin:0 0 10px; color:#e9dcc8; font-size:13.5px; line-height:1.6; word-break:keep-all; overflow-wrap:anywhere; }
+.own-shell .own-story-intro { display:grid; gap:8px; margin:0 0 10px; padding:11px 12px; border:1px solid #6b5640; border-radius:4px; background:#1d1814; }
+.own-shell .own-story-intro p { margin:0; color:#f1e3cf; font-size:13.5px; line-height:1.6; word-break:keep-all; overflow-wrap:anywhere; }
+.own-shell .own-story-intro button { justify-self:end; min-height:34px; padding:6px 14px; }
+
+/* World emblem in each world panel header (same mark and colour as the 계시 탐사 map). */
+.own-shell header .c-bit-world-emblem.rf-emblem, .own-shell header .c-bit-world-emblem.fr-emblem { width:52px; height:52px; max-width:52px; margin:0 auto 2px; display:block; flex:none; }
+
+/* Longer stage names (대폭발 업그레이드): sub-tab labels wrap only between words, never inside one. */
+.own-shell .own-subnav > * { word-break:keep-all; overflow-wrap:normal; line-height:1.15; }
