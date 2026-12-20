@@ -1,6 +1,6 @@
 diff --git a/build/mobile-files.cjs b/build/mobile-files.cjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..ec083589f2605ca33677393fc455152de6ad8aab
+index 0000000000000000000000000000000000000000..d5887850f2f5063d3b98a9b318a5feb9d8254a7f
 --- /dev/null
 +++ b/build/mobile-files.cjs
 @@ -0,0 +1,28 @@
@@ -10207,10 +10207,10 @@ index 0000000000000000000000000000000000000000..1352d5a3bacb12fa44da6aa4d33d6419
 +</style>
 diff --git a/src/components/own-game/OperationsPanel.vue b/src/components/own-game/OperationsPanel.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..06d86e5048360ca4bb8ee0173575eed375299f30
+index 0000000000000000000000000000000000000000..975286b11f3c7fee6dce120dc4af27e146b7af2e
 --- /dev/null
 +++ b/src/components/own-game/OperationsPanel.vue
-@@ -0,0 +1,676 @@
+@@ -0,0 +1,678 @@
 +<script>
 +import { DC } from "@/core/constants";
 +import { eternity } from "@/core/eternity";
@@ -10271,7 +10271,7 @@ index 0000000000000000000000000000000000000000..06d86e5048360ca4bb8ee0173575eed3
 +export default {
 +  name: "OperationsPanel",
 +  components: { DimensionPurchaseList, RunExit },
-+  props: { mode: { type: String, default: "basic" } },
++  props: { mode: { type: String, default: "basic" }, yggdrasilReset: Boolean },
 +  beforeCreate() {
 +    // Non-reactive: the steady (debounced) affordable states shown on buttons.
 +    this.steady = createSteady();
@@ -10709,6 +10709,8 @@ index 0000000000000000000000000000000000000000..06d86e5048360ca4bb8ee0173575eed3
 +    >
 +      <RunExit />
 +      <div class="ops-quick" aria-label="꾹 눌러 반복, 다시 누르면 중지">
++        <button v-if="yggdrasilReset" type="button" class="ops-yggdrasil-reset" aria-label="이그드라실 초기화"
++                @click="$emit('yggdrasil-reset')">이그드라실</button>
 +        <button
 +          v-for="a in quickActions"
 +          :key="'quick-' + a.id"
@@ -10889,10 +10891,10 @@ index 0000000000000000000000000000000000000000..06d86e5048360ca4bb8ee0173575eed3
 +</style>
 diff --git a/src/components/own-game/OwnGameShell.vue b/src/components/own-game/OwnGameShell.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c29e21add3
+index 0000000000000000000000000000000000000000..7d41380a04eecea3c4d7c9b0abd5558cad8b6177
 --- /dev/null
 +++ b/src/components/own-game/OwnGameShell.vue
-@@ -0,0 +1,981 @@
+@@ -0,0 +1,993 @@
 +<script>
 +import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import OperationsPanel from "./OperationsPanel";
@@ -10910,6 +10912,8 @@ index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c2
 +import SaveSlots from "./SaveSlots";
 +import InstallGame from "./InstallGame";
 +import StageProgress from "./StageProgress";
++import YggdrasilReview from "./YggdrasilReview";
++import { YGGDRASIL_SECTIONS } from "@/own-game/yggdrasil-mock.mjs";
 +import { beginProcessReality, getRealityProps, isInCelestialReality } from "@/core/reality";
 +import { getTachyonGain } from "@/core/dilation";
 +import { DC } from "@/core/constants";
@@ -10927,6 +10931,7 @@ index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c2
 +import ShopTab from "@/components/tabs/shop/ShopTab";
 +import { STORE_KEY, catalogItem, readDemo } from "@/continuation/supporter-store.mjs";
 +import { isAtlasReview, isCompleteReview, isDemoShopLane, isOwnerDevice, isPreArmageddonReview, isSnapshotLane, lane, laneKey, laneSpeed } from "@/continuation";
++import { isYggdrasilReview } from "@/continuation";
 +import {
 +  PROTOCOLS, FOCUSES, TARGETS, createWorldState, normalizeWorldState, createCompletedWorldReview,
 +  advanceWorlds, actWorld, worldRates, canStabilize,
@@ -10946,6 +10951,7 @@ index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c2
 +  clock: "M5 3h10 M5 17h10 M6 3c0 3 1 4 4 7-3 3-4 4-4 7 M14 3c0 3-1 4-4 7 3 3 4 4 4 7",
 +  explore: "M10 2l6 4v7l-6 5-6-5V6l6-4Z M10 7l3 3-3 3-3-3 3-3Z",
 +  store: "M3 8h14l-1 9H4L3 8Z M7 8V6a3 3 0 0 1 6 0v2",
++  yggdrasil: "M7 2h6v5H7z M10 7v4H5v2m5-2h5v2M2 13h6v5H2z M12 13h6v5h-6z",
 +};
 +const RESET_AUTOBUYERS = Object.freeze([
 +  ["bigCrunch","폭발"],["eternity","대폭발"],["reality","초신성"],
@@ -10967,7 +10973,7 @@ index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c2
 +  components: {
 +    OperationsPanel, AutomationPanel, ShopTab, ProtocolMark, ExpansionPanels, SealPanels,
 +    ControlPanels, UtilityPanels, RegionFirstPanels, RegionFinalPanels, TimeOperations, RealityEntry, RunRecords, SaveSlots,
-+    InstallGame, StageProgress
++    InstallGame, StageProgress, YggdrasilReview
 +  },
 +  beforeCreate() {
 +    // Non-reactive helpers for steady visuals (owner flicker report, 2026-12-21).
@@ -10975,14 +10981,17 @@ index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c2
 +    this.summaryReserve = createReserve();
 +  },
 +  data() {
++    const initialTab = isYggdrasilReview ? "yggdrasil-world" : isDemoShopLane ? "store" :
++      (hasReviewWorld ? "worlds" : lane === "escape-review" ? "lab" : "operations");
 +    return {
 +      armKey: "", scopeKey: laneKey, icons: ICONS, gates: {}, review: isAtlasReview, ownerDevice: isOwnerDevice,
++      yggdrasilAccess: YGGDRASIL_SECTIONS.filter(section => section.open).map(section => section.id),
 +      snapshotLane: isSnapshotLane, snapshots: [], snapshotStatus: "", story: STORY, storyIntro: false,
 +      // Reserved widths of the summary values (own-game.css: 12ch/15ch, 11ch/13ch at 360 px and below).
 +      summaryStacked: false,
 +      worldSection: hasReviewWorld ? "core" : "worlds",
-+      tab: isDemoShopLane ? "store" : (hasReviewWorld ? "worlds" : lane === "escape-review" ? "lab" : "operations"),
-+      selectedSub: isDemoShopLane ? "store" : (hasReviewWorld ? "core" : lane === "escape-review" ? "lab" : "operations"),
++      tab: initialTab,
++      selectedSub: !isYggdrasilReview && !isDemoShopLane && hasReviewWorld ? "core" : initialTab,
 +      lane, laneSpeed, energy: "–", escapePoints: "0", escaped: false,
 +      prestigeTiles: [], runStatus: "", sawEscapeTile: false, holeRow: null,
 +      state: loadWorld(), hasSaveError: false, production: "0", entryCount: "0", resources: [], pauseReason: "", continuum: false, continuumAvailable: false, nativeEnded: false, trialActive: false, activeAutoResets: "",
@@ -10992,7 +11001,8 @@ index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c2
 +  },
 +  computed: {
 +    tabs() {
-+      return visibleMenu({ ...this.gates, worlds: this.escaped && this.state.proofs.length > 0, ownEnding: this.state.stabilized }, this.review);
++      return visibleMenu({ ...this.gates, worlds: this.escaped && this.state.proofs.length > 0,
++        ownEnding: this.state.stabilized, yggdrasilReview: isYggdrasilReview, yggdrasilPanels: this.yggdrasilAccess }, this.review);
 +    },
 +    activeGroup() {
 +      return this.tabs.find(g => g.children.some(c => c.id === this.selectedSub)) || this.tabs[0];
@@ -11037,6 +11047,7 @@ index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c2
 +    sealActive() { return SEAL.includes(this.tab); },
 +    firstActive() { return FIRST.includes(this.tab); },
 +    finalActive() { return FINAL.includes(this.tab); },
++    yggdrasilActive() { return isYggdrasilReview && this.activeGroup.id === "yggdrasil"; },
 +    selected() {
 +      return PROTOCOLS.find(p => p.id === this.protocol) || PROTOCOLS[0];
 +    },
@@ -11052,6 +11063,7 @@ index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c2
 +      return this.escaped ? "법칙 검증" : "첫 폭발 준비";
 +    },
 +    scopeLabel() {
++      if (isYggdrasilReview) return "이그드라실 시안 · 별도 저장";
 +      if (isDemoShopLane) return "시험 상점 · 별도 저장";
 +      if (isPreArmageddonReview) return "Armageddon 직전 완성 검토 · 별도 저장";
 +      if (isAtlasReview) return "전체 시안 검토 · 별도 저장";
@@ -11645,7 +11657,7 @@ index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c2
 +      <button v-else type="button" class="own-help" aria-label="진행 방법" @click="selectPanel('help')">?</button>
 +    </header>
 +
-+    <section class="own-resources" aria-label="해금된 자원">
++    <section v-if="!yggdrasilActive" class="own-resources" aria-label="해금된 자원">
 +      <div v-if="prestigeTiles.length" class="own-prestige-tiles" aria-label="초기화 보상">
 +        <!-- Keyed by slot so a tile that changes kind (transcend <-> distortion) updates in place, never remounts. -->
 +        <button v-for="(tile, slot) in prestigeTiles" :key="'tile-' + slot" type="button" :data-prestige="tile.id"
@@ -11699,7 +11711,7 @@ index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c2
 +    </section>
 +
 +    <main id="own-main" class="own-main" :inert="nativeEnded ? '' : null">
-+      <div v-if="activeGroup.id !== 'production' && tab !== 'echo-network' && !sealActive && !firstActive && !finalActive"
++      <div v-if="activeGroup.id !== 'production' && tab !== 'echo-network' && !sealActive && !firstActive && !finalActive && !yggdrasilActive"
 +           class="own-view-heading"><p class="own-stage-title">{{ currentTitle }}</p></div>
 +      <dl v-if="panelResources.length" class="own-summary own-summary--panel" :class="{ 'is-stacked': summaryStacked }"
 +          data-summary="panel" data-fit-manual aria-label="이 패널의 보유 자원과 초당 생산량">
@@ -11714,10 +11726,12 @@ index 0000000000000000000000000000000000000000..35c3eb9f9171647f8efbef82269201c2
 +        <p>{{ story }}</p>
 +        <button type="button" @click="closeStory">닫기</button>
 +      </section>
-+      <p v-if="offline" class="own-status">오프라인 계산 중…</p>
-+      <p v-if="hasSaveError" class="own-status" role="status">브라우저에 실험 상태를 저장할 수 없습니다.</p>
++      <p v-if="offline && !yggdrasilActive" class="own-status">오프라인 계산 중…</p>
++      <p v-if="hasSaveError && !yggdrasilActive" class="own-status" role="status">브라우저에 실험 상태를 저장할 수 없습니다.</p>
 +
-+      <OperationsPanel ref="operators" :mode="tab === 'boundary-operations' ? 'boundary' : 'basic'"
++      <YggdrasilReview v-if="yggdrasilActive" ref="yggdrasil" :panel="tab" @access="yggdrasilAccess = $event" />
++      <OperationsPanel ref="operators" :mode="yggdrasilActive ? 'dock' : tab === 'boundary-operations' ? 'boundary' : 'basic'"
++                       :yggdrasil-reset="yggdrasilActive" @yggdrasil-reset="$refs.yggdrasil.showReset()"
 +                       :class="{ 'ops-dock-only': tab !== 'operations' && tab !== 'boundary-operations' }" />
 +      <TimeOperations v-if="tab === 'time-operations'" />
 +      <!-- Goal progress only on 기본 연산 (owner 2026-12-21). -->
@@ -17858,6 +17872,1162 @@ index 0000000000000000000000000000000000000000..04612cb66ff7cef6f1521ee4bb5601ad
 +  background:#5e2731;color:#ffe4a3;border:1px solid #efc87f;border-radius:1px;font-size:7px;line-height:1}
 +.own-utils .utils-mark[aria-pressed="true"],.own-utils .utils-mark:focus-visible{outline:2px solid #fff0b5;outline-offset:-3px}
 +.own-utils .utils-mark--earned{background:#812a3c;border-color:#cb7d8e}
++</style>
+diff --git a/src/components/own-game/YggdrasilCircuit.vue b/src/components/own-game/YggdrasilCircuit.vue
+new file mode 100644
+index 0000000000000000000000000000000000000000..4a259fa50e17dd8fd31c92141434e6cdf7b32399
+--- /dev/null
++++ b/src/components/own-game/YggdrasilCircuit.vue
+@@ -0,0 +1,391 @@
++<script>
++import { YGGDRASIL_CIRCUIT, YGGDRASIL_RESEARCH } from "@/own-game/yggdrasil-mock.mjs";
++
++const { columns, rows, limit, categories } = YGGDRASIL_CIRCUIT;
++const types = categories.flatMap(category => category.blocks);
++const typeById = new Map(types.map(type => [type.id, type]));
++const nodeById = new Map(YGGDRASIL_RESEARCH.nodes.map(node => [node.id, node]));
++const cells = Array.from({ length: columns * rows }, (_, index) => ({ column: index % columns, row: Math.floor(index / columns) }));
++const size = 100;
++const commands = [
++  { id: "place", name: "배치" },
++  { id: "link", name: "연결" },
++  { id: "erase", name: "지우기" },
++];
++const rangeLabels = { adjacent: "상하좌우 1칸", diagonal: "대각선을 포함한 주변 8칸", all: "회로판 전체" };
++const cellKey = (column, row) => `${column},${row}`;
++
++export default {
++  name: "YggdrasilCircuit",
++  props: {
++    circuit: { type: Object, required: true },
++    owned: { type: Array, required: true },
++  },
++  data: () => ({
++    columns, rows, limit, commands, size, query: "", mode: "place", openCategories: ["sense"], searchCollapsed: [],
++    chosenType: types[0].id, selectedId: null, linkSource: null, hover: null, feedback: "",
++  }),
++  beforeCreate() {
++    this.drag = null;
++    this.blockClickUntil = 0;
++  },
++  computed: {
++    available() { return new Set(this.owned); },
++    blockByCell() { return new Map(this.circuit.blocks.map(block => [cellKey(block.column, block.row), block])); },
++    blockById() { return new Map(this.circuit.blocks.map(block => [block.id, block])); },
++    selectedBlock() { return this.blockById.get(this.selectedId); },
++    activeType() { return typeById.get(this.selectedBlock?.type ?? this.chosenType); },
++    activeRangeLabel() { return rangeLabels[this.activeType?.range]; },
++    filteredGroups() {
++      const search = this.query.trim().normalize("NFKC").toLocaleLowerCase();
++      if (!search) return categories;
++      return categories.map(category => ({
++        ...category,
++        blocks: category.blocks.filter(type => type.name.normalize("NFKC").toLocaleLowerCase().includes(search)),
++      })).filter(category => category.blocks.length > 0);
++    },
++    matchingCount() { return this.filteredGroups.reduce((sum, group) => sum + group.blocks.length, 0); },
++    grid() {
++      return cells.map(cell => {
++        const id = cellKey(cell.column, cell.row);
++        const block = this.blockByCell.get(id);
++        return { ...cell, id, block, type: typeById.get(block?.type), inRange: this.inRange(cell) };
++      });
++    },
++    paths() {
++      return this.circuit.links.map(link => {
++        const start = this.blockById.get(link.from);
++        const end = this.blockById.get(link.to);
++        let [x1, y1, x2, y2] = [start.column, start.row, end.column, end.row].map(v => (v + 0.5) * size);
++        if (y1 === y2) {
++          const direction = Math.sign(x2 - x1);
++          x1 += direction * 44;
++          x2 -= direction * 46;
++        } else {
++          const direction = Math.sign(y2 - y1);
++          y1 += direction * 40;
++          y2 -= direction * 42;
++        }
++        const mid = (y1 + y2) / 2;
++        return { ...link, d: `M ${x1} ${y1} V ${mid} H ${x2} V ${y2}` };
++      });
++    },
++    modeHint() {
++      if (this.mode === "link") return this.linkSource ? "연결할 도착 블록을 누르세요." : "선을 시작할 블록을 누르세요.";
++      if (this.mode === "erase") return "지울 블록을 누르세요. 연결도 함께 지워집니다.";
++      return this.selectedBlock ? "빈 칸을 누르거나 블록을 끌어 옮기세요." : "블록을 선택하고 빈 칸을 누르거나 끌어 놓으세요.";
++    },
++  },
++  watch: { query() { this.searchCollapsed = []; } },
++  methods: {
++    unlocked(type) { return type && (!type.unlock || this.available.has(type.unlock)); },
++    unlockLabel(type) { return nodeById.get(type?.unlock)?.label ?? ""; },
++    isOpen(group) { return this.query.trim() ? !this.searchCollapsed.includes(group.id) : this.openCategories.includes(group.id); },
++    toggleGroup(group) {
++      if (this.query.trim()) {
++        this.searchCollapsed = this.searchCollapsed.includes(group.id) ?
++          this.searchCollapsed.filter(id => id !== group.id) : [...this.searchCollapsed, group.id];
++      } else if (this.openCategories.includes(group.id)) {
++        this.openCategories = this.openCategories.filter(id => id !== group.id);
++      } else this.openCategories = [...this.openCategories, group.id];
++    },
++    chooseMode(mode) {
++      this.mode = mode;
++      this.selectedId = null;
++      this.linkSource = null;
++      this.feedback = "";
++    },
++    chooseType(type, event) {
++      if (event.detail && performance.now() < this.blockClickUntil) return;
++      this.chooseMode("place");
++      this.chosenType = type.id;
++      if (!this.unlocked(type)) this.feedback = `${this.unlockLabel(type)} 연구가 필요합니다.`;
++    },
++    inRange(cell) {
++      const anchor = this.hover ?? this.selectedBlock;
++      const type = this.hover ? typeById.get(this.hover.type) : typeById.get(this.selectedBlock?.type);
++      if (!anchor || !type?.range || !this.unlocked(type)) return false;
++      const dx = Math.abs(cell.column - anchor.column);
++      const dy = Math.abs(cell.row - anchor.row);
++      if (dx === 0 && dy === 0) return false;
++      if (type.range === "all") return true;
++      if (type.range === "diagonal") return Math.max(dx, dy) === 1;
++      return dx + dy === 1;
++    },
++    cellLabel(cell) {
++      const position = `${cell.row + 1}행 ${cell.column + 1}열`;
++      if (!cell.block) return `${position} 빈 칸`;
++      return `${position} ${cell.type.name}${this.unlocked(cell.type) ? "" : " 잠김"}`;
++    },
++    cellValue(cell) {
++      const setting = cell.type.parameters.find(param => param.kind === "number");
++      return setting ? `${cell.block.settings[setting.id] ?? setting.initial}${setting.unit}` : "";
++    },
++    parameterValue(parameter) { return this.selectedBlock.settings[parameter.id] ?? parameter.initial; },
++    pick(cell, event) {
++      if (event.detail && performance.now() < this.blockClickUntil) return;
++      this.feedback = "";
++      if (this.mode === "link") {
++        if (cell.block) this.connect(cell.block);
++        return;
++      }
++      if (this.mode === "erase") {
++        if (cell.block) this.erase(cell.block);
++        return;
++      }
++      if (cell.block) {
++        this.selectedId = this.selectedId === cell.block.id ? null : cell.block.id;
++        return;
++      }
++      if (this.selectedBlock) this.moveBlock(this.selectedBlock, cell);
++      else this.placeBlock(typeById.get(this.chosenType), cell);
++    },
++    placeBlock(type, cell) {
++      if (!this.unlocked(type)) { this.feedback = `${this.unlockLabel(type)} 연구가 필요합니다.`; return; }
++      if (this.circuit.blocks.length >= limit) { this.feedback = `블록을 최대 ${limit}개까지 놓을 수 있습니다.`; return; }
++      if (this.blockByCell.has(cellKey(cell.column, cell.row))) { this.feedback = "빈 칸에 놓으세요."; return; }
++      const id = 1 + Math.max(0, ...this.circuit.blocks.map(block => block.id));
++      const settings = Object.fromEntries(type.parameters.map(param => [param.id, param.initial]));
++      this.$emit("change", { ...this.circuit, blocks: [...this.circuit.blocks, {
++        id, type: type.id, column: cell.column, row: cell.row, settings,
++      }] });
++      this.selectedId = id;
++      this.feedback = `${type.name} 배치 완료`;
++    },
++    moveBlock(block, cell) {
++      if (block.column === cell.column && block.row === cell.row) return;
++      if (this.blockByCell.has(cellKey(cell.column, cell.row))) { this.feedback = "빈 칸으로 옮기세요."; return; }
++      this.$emit("change", { ...this.circuit, blocks: this.circuit.blocks.map(item => item.id === block.id ?
++        { ...item, column: cell.column, row: cell.row } : item) });
++      this.selectedId = block.id;
++      this.feedback = "블록을 옮겼습니다.";
++    },
++    connect(block) {
++      const type = typeById.get(block.type);
++      if (!this.unlocked(type)) { this.feedback = `${this.unlockLabel(type)} 연구가 필요합니다.`; return; }
++      if (type.range) { this.feedback = "증폭 블록은 표시된 범위에 직접 적용됩니다."; return; }
++      this.selectedId = block.id;
++      if (!this.linkSource || this.linkSource === block.id) {
++        this.linkSource = this.linkSource ? null : block.id;
++        return;
++      }
++      const from = this.linkSource;
++      const to = block.id;
++      const same = link => link.from === from && link.to === to;
++      const exists = this.circuit.links.some(same);
++      const links = exists ? this.circuit.links.filter(link => !same(link)) : [...this.circuit.links, { from, to }];
++      this.$emit("change", { ...this.circuit, links });
++      this.linkSource = null;
++      this.feedback = exists ? "연결을 지웠습니다." : "연결했습니다.";
++    },
++    erase(block) {
++      this.$emit("change", {
++        blocks: this.circuit.blocks.filter(item => item.id !== block.id),
++        links: this.circuit.links.filter(link => link.from !== block.id && link.to !== block.id),
++      });
++      this.selectedId = null;
++      this.linkSource = null;
++      this.feedback = "블록과 연결을 지웠습니다.";
++    },
++    saveSetting(parameter, event) {
++      if (!this.selectedBlock || !this.unlocked(this.activeType)) return;
++      const input = event.target;
++      let value = input.value;
++      if (parameter.kind === "number") {
++        value = input.valueAsNumber;
++        if (!Number.isFinite(value)) value = this.selectedBlock.settings[parameter.id] ?? parameter.initial;
++        value = Math.min(parameter.max, Math.max(parameter.min, value));
++        input.value = value;
++      }
++      this.$emit("change", { ...this.circuit, blocks: this.circuit.blocks.map(block => block.id === this.selectedId ?
++        { ...block, settings: { ...block.settings, [parameter.id]: value } } : block) });
++    },
++    startDrag(event, type, block) {
++      if (!type || event.button !== 0 || this.drag) return;
++      if (block ? this.mode !== "place" : !this.unlocked(type)) return;
++      this.drag = { pointer: event.pointerId, x: event.clientX, y: event.clientY, type, block, moving: false };
++      try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* The pointer may have ended. */ }
++    },
++    moveDrag(event) {
++      if (this.drag?.pointer !== event.pointerId) return;
++      if (!this.drag.moving && Math.hypot(event.clientX - this.drag.x, event.clientY - this.drag.y) < 7) return;
++      this.drag.moving = true;
++      const board = this.$refs.board.getBoundingClientRect();
++      const column = Math.floor((event.clientX - board.left) / board.width * columns);
++      const row = Math.floor((event.clientY - board.top) / board.height * rows);
++      this.hover = column >= 0 && column < columns && row >= 0 && row < rows ? { column, row, type: this.drag.type.id } : null;
++    },
++    finishDrag(event, cancel = false) {
++      if (this.drag?.pointer !== event.pointerId) return;
++      const { moving, type, block } = this.drag;
++      this.drag = null;
++      const dest = this.hover;
++      this.hover = null;
++      if (!moving) return;
++      this.blockClickUntil = performance.now() + 180;
++      if (cancel || !dest) return;
++      this.chooseMode("place");
++      this.chosenType = type.id;
++      if (block) this.moveBlock(block, dest);
++      else this.placeBlock(type, dest);
++    },
++  },
++};
++</script>
++
++<template>
++  <section class="ygg-circuit" aria-label="이그드라실 뿌리 회로" @pointermove="moveDrag" @pointerup="finishDrag($event)"
++           @pointercancel="finishDrag($event, true)" @lostpointercapture="finishDrag($event, true)">
++    <header class="yc-heading">
++      <h2>뿌리 회로</h2>
++      <span class="yc-usage">{{ columns }}×{{ rows }}칸 · 사용 중 / 최대 <strong>{{ circuit.blocks.length }} / {{ limit }}</strong></span>
++    </header>
++    <div class="yc-tools" role="group" aria-label="회로 편집 도구">
++      <button v-for="command in commands" :key="command.id" type="button" class="ygg-control"
++              :data-mode="command.id" :aria-pressed="String(mode === command.id)" @click="chooseMode(command.id)">
++        {{ command.name }}
++      </button>
++    </div>
++    <p class="yc-guidance">{{ modeHint }}</p>
++    <div ref="board" class="yc-board" :style="{ '--columns': columns, '--rows': rows }" role="group" aria-label="회로판">
++      <svg class="yc-lines" :viewBox="'0 0 ' + columns * size + ' ' + rows * size" aria-hidden="true">
++        <defs>
++          <marker id="yc-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
++            <path d="M0 0L7 3.5L0 7Z" fill="#9ab7c2" />
++          </marker>
++        </defs>
++        <path v-for="path in paths" :key="path.from + '-' + path.to" :d="path.d" marker-end="url(#yc-arrow)" />
++      </svg>
++      <button v-for="cell in grid" :key="cell.id" type="button" class="yc-cell"
++              :aria-label="cellLabel(cell)" :aria-pressed="cell.block ? String(selectedId === cell.block.id) : null"
++              :data-cell="cell.id" :data-family="cell.type && cell.type.family"
++              :data-locked="cell.block && !unlocked(cell.type) ? 'true' : null"
++              :data-range="cell.inRange ? 'true' : null"
++              :data-target="hover && hover.column === cell.column && hover.row === cell.row ? 'true' : null"
++              :data-link-source="cell.block && linkSource === cell.block.id ? 'true' : null"
++              @click="pick(cell, $event)" @pointerdown="startDrag($event, cell.type, cell.block)">
++        <template v-if="cell.block">
++          <span class="yc-chip">
++            <b>{{ cell.type.name }}</b>
++            <small v-if="!unlocked(cell.type)">잠김</small>
++            <small v-else-if="cellValue(cell)">{{ cellValue(cell) }}</small>
++          </span>
++        </template>
++      </button>
++    </div>
++    <article class="yc-inspector" aria-label="선택한 블록">
++      <div v-if="activeType" class="yc-info" :data-family="activeType.family">
++        <b>{{ activeType.name }}</b>
++        <p>{{ activeType.detail }}</p>
++        <small v-if="!unlocked(activeType)">잠김 · {{ unlockLabel(activeType) }} 연구</small>
++        <small v-else-if="activeRangeLabel">효과 범위 · {{ activeRangeLabel }}</small>
++      </div>
++      <div v-if="selectedBlock && unlocked(activeType) && activeType.parameters.length" class="yc-fields">
++        <label v-for="parameter in activeType.parameters" :key="parameter.id">
++          <span>{{ parameter.label }}{{ parameter.unit ? ' (' + parameter.unit + ')' : '' }}</span>
++          <select v-if="parameter.kind === 'select'" :value="parameterValue(parameter)"
++                  @change="saveSetting(parameter, $event)">
++            <option v-for="choice in parameter.choices" :key="choice" :value="choice">{{ choice }}</option>
++          </select>
++          <input v-else type="number" inputmode="decimal" :min="parameter.min" :max="parameter.max" step="any"
++                 :value="parameterValue(parameter)" @change="saveSetting(parameter, $event)">
++        </label>
++      </div>
++    </article>
++    <p class="ygg-feedback" role="status">{{ feedback }}</p>
++    <section class="yc-palette" aria-label="회로 블록 목록">
++      <div class="yc-palette-head">
++        <h3>블록 목록</h3>
++        <input v-model="query" type="search" placeholder="이름 검색" aria-label="블록 이름 검색">
++        <output aria-label="검색 결과">{{ matchingCount }}개</output>
++      </div>
++      <p v-if="matchingCount === 0" class="yc-guidance">검색 결과가 없습니다.</p>
++      <section v-for="group in filteredGroups" :key="group.id" class="yc-category" :data-family="group.id">
++        <button type="button" class="yc-category-title" :aria-expanded="String(isOpen(group))" @click="toggleGroup(group)">
++          <span>{{ group.name }} <small>{{ group.blocks.length }}개</small></span>
++          <span aria-hidden="true">{{ isOpen(group) ? "−" : "+" }}</span>
++        </button>
++        <div v-show="isOpen(group)" class="yc-catalog">
++          <article v-for="type in group.blocks" :key="type.id" class="yc-tile">
++            <h4 :id="'yc-type-' + type.id">{{ type.name }}</h4>
++            <button type="button" class="yc-option" :data-type="type.id"
++                    :data-family="type.family" :data-locked="String(!unlocked(type))"
++                    :aria-labelledby="'yc-type-' + type.id" :aria-describedby="'yc-detail-' + type.id"
++                    :aria-pressed="String(!selectedBlock && chosenType === type.id)"
++                    @click="chooseType(type, $event)" @pointerdown="startDrag($event, type)">
++              <span :id="'yc-detail-' + type.id">
++                {{ type.detail }}
++                <small v-if="!unlocked(type)">잠김 · {{ unlockLabel(type) }}</small>
++              </span>
++            </button>
++          </article>
++        </div>
++      </section>
++    </section>
++  </section>
++</template>
++
++<style scoped>
++.ygg-circuit { display:grid; gap:6px; min-width:0; }
++.yc-heading { display:flex; justify-content:space-between; align-items:baseline; gap:7px; }
++.yc-heading h2,.yc-palette h3 { margin:0; color:var(--ygg-ink); }
++.yc-heading h2 { font-size:clamp(17px,5vw,23px); }
++.yc-usage { font-size:11px; color:var(--ygg-muted); text-align:right; white-space:nowrap; }
++.yc-usage strong { display:inline-block; min-width:6.2ch; text-align:right; font-size:14px; color:#9ed2e3; }
++.yc-tools { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
++.yc-tools .ygg-control[aria-pressed="true"] { color:#c8edf5; border-color:#71aabd; background:#141c21; }
++.yc-guidance { margin:0; min-height:18px; color:var(--ygg-muted); font-size:11px; line-height:1.4; }
++.yc-board { position:relative; isolation:isolate; display:grid; grid-template-columns:repeat(var(--columns),minmax(0,1fr));
++  grid-template-rows:repeat(var(--rows),minmax(0,1fr)); width:min(100%,490px); margin-inline:auto;
++  aspect-ratio:var(--columns) / var(--rows); border:1px solid var(--ygg-edge);
++  border-radius:4px; background:#1c1c22; overflow:hidden; }
++.yc-lines { position:absolute; inset:0; width:100%; height:100%; z-index:2; pointer-events:none; }
++.yc-lines > path { stroke:#9ab7c2; stroke-width:3.6px; fill:none; }
++.yc-cell { position:static; display:grid; place-items:center; min-width:0; min-height:0;
++  padding:2px; border:0; border-radius:0; box-shadow:inset -1px -1px #36343e; background:transparent; color:#e9e6ee; }
++.yc-cell[data-family] { touch-action:none; cursor:grab; }
++.yc-cell[data-range="true"] { background:#293949; box-shadow:inset 0 0 0 1px #679dad; }
++.yc-cell[data-target="true"] { background:#3b4557; box-shadow:inset 0 0 0 2px #a3c9db; }
++.yc-chip,.yc-option { border:1.5px solid var(--block-edge,#6b6771); border-radius:3px;
++  background:#121215; color:var(--block-ink,#e7e4eb); }
++.yc-chip { position:relative; z-index:3; display:grid; place-content:center; gap:2px; padding:3px 2px;
++  width:100%; height:81%; overflow:hidden; text-align:center; font-size:clamp(9px,2.58vw,13px); line-height:1.12; }
++.yc-chip b { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; word-break:keep-all; }
++.yc-chip small { color:inherit; font-size:0.85em; }
++.yc-cell[aria-pressed="true"] .yc-chip,.yc-cell[data-link-source="true"] .yc-chip { box-shadow:0 0 0 2px #c7e5ef; }
++.yc-cell[data-locked="true"] .yc-chip,.yc-option[data-locked="true"] { background:#4a494e; color:#fff0f3; }
++[data-family="sense"] { --block-edge:#62a3a4; --block-ink:#b8e0df; }
++[data-family="logic"] { --block-edge:#9673c4; --block-ink:#d9bbed; }
++[data-family="flow"] { --block-edge:#748fba; --block-ink:#c4d9f6; }
++[data-family="action"] { --block-edge:#a65871; --block-ink:#e9b6c7; }
++[data-family="boost"] { --block-edge:#ba905d; --block-ink:#f2d3ac; }
++[data-family="record"] { --block-edge:#90939e; --block-ink:#dfe0e8; }
++.yc-inspector { display:grid; gap:6px; min-height:64px; padding:7px 8px; border:1px solid var(--ygg-edge);
++  border-radius:5px; background:var(--ygg-surface); }
++.yc-info b { color:var(--block-ink,var(--ygg-ink)); }
++.yc-info p,.yc-info small { display:block; margin:0; color:var(--ygg-muted); font-size:12px; }
++.yc-fields,.yc-catalog { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; min-width:0; }
++.yc-fields label { display:grid; gap:2px; font-size:11px; color:var(--ygg-muted); min-width:0; }
++.yc-fields :is(select,input),.yc-palette-head input { min-width:0; width:100%; max-width:100%; min-height:32px;
++  padding:4px 6px; border:1px solid var(--ygg-edge); border-radius:4px; background:#1c2020; color:#f0f1e6; font:inherit; }
++.yc-palette { display:grid; gap:5px; }
++.yc-palette-head { display:grid; grid-template-columns:auto minmax(0,1fr) 3.6ch; align-items:center; gap:7px; font-size:12px; }
++.yc-palette-head h3 { font-size:15px; }
++.yc-palette-head output { text-align:right; white-space:nowrap; color:var(--ygg-muted); }
++.yc-category { border:1px solid var(--block-edge); border-radius:4px; background:var(--ygg-surface); overflow:hidden; }
++.yc-category-title { display:flex; justify-content:space-between; gap:5px; width:100%; min-height:34px;
++  padding:5px 8px; background:#16151a; color:var(--block-ink); border:0; text-align:left; font:inherit; font-weight:700; }
++.yc-category-title small { font-size:11px; font-weight:500; }
++.yc-catalog { padding:5px; }
++.yc-tile { display:grid; grid-template-rows:auto 1fr; gap:3px; min-width:0; text-align:center; }
++.yc-tile h4 { margin:0; color:var(--ygg-ink); font-size:12px; line-height:1.2; }
++.yc-option { display:grid; place-content:center; min-height:60px; min-width:0; padding:5px;
++  font:650 11px/1.24 system-ui,sans-serif; word-break:keep-all; overflow-wrap:anywhere; touch-action:none; }
++.yc-option small { display:block; margin-top:2px; font-size:10px; color:inherit; }
++.yc-option[data-locked="true"] { touch-action:pan-y; }
++.yc-option[aria-pressed="true"] { box-shadow:inset 0 0 0 1px #c7e5ef; }
++.yc-cell:focus-visible,.yc-option:focus-visible,.yc-category-title:focus-visible { outline:2px solid #e1edf3; outline-offset:-2px; }
++@media (max-width:760px) {
++  .yc-fields :is(select,input),.yc-palette-head input { font-size:16px; }
++}
++</style>
+diff --git a/src/components/own-game/YggdrasilPanel.vue b/src/components/own-game/YggdrasilPanel.vue
+new file mode 100644
+index 0000000000000000000000000000000000000000..9d3f5fdb140a9dba6d4fd8a0a047d56d049f6966
+--- /dev/null
++++ b/src/components/own-game/YggdrasilPanel.vue
+@@ -0,0 +1,246 @@
++<script>
++import { YGGDRASIL_DEVICE } from "@/own-game/yggdrasil-mock.mjs";
++import { emberCap, formatYggTime, previewRate, timeBonus, upgradeQuote, yggdrasilGain, yggNumber } from "@/own-game/yggdrasil-state.mjs";
++
++export default {
++  name: "YggdrasilPanel",
++  props: {
++    section: { type: Object, required: true },
++    play: { type: Object, required: true },
++    openIds: { type: Array, required: true },
++  },
++  data: () => ({ device: YGGDRASIL_DEVICE, selected: "upgrade" }),
++  computed: {
++    world() { return this.section.id === "world"; },
++    balance() { return this.play.balances[this.section.id]; },
++    total() { return this.play.totals[this.section.id]; },
++    rate() { return previewRate(this.section, this.play); },
++    gain() { return yggdrasilGain(this.play); },
++    cap() { return emberCap(this.play); },
++    nextCap() { return emberCap({ cycles: this.play.cycles + 1 }); },
++    clockLimit() { return this.device.time.maxHours * 3600; },
++    timeMultiplier() { return timeBonus(this.play); },
++    groups() {
++      const rows = this.section.upgrades.map(upgrade => ({ ...upgrade, ...upgradeQuote(upgrade, this.play, this.section.id) }));
++      const repeat = rows.filter(row => row.repeating);
++      const fixed = rows.filter(row => !row.repeating);
++      const result = [{ name: "반복 업그레이드", rows: repeat }];
++      for (let i = 0; i < fixed.length; i += 5) result.push({ name: `그룹 ${i / 5 + 2}`, rows: fixed.slice(i, i + 5) });
++      return result;
++    },
++    done() { return this.section.goals.filter(goal => this.total >= goal.amount).length; },
++    allTrials() { return this.device.trials.every(trial => this.play.completed.includes(trial.id)); },
++    nextOpen() { return this.section.next && this.openIds.includes(this.section.next.id); },
++    views() {
++      const items = [{ id: "upgrade", label: "업그레이드" }, { id: "milestone", label: "이정표" }];
++      return this.world ? items : [...items, { id: "challenge", label: "도전" }, { id: "restore", label: "되살아난 효과" }];
++    },
++  },
++  methods: { fmt: yggNumber, time: formatYggTime },
++};
++</script>
++
++<template>
++  <section class="yg-panel" :data-panel="section.id" :style="{ '--section-accent': section.color }" :aria-label="section.title">
++    <header class="yg-panel-head">
++      <h2>{{ section.title }}</h2>
++      <p>{{ section.resource }} <strong>{{ fmt(balance) }}</strong><small v-if="!world"> +{{ fmt(rate) }}/초</small></p>
++      <template v-if="world">
++        <p>이번 바퀴 획득 예상 <b>+{{ fmt(gain) }} 이그드라실</b></p>
++        <details class="yg-disclosure yg-factors">
++          <summary>이그드라실 획득 계수</summary>
++          <dl>
++            <div v-for="(factor, index) in device.factors" :key="factor.label">
++              <dt>{{ factor.label }}</dt><dd>{{ index ? '×' : '' }}{{ fmt(factor.value) }}</dd>
++            </div>
++            <div><dt>업그레이드</dt><dd>×{{ fmt(1 + (play.levels['world-1'] || 0) * 0.15) }}</dd></div>
++          </dl>
++        </details>
++      </template>
++      <details v-else class="yg-disclosure">
++        <summary>이야기 대사</summary><p>{{ section.quote }}</p>
++      </details>
++    </header>
++
++    <section v-if="section.device" class="yg-device" :data-device="section.id" :aria-label="section.device">
++      <h3>{{ section.device }}</h3>
++      <template v-if="section.id === 'cinis'">
++        <p>바퀴 {{ fmt(play.cycles) }}회 · 바퀴마다 잔불 상한 ×{{ device.ember.growth }}</p>
++        <progress :value="balance" :max="cap" aria-label="잔불 상한 진행도" />
++        <div class="yg-device-pair"><span>현재 상한 <b>{{ fmt(cap) }}</b></span><span>다음 상한 <b>{{ fmt(nextCap) }}</b></span></div>
++      </template>
++      <template v-else-if="section.id === 'germen'">
++        <p>초기화 없이 누적된 시간만큼 수액 생산이 증가합니다.</p>
++        <progress :value="play.elapsed" :max="clockLimit" aria-label="자라는 시간" />
++        <div class="yg-device-pair"><span>{{ time(play.elapsed) }} / {{ device.time.maxHours }}시간</span><b>수액 ×{{ fmt(timeMultiplier) }}</b></div>
++      </template>
++      <template v-else-if="section.id === 'radix'">
++        <label v-for="resource in device.burial" :key="resource" class="yg-bury">
++          <b>{{ resource }}</b>
++          <input type="range" min="0" max="100" :value="play.burial[resource]"
++                 :aria-label="resource + ' 묻기 비율'" @input="$emit('bury', resource, Number($event.target.value))">
++          <output>{{ play.burial[resource] }}%</output>
++        </label>
++      </template>
++      <template v-else-if="section.id === 'ramus'">
++        <p>변경 비용 {{ fmt(device.branchPrice) }} 나이테</p>
++        <div class="yg-branches">
++          <button v-for="branch in device.branches" :key="branch.id" type="button" class="ygg-control"
++                  :aria-pressed="String(play.branch === branch.id)" :disabled="play.branch !== branch.id && balance < device.branchPrice"
++                  @click="$emit('branch', branch.id)">
++            <b>{{ branch.label }}</b><small>{{ branch.effect }}</small>
++          </button>
++        </div>
++        <div class="yg-records" aria-label="갈래 최고 기록">
++          <span v-for="branch in device.branches" :key="branch.id">{{ branch.id }} 최고 <b>{{ fmt(play.records[branch.id]) }}</b></span>
++        </div>
++      </template>
++      <template v-else>
++        <p class="yg-trial-result" :data-done="String(allTrials)">
++          {{ allTrials ? "세계를 다시 심은 자" : device.trials.filter(trial => play.completed.includes(trial.id)).length + " / 5 완료" }}
++        </p>
++        <div class="yg-challenges">
++          <article v-for="trial in device.trials" :key="trial.id" :data-challenge="trial.id">
++            <h4>{{ trial.name }}</h4>
++            <p>{{ trial.condition }}</p><small>목표 {{ trial.goal }}</small><small>보상 {{ trial.reward }}</small>
++            <button type="button" class="ygg-control" :disabled="play.completed.includes(trial.id)"
++                    :data-complete="String(play.completed.includes(trial.id))" @click="$emit('challenge', trial.id)">
++              {{ play.completed.includes(trial.id) ? "완료" : play.active === trial.id ? "완료 기록" : "시작" }}
++            </button>
++          </article>
++        </div>
++      </template>
++    </section>
++
++    <nav class="yg-panel-tabs" :aria-label="section.title + ' 상세 메뉴'">
++      <button v-for="item in views" :key="item.id" type="button" :aria-pressed="String(selected === item.id)"
++              @click="selected = item.id">{{ item.label }}</button>
++    </nav>
++    <div v-show="selected === 'upgrade'" class="yg-upgrades" aria-label="업그레이드">
++      <section v-for="group in groups" :key="group.name" class="yg-group">
++        <h3>{{ group.name }}</h3>
++        <div class="yg-plates" :class="{ 'yg-featured': group.rows.length % 2 }">
++          <article v-for="row in group.rows" :key="row.id" class="yg-upgrade" :data-upgrade="row.id" :data-repeating="String(row.repeating)">
++            <h4>{{ row.name }}<small v-if="row.repeating"> Lv. {{ row.level }} {{ row.cap === null ? '∞' : '' }}</small></h4>
++            <button type="button" class="yg-buy" :disabled="!row.canBuy" :data-ready="String(row.canBuy)"
++                    :data-complete="String(row.atCap)" :aria-label="row.name + ' 구매'" @click="$emit('buy', row)">
++              <span>{{ row.effect }}</span>
++              <b v-if="row.repeating">{{ fmt(row.current) }}× <span aria-hidden="true">→</span> {{ fmt(row.atCap ? row.current : row.next) }}×</b>
++              <small v-else>{{ row.level > 0 ? "구매 완료" : "현재 미적용 → 구매 시 적용" }}</small>
++              <small>{{ row.atCap ? (row.repeating ? "상한 도달" : "구매 완료") : '가격 ' + fmt(row.cost) + ' ' + section.resource }}</small>
++            </button>
++            <button v-if="row.repeating" type="button" class="yg-auto" :aria-pressed="String(Boolean(play.auto[row.id]))"
++                    @click="$emit('auto', row.id)">자동 구매: {{ play.auto[row.id] ? "켜짐" : "꺼짐" }}</button>
++            <small v-if="row.repeating && row.cap !== null" class="yg-limit">상한 Lv. {{ row.cap }}</small>
++          </article>
++        </div>
++      </section>
++    </div>
++    <section v-show="selected === 'milestone'" class="yg-milestone-sheet">
++      <h3>이정표 {{ done }} / {{ section.goals.length }}</h3>
++      <p>누적 {{ section.resource }} <b>{{ fmt(total) }}</b></p>
++      <div class="yg-milestones">
++        <article v-for="goal in section.goals" :key="goal.id" :data-milestone="goal.id" :data-done="String(total >= goal.amount)">
++          <b>{{ fmt(goal.amount) }} {{ section.resource }}</b><span>{{ goal.effect }}</span>
++          <small>{{ total >= goal.amount ? "달성" : "미달성" }}</small>
++        </article>
++      </div>
++    </section>
++    <section v-if="!world" v-show="selected === 'challenge'" class="yg-challenge-sheet">
++      <h3>도전</h3>
++      <div class="yg-challenges">
++        <article v-for="trial in section.challenges" :key="trial.id" :data-challenge="trial.id">
++          <h4>{{ trial.name }}</h4>
++          <p>{{ trial.condition }}</p><small>목표 {{ trial.goal }}</small><small>보상 {{ trial.reward }}</small>
++          <button type="button" class="ygg-control" :disabled="play.completed.includes(trial.id)"
++                  :data-complete="String(play.completed.includes(trial.id))" @click="$emit('challenge', trial.id)">
++            {{ play.completed.includes(trial.id) ? "완료" : play.active === trial.id ? "완료 기록" : "시작" }}
++          </button>
++        </article>
++      </div>
++    </section>
++    <section v-if="!world" v-show="selected === 'restore'" class="yg-restores">
++      <h3>되살아난 효과</h3>
++      <div v-for="effect in section.restores" :key="effect.name" :data-restored="String(done >= effect.at)">
++        <b>{{ effect.name }}</b><small>이정표 {{ effect.at }} 필요</small>
++        <strong>{{ done >= effect.at ? "되살아남" : "잠김" }}</strong>
++      </div>
++    </section>
++    <section v-if="section.next" class="yg-next" aria-label="다음 패널 열기">
++      <h3>{{ section.next.title }} {{ nextOpen ? "해금 완료" : "열기" }}</h3>
++      <p>누적 {{ section.resource }} {{ fmt(Math.min(total, section.next.amount)) }} / {{ fmt(section.next.amount) }}</p>
++      <progress :value="Math.min(total, section.next.amount)" :max="section.next.amount" aria-label="다음 패널 해금 진행도" />
++      <button type="button" class="ygg-control" :disabled="nextOpen || total < section.next.amount" @click="$emit('unlock', section.next)">
++        {{ nextOpen ? "해금 완료" : section.next.title + " 열기" }}
++      </button>
++    </section>
++  </section>
++</template>
++
++<style scoped>
++.yg-panel { display:grid; gap:8px; width:min(100%,740px); margin-inline:auto; min-width:0; text-align:center;
++  --bed:#1b1a1e; --control:#131316; --fine:#434047; }
++.yg-panel :is(h2,h3,h4,p,dl,dd) { margin:0; }
++.yg-panel h2 { color:#f0ecee; font-size:clamp(18px,5vw,25px); }
++.yg-panel h3 { font-size:14px; line-height:1.3; color:var(--section-accent); }
++.yg-panel h4 { color:#e4dfe6; font-size:12px; line-height:1.22; }
++.yg-panel-head { display:grid; justify-items:center; gap:3px; color:#d7d1d7; }
++.yg-panel-head p { font-size:13px; }
++.yg-panel-head p strong { display:inline-block; color:var(--section-accent); font-size:clamp(19px,5.25vw,25px); }
++.yg-panel-head small { display:inline-block; min-width:8ch; color:#d3cbd6; font-size:11px; text-align:left; }
++.yg-panel-head b { color:var(--section-accent); }
++.yg-disclosure { width:min(100%,315px); color:#e6dfe8; border:1px solid var(--section-accent); border-radius:4px; background:var(--control); }
++.yg-disclosure summary { padding:5px 8px; cursor:pointer; font-size:12px; }
++.yg-disclosure p,.yg-disclosure dl { padding:4px 7px 7px; }
++.yg-disclosure dl div { display:flex; justify-content:space-between; gap:8px; font-size:12px; }
++.yg-device,.yg-next,.yg-restores,.yg-milestone-sheet,.yg-challenge-sheet { display:grid; gap:5px; padding:6px;
++  border:1px solid var(--section-accent); border-radius:4px; background:var(--bed); }
++.yg-device p,.yg-next p,.yg-milestone-sheet p { font-size:12px; color:#cfc7d1; }
++.yg-panel progress { display:block; width:100%; height:11px; accent-color:var(--section-accent); }
++.yg-device-pair,.yg-records { display:flex; justify-content:space-around; gap:5px; font-size:12px; }
++.yg-device-pair b,.yg-records b { color:var(--section-accent); }
++.yg-bury { display:grid; grid-template-columns:3ch minmax(0,1fr) 5ch; align-items:center; gap:5px; font-size:12px; }
++.yg-bury input { width:100%; margin:0; accent-color:var(--section-accent); min-height:24px; }
++.yg-bury output { text-align:right; }
++.yg-branches,.yg-panel-tabs { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:4px; }
++.yg-branches small { display:block; font-size:10px; line-height:1.2; }
++.yg-records { font-size:10px; }
++.yg-panel .ygg-control { border-color:var(--section-accent); }
++.yg-panel .ygg-control[aria-pressed="true"] { color:var(--section-accent); background:#141316; }
++.yg-panel-tabs button { border:1px solid #524b57; border-radius:3px; color:#e3dce5; background:#19181c;
++  padding:4px 2px; min-height:34px; font-size:clamp(10px,2.92vw,13px); }
++.yg-panel-tabs button[aria-pressed="true"] { border-color:var(--section-accent); color:var(--section-accent); }
++.yg-upgrades,.yg-group { display:grid; gap:5px; }
++.yg-group + .yg-group { margin-top:8px; }
++.yg-plates { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px 5px; }
++.yg-upgrade { display:grid; grid-template-rows:auto 1fr auto auto; grid-column:span 2; gap:3px; min-width:0; }
++.yg-featured .yg-upgrade:first-child { grid-column:2 / span 2; }
++.yg-upgrade h4 { display:grid; align-content:center; min-height:30px; }
++.yg-upgrade h4 small { color:#c9bfce; font-size:10px; white-space:nowrap; }
++.yg-buy { display:grid; place-content:center; gap:2px; min-height:68px; min-width:0; padding:5px;
++  border:1.5px solid var(--section-accent); border-radius:4px; background:var(--control);
++  color:var(--section-accent); font:650 clamp(10px,2.9vw,13px)/1.18 system-ui,sans-serif; overflow-wrap:anywhere; }
++.yg-buy small { color:inherit; font-size:inherit; }
++.yg-buy:disabled { background:#45444a; color:#f0e9ef; }
++.yg-buy[data-complete="true"] { background:#663f48; color:#fff3f4; }
++.yg-auto { min-height:25px; border:1px solid #605765; border-radius:3px; color:#ddd6e1;
++  background:#19181c; font:550 11px/1.2 system-ui,sans-serif; }
++.yg-auto[aria-pressed="true"] { border-color:#659967; color:#d1ebcf; }
++.yg-limit { color:#cfc6d1; font-size:10px; line-height:1.1; }
++.yg-milestones,.yg-challenges { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }
++.yg-milestones article { display:grid; align-content:center; gap:2px; min-height:57px;
++  padding:5px; border:1px solid #62576a; border-radius:4px; background:#27242a; font-size:11px; }
++.yg-milestones article[data-done="true"] { border-color:var(--section-accent); background:#353045; color:#f0e7f7; }
++.yg-milestones article small,.yg-restores small { color:#c8bdce; }
++.yg-challenges article { display:grid; grid-template-rows:auto 1fr auto auto auto; gap:4px;
++  border:1.5px solid #a95a67; border-radius:4px; background:#161519; min-height:126px; padding:5px; }
++.yg-challenges p,.yg-challenges small { font-size:11px; color:#dcd2dc; }
++.yg-challenges .ygg-control { justify-self:center; min-width:70%; border-color:#976273; }
++.yg-challenges .ygg-control[data-complete="true"] { color:#ebf5e7; background:#3f764e; border-color:#477e55; }
++.yg-trial-result[data-done="true"] { color:var(--section-accent); }
++.yg-restores div { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 5px; padding:4px 6px;
++  border:1px solid var(--fine); text-align:left; font-size:12px; }
++.yg-restores div strong { grid-column:2; grid-row:1/3; align-self:center; color:#bfb5c2; }
++.yg-restores div[data-restored="true"] strong { color:var(--section-accent); }
++.yg-next button { justify-self:center; }
++</style>
+diff --git a/src/components/own-game/YggdrasilResearch.vue b/src/components/own-game/YggdrasilResearch.vue
+new file mode 100644
+index 0000000000000000000000000000000000000000..08e9da30f8ebee872ef684abedc5ee61ebb9109a
+--- /dev/null
++++ b/src/components/own-game/YggdrasilResearch.vue
+@@ -0,0 +1,295 @@
++<script>
++import { YGGDRASIL_CIRCUIT, YGGDRASIL_RESEARCH } from "@/own-game/yggdrasil-mock.mjs";
++
++const { nodes, width, height, budget } = YGGDRASIL_RESEARCH;
++const nodeById = new Map(nodes.map(node => [node.id, node]));
++const forks = [...new Set(nodes.map(node => node.fork).filter(Boolean))];
++const blockTypes = YGGDRASIL_CIRCUIT.categories.flatMap(category => category.blocks);
++const junctions = new Map();
++for (const node of nodes) {
++  for (const ids of node.requirements) {
++    const key = ids.join("/");
++    if (!junctions.has(key)) junctions.set(key, { parents: ids.map(id => nodeById.get(id)), children: [] });
++    junctions.get(key).children.push(node);
++  }
++}
++const states = { locked: "잠김", ready: "구매 가능", owned: "구매 완료" };
++const clamp = (number, min, max) => Math.min(max, Math.max(min, number));
++const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
++const middle = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
++const hasRequirements = (node, owned) => node.requirements.every(group => group.some(id => owned.has(id)));
++
++export default {
++  name: "YggdrasilResearch",
++  props: { owned: { type: Array, required: true } },
++  beforeCreate() {
++    this.contacts = new Map();
++    this.moved = false;
++    this.blockClickUntil = 0;
++  },
++  data: () => ({ selected: nodes[0].id, scale: 0.4, minScale: 0.4, x: 0, y: 0, width, height, states, message: "" }),
++  computed: {
++    bought() { return new Set(this.owned); },
++    points() { return budget - this.owned.reduce((sum, id) => sum + (nodeById.get(id)?.cost ?? 0), 0); },
++    node() { return nodeById.get(this.selected); },
++    visibleNodes() {
++      return nodes.map(node => ({
++        ...node, state: this.nodeState(node), unlocks: blockTypes.filter(block => block.unlock === node.id).length,
++      }));
++    },
++    circuitUnlocks() { return blockTypes.filter(block => block.unlock === this.selected); },
++    canReselect() { return this.owned.some(id => nodeById.get(id)?.fork > 0); },
++    branches() {
++      return forks.map(fork => {
++        const choices = nodes.filter(node => node.fork === fork);
++        return { fork, x: (choices[0].x + choices[2].x) / 2, y: choices[0].y, chosen: choices.some(node => this.bought.has(node.id)) };
++      });
++    },
++    edges() {
++      return [...junctions].flatMap(([key, { parents, children }]) => {
++        const middleY = (parents[0].y + children[0].y) / 2;
++        const positions = [...parents, ...children].map(node => node.x);
++        const supported = parents.some(node => this.bought.has(node.id));
++        const reachable = supported && children.some(node => this.nodeState(node) !== "locked");
++        const state = reachable ? "ready" : "locked";
++        return [
++          { id: key, path: `M ${Math.min(...positions)} ${middleY} H ${Math.max(...positions)}`, state },
++          ...parents.map(node => ({
++            id: `${key}-from-${node.id}`, path: `M ${node.x} ${node.y - 22} V ${middleY}`,
++            state: this.bought.has(node.id) && reachable ? "owned" : "locked",
++          })),
++          ...children.map(node => ({
++            id: `${key}-to-${node.id}`, path: `M ${node.x} ${middleY} V ${node.y + 22}`,
++            state: supported ? this.nodeState(node) : "locked",
++          })),
++        ];
++      });
++    },
++    statusText() {
++      if (this.bought.has(this.selected)) return states.owned;
++      if (this.forkTaken(this.node)) return "같은 갈림길에서 이미 하나를 골랐습니다.";
++      if (!hasRequirements(this.node, this.bought)) return "연결된 선행 연구를 구매해야 열립니다.";
++      if (this.points < this.node.cost) return "연구점이 부족합니다.";
++      return states.ready;
++    },
++  },
++  mounted() {
++    this.showAll();
++    this.resize = new ResizeObserver(() => {
++      const fit = this.scale <= this.minScale + 0.001;
++      this.minScale = this.fitScale();
++      if (fit || this.scale < this.minScale) this.showAll();
++      else this.placeView(this.scale, this.x, this.y);
++    });
++    this.resize.observe(this.$refs.viewport);
++  },
++  beforeDestroy() { this.resize?.disconnect(); },
++  methods: {
++    forkTaken(node) {
++      return node.fork > 0 && nodes.some(other => other.fork === node.fork && this.bought.has(other.id));
++    },
++    nodeState(node) {
++      if (this.bought.has(node.id)) return "owned";
++      return hasRequirements(node, this.bought) && !this.forkTaken(node) && this.points >= node.cost ? "ready" : "locked";
++    },
++    selectNode(node, event) {
++      if (event.detail && performance.now() < this.blockClickUntil) return;
++      this.selected = node.id;
++      this.message = "";
++    },
++    purchase() {
++      if (this.nodeState(this.node) !== "ready") return;
++      this.$emit("change", [...this.owned, this.selected]);
++      this.message = `${this.node.label} 구매 완료`;
++    },
++    reselect() {
++      const remaining = new Set();
++      for (const node of nodes) {
++        if (!node.fork && this.bought.has(node.id) && hasRequirements(node, remaining)) remaining.add(node.id);
++      }
++      this.$emit("change", [...remaining]);
++      this.message = "갈림길과 연결된 연구가 환불되었습니다.";
++    },
++    placeView(scale, x, y) {
++      const box = this.$refs.viewport;
++      if (!box || !box.clientWidth) return;
++      const bounds = (frame, scene, value) => scene <= frame ? (frame - scene) / 2 : clamp(value, frame - scene - 12, 12);
++      this.scale = scale;
++      this.x = bounds(box.clientWidth, width * scale, x);
++      this.y = bounds(box.clientHeight, height * scale, y);
++    },
++    fitScale() {
++      const box = this.$refs.viewport;
++      return Math.min((box.clientWidth - 16) / width, (box.clientHeight - 12) / height);
++    },
++    showAll() {
++      this.minScale = this.fitScale();
++      this.placeView(this.minScale, 0, 0);
++    },
++    zoom(factor, before, after = before) {
++      const box = this.$refs.viewport;
++      const point = before ?? { x: box.clientWidth / 2, y: box.clientHeight / 2 };
++      const end = after ?? point;
++      const next = clamp(this.scale * factor, this.minScale, 1.8);
++      const ratio = next / this.scale;
++      this.placeView(next, end.x - (point.x - this.x) * ratio, end.y - (point.y - this.y) * ratio);
++    },
++    point(event) {
++      const bounds = this.$refs.viewport.getBoundingClientRect();
++      return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
++    },
++    begin(event) {
++      if (event.button !== 0 || this.contacts.size >= 2) return;
++      const point = this.point(event);
++      if (this.contacts.size === 0) { this.start = point; this.moved = false; }
++      this.contacts.set(event.pointerId, point);
++      if (this.contacts.size === 2) this.moved = true;
++    },
++    move(event) {
++      if (!this.contacts.has(event.pointerId)) return;
++      const prior = [...this.contacts.values()];
++      const next = this.point(event);
++      this.contacts.set(event.pointerId, next);
++      if (!this.moved && distance(this.start, next) < 5) return;
++      this.moved = true;
++      const box = this.$refs.viewport;
++      if (box.setPointerCapture && !box.hasPointerCapture(event.pointerId)) {
++        try { box.setPointerCapture(event.pointerId); } catch { /* The pointer may already have ended. */ }
++      }
++      if (this.contacts.size === 2) {
++        const current = [...this.contacts.values()];
++        const oldLength = distance(...prior);
++        if (oldLength > 0) this.zoom(distance(...current) / oldLength, middle(...prior), middle(...current));
++      } else {
++        this.placeView(this.scale, this.x + next.x - prior[0].x, this.y + next.y - prior[0].y);
++      }
++    },
++    end(event) {
++      if (!this.contacts.delete(event.pointerId)) return;
++      if (this.moved) this.blockClickUntil = performance.now() + 180;
++    },
++    wheel(event) {
++      if (!event.ctrlKey && !event.metaKey) return;
++      event.preventDefault();
++      this.zoom(event.deltaY < 0 ? 1.12 : 1 / 1.12, this.point(event));
++    },
++    keys(event) {
++      if (event.target !== this.$refs.viewport) return;
++      const directions = { ArrowUp: [0, 50], ArrowDown: [0, -50], ArrowLeft: [50, 0], ArrowRight: [-50, 0] };
++      if (!directions[event.key]) return;
++      event.preventDefault();
++      const [dx, dy] = directions[event.key];
++      this.placeView(this.scale, this.x + dx, this.y + dy);
++    },
++    revealOnKeyboard(node, event) {
++      if (!event.target.matches(":focus-visible")) return;
++      const box = this.$refs.viewport;
++      box.scrollTop = 0;
++      box.scrollLeft = 0;
++      const left = this.x + node.x * this.scale;
++      const top = this.y + node.y * this.scale;
++      if (left < 45 || left > box.clientWidth - 45 || top < 25 || top > box.clientHeight - 25) {
++        this.placeView(this.scale, box.clientWidth / 2 - node.x * this.scale, box.clientHeight / 2 - node.y * this.scale);
++      }
++    },
++  },
++};
++</script>
++
++<template>
++  <section class="ygg-research" aria-label="이그드라실 연구">
++    <header class="yr-heading">
++      <h2>연구</h2>
++      <span class="yr-points">연구점 <strong>{{ points.toLocaleString("ko-KR") }}</strong></span>
++      <button class="ygg-control" type="button" :disabled="!canReselect" @click="reselect">다시 고르기</button>
++    </header>
++    <div class="yr-tools" aria-label="연구 트리 보기">
++      <label for="yr-zoom">확대</label>
++      <input id="yr-zoom" type="range" :min="Math.floor(minScale * 100)" max="180" :value="Math.round(scale * 100)"
++             @input="zoom(Number($event.target.value) / 100 / scale)">
++      <output for="yr-zoom" aria-label="확대 비율">{{ Math.round(scale * 100) }}%</output>
++      <button class="ygg-control" type="button" @click="showAll">전체 보기</button>
++    </div>
++    <div ref="viewport" class="yr-viewport" tabindex="0" aria-label="연구 트리. 끌거나 방향키로 이동"
++         @pointerdown="begin" @pointermove="move" @pointerup="end" @pointercancel="end"
++         @lostpointercapture="end" @wheel="wheel" @keydown="keys">
++      <div class="yr-scene" :style="{ width: width + 'px', height: height + 'px', transform: 'translate(' + x + 'px,' + y + 'px) scale(' + scale + ')' }">
++        <svg class="yr-lines" :viewBox="'0 0 ' + width + ' ' + height" aria-hidden="true">
++          <path v-for="edge in edges" :key="edge.id" :d="edge.path" :data-state="edge.state" />
++        </svg>
++        <div v-for="branch in branches" :key="'fork-' + branch.fork" class="yr-fork"
++             :data-chosen="branch.chosen" :style="{ left: branch.x + 'px', top: (branch.y - 36) + 'px' }">
++          갈림길 {{ branch.fork }} · 하나 선택
++        </div>
++        <button v-for="entry in visibleNodes" :key="entry.id" type="button" class="yr-node"
++                :data-node="entry.id" :data-state="entry.state" :data-fork="entry.fork || null"
++                :aria-label="entry.label + ' · ' + states[entry.state]" :aria-pressed="String(selected === entry.id)"
++                :style="{ left: entry.x + 'px', top: entry.y + 'px' }"
++                @click="selectNode(entry, $event)" @focus="revealOnKeyboard(entry, $event)">
++          <span class="yr-code" aria-hidden="true">{{ entry.code }}</span>
++          <b>{{ entry.label }}</b>
++          <small>{{ entry.state === "owned" ? "구매 완료" : "비용 " + entry.cost + "점" }}<template v-if="entry.unlocks"> · 블록 {{ entry.unlocks }}</template></small>
++        </button>
++      </div>
++    </div>
++    <div class="yr-legend" aria-label="연구 상태 색상">
++      <span v-for="(label, state) in states" :key="state" :data-state="state">{{ label }}</span>
++    </div>
++    <article class="yr-detail" :data-state="nodeState(node)" aria-label="선택한 연구">
++      <div>
++        <b>{{ node.label }}</b>
++        <p>{{ node.effect }}</p>
++        <small>{{ statusText }}</small>
++      </div>
++      <button class="ygg-control" type="button" :disabled="nodeState(node) !== 'ready'" @click="purchase">
++        {{ bought.has(node.id) ? "구매 완료" : "구매 " + node.cost + "점" }}
++      </button>
++      <p v-if="circuitUnlocks.length" class="yr-unlocks">
++        회로 해금 · {{ circuitUnlocks.map(block => block.name).join(" · ") }}
++      </p>
++    </article>
++    <p class="ygg-feedback" role="status">{{ message }}</p>
++  </section>
++</template>
++
++<style scoped>
++.ygg-research { display:grid; gap:7px; min-width:0; }
++.yr-heading { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:6px; align-items:center; }
++.yr-heading h2 { margin:0; color:var(--ygg-ink); font-size:clamp(17px,5vw,23px); }
++.yr-points { color:var(--ygg-muted); font-size:11px; white-space:nowrap; }
++.yr-points strong { display:inline-block; min-width:3.1ch; text-align:right; font-size:14px; color:#d0aff5; }
++.yr-tools { display:grid; grid-template-columns:auto minmax(0,1fr) 4ch auto; gap:6px; align-items:center; }
++.yr-tools label,.yr-tools output { color:var(--ygg-muted); font-size:11px; }
++.yr-tools output { text-align:center; }
++.yr-tools input { width:100%; min-width:0; height:24px; margin:0; accent-color:#d65f8e; }
++.yr-viewport { position:relative; block-size:clamp(390px,52dvh,640px); overflow:hidden; overflow:clip;
++  touch-action:none; overscroll-behavior:contain; border-block:1px solid #39353e; cursor:grab; background:#1d1c21; }
++.yr-viewport:active { cursor:grabbing; }
++.yr-viewport:focus-visible, .yr-node:focus-visible { outline:2px solid #efdaff; outline-offset:-2px; }
++.yr-scene { position:absolute; left:0; top:0; transform-origin:0 0; user-select:none; }
++.yr-lines { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
++.yr-lines path { fill:none; stroke:#585760; stroke-width:2.4px; stroke-linecap:square; }
++.yr-lines path[data-state="owned"] { stroke:#a78fc5; }
++.yr-lines path[data-state="ready"] { stroke:#aaa0ba; }
++.yr-fork { position:absolute; transform:translate(-50%,-50%); color:#d1c8db; background:#1d1c21;
++  text-align:center; font-size:12px; font-weight:700; padding:1px 5px; pointer-events:none; }
++.yr-fork[data-chosen="true"] { color:#bda2e2; }
++.yr-node { position:absolute; width:101px; height:45px; min-height:0; transform:translate(-50%,-50%); display:grid;
++  place-content:center; gap:1px; padding:3px; border:1.5px solid #697078; border-radius:2px; background:#575d61;
++  color:#101114; font:700 14px/1.12 system-ui,sans-serif; text-align:center; word-break:keep-all; cursor:pointer; }
++.yr-node small { font-size:11px; font-weight:700; color:inherit; }
++.yr-node .yr-code { position:absolute; left:0; bottom:100%; z-index:1; color:#d8d4db; font-size:11px; line-height:1; }
++.yr-node[data-state="ready"] { background:#141219; color:#e5d4f7; border-color:#a67bd4; }
++.yr-node[data-state="owned"] { background:#8865c1; color:#160f20; border-color:#ac8de0; }
++.yr-node[data-fork][data-state="ready"] { border-color:#b38e62; color:#ebd4b5; }
++.yr-node[aria-pressed="true"] { outline:2px solid #e0c8fa; outline-offset:2px; }
++.yr-legend { display:flex; justify-content:center; gap:10px; color:var(--ygg-muted); font-size:11px; }
++.yr-legend span::before { content:""; display:inline-block; width:8px; height:8px; margin-right:4px; border-radius:1px; background:#767b80; }
++.yr-legend span[data-state="ready"]::before { background:#141219; border:1px solid #b68bdf; }
++.yr-legend span[data-state="owned"]::before { background:#936dcf; }
++.yr-detail { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px 8px; padding:8px;
++  min-height:70px; border:1px solid var(--ygg-edge); border-radius:5px; background:var(--ygg-surface); }
++.yr-detail b { color:var(--ygg-ink); }
++.yr-detail p,.yr-detail small { margin:0; display:block; color:var(--ygg-muted); font-size:12px; }
++.yr-detail .yr-unlocks { grid-column:1/-1; color:#d2b4ef; }
++</style>
+diff --git a/src/components/own-game/YggdrasilReview.vue b/src/components/own-game/YggdrasilReview.vue
+new file mode 100644
+index 0000000000000000000000000000000000000000..e6e07acc3772fc719247cd26c68f85b3923f0b5d
+--- /dev/null
++++ b/src/components/own-game/YggdrasilReview.vue
+@@ -0,0 +1,200 @@
++<script>
++import { YGGDRASIL_CIRCUIT, YGGDRASIL_DEVICE, YGGDRASIL_RESEARCH, YGGDRASIL_SECTIONS } from "@/own-game/yggdrasil-mock.mjs";
++import { advanceYggdrasil, createYggdrasilState, isYggdrasilOpen, previewRate, upgradeQuote,
++  yggdrasilGain, yggNumber } from "@/own-game/yggdrasil-state.mjs";
++import YggdrasilCircuit from "./YggdrasilCircuit";
++import YggdrasilPanel from "./YggdrasilPanel";
++import YggdrasilResearch from "./YggdrasilResearch";
++
++const storageKey = "infinite-simulation:yggdrasil-review:v1";
++const researchIds = new Set(YGGDRASIL_RESEARCH.nodes.map(node => node.id));
++const circuitTypes = new Set(YGGDRASIL_CIRCUIT.categories.flatMap(category => category.blocks.map(type => type.id)));
++
++function readPreview() {
++  const defaults = {
++    owned: [...YGGDRASIL_RESEARCH.seed],
++    circuit: JSON.parse(JSON.stringify(YGGDRASIL_CIRCUIT.seed)),
++    play: createYggdrasilState(),
++  };
++  try {
++    const saved = JSON.parse(window.localStorage.getItem(storageKey));
++    defaults.play = createYggdrasilState(saved?.play);
++    if (Array.isArray(saved?.owned)) {
++      defaults.owned = [...new Set([...YGGDRASIL_RESEARCH.seed, ...saved.owned.filter(id => researchIds.has(id))])];
++    }
++    if (Array.isArray(saved?.circuit?.blocks) && Array.isArray(saved.circuit.links)) {
++      const { columns, rows, limit } = YGGDRASIL_CIRCUIT;
++      const blocks = [];
++      for (const block of saved.circuit.blocks) {
++        if (!block || !circuitTypes.has(block.type) || !Number.isSafeInteger(block.id) || block.id < 1) continue;
++        if (!Number.isInteger(block.column) || block.column < 0 || block.column >= columns ||
++          !Number.isInteger(block.row) || block.row < 0 || block.row >= rows) continue;
++        if (blocks.some(item => item.id === block.id || (item.column === block.column && item.row === block.row))) continue;
++        blocks.push({ ...block, settings: block.settings ?? {} });
++        if (blocks.length === limit) break;
++      }
++      const ids = new Set(blocks.map(block => block.id));
++      defaults.circuit = {
++        blocks,
++        links: saved.circuit.links.filter(link => link && ids.has(link.from) && ids.has(link.to) && link.from !== link.to),
++      };
++    }
++  } catch { /* Local persistence is optional in the review. */ }
++  return defaults;
++}
++
++export default {
++  name: "YggdrasilReview",
++  components: { YggdrasilCircuit, YggdrasilResearch, YggdrasilPanel },
++  props: { panel: { type: String, required: true } },
++  data: () => ({ preview: readPreview(), saveError: false }),
++  computed: {
++    sections() { return YGGDRASIL_SECTIONS.filter(section => isYggdrasilOpen(section, this.preview.play)); },
++    openIds() { return this.sections.map(section => section.id); },
++    section() { return this.sections.find(section => `yggdrasil-${section.id}` === this.panel); },
++    gain() { return yggdrasilGain(this.preview.play); },
++  },
++  mounted() {
++    this.emitAccess();
++    this.timer = window.setInterval(() => advanceYggdrasil(this.preview.play, 1, this.purchase), 1000);
++    window.addEventListener("pagehide", this.save);
++  },
++  beforeDestroy() {
++    window.clearInterval(this.timer);
++    window.removeEventListener("pagehide", this.save);
++    this.save();
++  },
++  methods: {
++    fmt: yggNumber,
++    rate(section) { return previewRate(section, this.preview.play); },
++    emitAccess() { this.$emit("access", this.openIds); },
++    store(key, value) {
++      this.preview[key] = value;
++      this.save();
++    },
++    save() {
++      try {
++        window.localStorage.setItem(storageKey, JSON.stringify(this.preview));
++        this.saveError = false;
++      } catch { this.saveError = true; }
++    },
++    purchase(section, upgrade) {
++      const state = this.preview.play;
++      const row = section.upgrades.find(item => item.id === upgrade.id);
++      if (!row || !isYggdrasilOpen(section, state)) return;
++      const details = upgradeQuote(row, state, section.id);
++      if (!details.canBuy) return;
++      state.balances[section.id] -= details.cost;
++      this.$set(state.levels, row.id, details.level + 1);
++    },
++    buy(row) {
++      this.purchase(this.section, row);
++      this.save();
++    },
++    auto(id) {
++      const settings = this.preview.play.auto;
++      this.$set(settings, id, !settings[id]);
++      this.save();
++    },
++    bury(resource, ratio) {
++      this.preview.play.burial[resource] = ratio;
++      this.save();
++    },
++    branch(id) {
++      const state = this.preview.play;
++      if (state.branch === id || state.balances.ramus < YGGDRASIL_DEVICE.branchPrice) return;
++      state.balances.ramus -= YGGDRASIL_DEVICE.branchPrice;
++      state.branch = id;
++      this.save();
++    },
++    challenge(id) {
++      const state = this.preview.play;
++      if (state.completed.includes(id)) return;
++      if (state.active === id) {
++        state.completed.push(id);
++        state.active = "";
++      } else state.active = id;
++      this.save();
++    },
++    unlock(next) {
++      const state = this.preview.play;
++      if (!next || state.totals[this.section.id] < next.amount || this.openIds.includes(next.id)) return;
++      state.unlocks.push(next.id);
++      this.emitAccess();
++      this.save();
++    },
++    showReset() { this.$refs.reset.showModal(); },
++    reset() {
++      const state = this.preview.play;
++      state.balances.world += this.gain;
++      state.totals.world += this.gain;
++      for (const section of this.sections) {
++        if (section.id !== "world") state.balances[section.id] = 0;
++      }
++      state.cycles++;
++      state.elapsed = 0;
++      state.active = "";
++      this.$refs.reset.close();
++      this.save();
++    },
++  },
++};
++</script>
++
++<template>
++  <section class="ygg-review" aria-label="이그드라실 시안">
++    <dl class="yg-wallet" aria-label="이그드라실 자원">
++      <div v-for="resource in sections" :key="resource.id" :data-resource="resource.id" :style="{ '--resource-color': resource.color }">
++        <dt>{{ resource.resource }}</dt>
++        <dd :title="fmt(preview.play.balances[resource.id])">{{ fmt(preview.play.balances[resource.id]) }}</dd>
++        <dd v-if="resource.rate" class="yg-rate">+{{ fmt(rate(resource)) }}/초</dd>
++      </div>
++    </dl>
++    <YggdrasilResearch v-if="panel === 'yggdrasil-research'" :owned="preview.owned" @change="store('owned', $event)" />
++    <YggdrasilCircuit v-else-if="panel === 'yggdrasil-circuit'" :owned="preview.owned" :circuit="preview.circuit" @change="store('circuit', $event)" />
++    <YggdrasilPanel v-else-if="section" :key="section.id" :section="section" :play="preview.play" :open-ids="openIds"
++                    @buy="buy" @auto="auto" @bury="bury" @branch="branch" @challenge="challenge" @unlock="unlock" />
++    <dialog ref="reset" class="yg-reset" aria-label="이그드라실 초기화 확인">
++      <h3>이그드라실 초기화</h3>
++      <p>이그드라실 {{ fmt(gain) }}개를 획득하고 이번 바퀴의 패널 자원과 시간이 초기화됩니다.</p>
++      <div>
++        <button class="ygg-control" type="button" autofocus @click="$refs.reset.close()">취소</button>
++        <button class="ygg-control" type="button" @click="reset">초기화</button>
++      </div>
++    </dialog>
++    <p v-if="saveError" class="ygg-feedback" role="status">이 브라우저에서는 새로고침 후 시안 변경사항이 유지되지 않습니다.</p>
++  </section>
++</template>
++
++<style>
++.own-shell .ygg-review {
++  --ygg-ink: var(--ink, #eeecee);
++  --ygg-muted: var(--sub, #cdc8ce);
++  --ygg-surface: var(--face, #242527);
++  --ygg-edge: var(--rule, #595759);
++  box-sizing:border-box;
++  width:min(100%,760px); min-width:0; margin-inline:auto; padding:2px;
++  color:var(--ygg-ink); font-variant-numeric:tabular-nums; word-break:keep-all; overflow-wrap:anywhere;
++}
++.ygg-review *, .ygg-review *::before, .ygg-review *::after { box-sizing:border-box; }
++.ygg-review .ygg-control { min-width:0; min-height:31px; padding:3px 7px;
++  color:var(--ygg-ink); background:var(--ygg-surface); border:1px solid var(--ygg-edge);
++  border-radius:4px; font:650 12px/1.18 system-ui,sans-serif; touch-action:manipulation; }
++.ygg-review .ygg-control:disabled { color:#b3adb3; border-color:#575057; cursor:default; }
++.ygg-review .ygg-control:focus-visible { outline:2px solid #e6d9ed; outline-offset:1px; }
++.ygg-review .ygg-feedback { min-height:18px; margin:0; color:#caaff0; font-size:11px; line-height:1.4; }
++.own-shell[data-menu="yggdrasil"] .own-main { padding-bottom:calc(var(--own-nav-height) + 75px); }
++.own-shell[data-menu="yggdrasil"] .ops .ops-quick .ops-yggdrasil-reset { color:#c5f3e3; border:1px solid #4b826f; font-size:10px; }
++.ygg-review .yg-wallet { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 6px;
++  margin:0 0 6px; padding:4px 3px; border-block:1px solid #37333c; text-align:center; }
++.yg-wallet div { min-width:0; display:flex; justify-content:center; align-items:baseline; gap:4px; height:19px; line-height:19px; }
++.yg-wallet :is(dt,dd) { margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
++.yg-wallet dt { font-size:11px; color:#d1cbd4; flex:none; }
++.yg-wallet dd:not(.yg-rate) { color:var(--resource-color); min-width:0; font-size:12px; font-weight:750; }
++.yg-wallet .yg-rate { color:#bbb4be; font-size:9px; }
++.yg-reset { width:min(325px,calc(100% - 20px)); padding:12px; color:#ece6ed; background:#1d1b20;
++  border:1px solid #4fd1a5; border-radius:5px; text-align:center; }
++.yg-reset::backdrop { background:rgb(0 0 0 / 67%); }
++.yg-reset :is(h3,p) { margin:0 0 7px; }
++.yg-reset div { display:grid; grid-template-columns:repeat(2,1fr); gap:5px; }
 +</style>
 diff --git a/src/components/recode-glyph-art.mjs b/src/components/recode-glyph-art.mjs
 new file mode 100644
@@ -29994,16 +31164,17 @@ index 0e47f27c69168198954d5a318b5add0794322263..5fe32f16619b081ba1b6f19704e9ee82
  </style>
 diff --git a/src/continuation.js b/src/continuation.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..8cd1b36b865c541c6e615c2906ee6b96d59e0300
+index 0000000000000000000000000000000000000000..aa3ba265abe832974ea4715496480d537c410dcf
 --- /dev/null
 +++ b/src/continuation.js
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,27 @@
 +import { isDemoShop } from "./continuation/supporter-store.mjs";
 +import { readOwnerAccess } from "./own-game/owner-gate.mjs";
 +
 +// Only the numerical engine is shared. This game's saves never use previous lanes.
-+// Review, showcase, shop and fast lanes are for the owner's device only; everyone else always gets the normal game.
++// Existing owner previews and the public Yggdrasil preview each use separate save lanes.
 +export const isOwnerDevice = readOwnerAccess(window);
++export const isYggdrasilReview = new URLSearchParams(location.search).get("review") === "yggdrasil";
 +const query = new URLSearchParams(isOwnerDevice ? location.search : "");
 +const review = query.get("review") === "escape" || query.get("showcase") === "1" || query.get("showcase") === "pelle";
 +const completed = query.get("review") === "complete";
@@ -30011,7 +31182,7 @@ index 0000000000000000000000000000000000000000..8cd1b36b865c541c6e615c2906ee6b96
 +// Milestone snapshots from the auto-player load into their own lane, never into the normal save.
 +const snapshot = query.get("snapshot") === "1";
 +export const isDemoShopLane = isOwnerDevice && isDemoShop(location.search);
-+export const lane = isDemoShopLane ? "shop-review" : snapshot ? "snapshot" :
++export const lane = isYggdrasilReview ? "yggdrasil-review" : isDemoShopLane ? "shop-review" : snapshot ? "snapshot" :
 +  atlas && query.get("phase") === "collapse" ? "atlas-collapse-review" :
 +  atlas && query.get("phase") === "pre-armageddon" ? "atlas-pre-armageddon-review" : atlas ? "atlas-review" : completed ? "complete-review" : review ? "escape-review" : query.get("fast") === "3600" ? "hyper" : "normal";
 +export const isAtlasCollapseReview = lane === "atlas-collapse-review";
@@ -38514,7 +39685,7 @@ index 0000000000000000000000000000000000000000..73211a52e146f041c58efe3306de667f
 +export const unitProgress = value => (Number.isFinite(value) ? Math.max(0, Math.min(100, value * 100)) : 0);
 diff --git a/src/own-game/fit-numbers.mjs b/src/own-game/fit-numbers.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..2ba46d7296a2e48bb8baa12be2a2a0755d412db7
+index 0000000000000000000000000000000000000000..9523a81f63dbd03233267c95ab678be4a1c4ab63
 --- /dev/null
 +++ b/src/own-game/fit-numbers.mjs
 @@ -0,0 +1,72 @@
@@ -39472,10 +40643,10 @@ index 0000000000000000000000000000000000000000..bacc2ee73a9c50afa8bb85494568616d
 +}
 diff --git a/src/own-game/menu-map.mjs b/src/own-game/menu-map.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..12725eed007a5be2360a77e23e83c24cf6124544
+index 0000000000000000000000000000000000000000..ae14884b5a2a758f0ac9a73ac8012d884f75a598
 --- /dev/null
 +++ b/src/own-game/menu-map.mjs
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,91 @@
 +// Navigation gates mirror the host's web tab definitions; labels/layout are original.
 +const child = (id, label, gate = "", route = id) => Object.freeze({ id, label, gate, route });
 +const group = (id, label, icon, gate, children) => Object.freeze({ id, label, icon, gate, children: Object.freeze(children) });
@@ -39509,6 +40680,12 @@ index 0000000000000000000000000000000000000000..12725eed007a5be2360a77e23e83c24c
 +  group("own-worlds", "재앙 운영", "world", "worlds", [
 +    child("worlds", "하위 세계"), child("transfer", "법칙 이식"), child("core", "계시 접속"), child("ending", "안정화 결과", "ownEnding")
 +  ]),
++  group("yggdrasil", "이그드라실", "yggdrasil", "yggdrasilReview", [
++    child("yggdrasil-world", "세계수"), child("yggdrasil-cinis", "Cinis", "ygg-panel:cinis"),
++    child("yggdrasil-germen", "Germen", "ygg-panel:germen"), child("yggdrasil-radix", "Radix", "ygg-panel:radix"),
++    child("yggdrasil-ramus", "Ramus", "ygg-panel:ramus"), child("yggdrasil-arbor", "Arbor Mundi", "ygg-panel:arbor"),
++    child("yggdrasil-research", "연구"), child("yggdrasil-circuit", "뿌리 회로")
++  ]),
 +  group("achievements", "업적", "achievement", "", [
 +    child("normal", "업적", "", "achievements"), child("secret", "숨은 업적", "", "achievements")
 +  ]),
@@ -39525,7 +40702,11 @@ index 0000000000000000000000000000000000000000..12725eed007a5be2360a77e23e83c24c
 +  group("store", "외형 상점", "store", "store", [child("store", "외형")]),
 +]);
 +export function visibleMenu(gates, review = false) {
-+  const open = gate => !gate || review || gates?.[gate] === true;
++  const open = gate => {
++    if (gate === "yggdrasilReview") return gates?.yggdrasilReview === true;
++    if (gate.startsWith("ygg-panel:")) return gates?.yggdrasilPanels?.includes(gate.slice(10)) === true;
++    return !gate || review || gates?.[gate] === true;
++  };
 +  return MENU_GROUPS.filter(g => open(g.gate)).map(g => ({
 +    ...g, children: g.children.filter(c => open(c.gate))
 +  })).filter(g => g.children.length > 0);
@@ -40179,7 +41360,7 @@ index 0000000000000000000000000000000000000000..0ef458c5f9a5c363a706bd58e7d2398b
 +}
 diff --git a/src/own-game/steady.mjs b/src/own-game/steady.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..b87e0d647bd7b51c4da542b79bc221dc22897738
+index 0000000000000000000000000000000000000000..d89869d1fe89dbc0a7b637a56d123265d72ac137
 --- /dev/null
 +++ b/src/own-game/steady.mjs
 @@ -0,0 +1,68 @@
@@ -40813,6 +41994,352 @@ index 0000000000000000000000000000000000000000..82e0cb20cde25d625741670eaee3f31f
 +  state = actWorld(state, { type: 'configure', world: 1, law: 'conservation', focus: 'archive' }, context).state;
 +  state = advanceWorlds(state, 30);
 +  return actWorld(state, { type: 'stabilize' }, context).state;
++}
+diff --git a/src/own-game/yggdrasil-mock.mjs b/src/own-game/yggdrasil-mock.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..bb1303c90ce1b24040fd73984a5ee8640f2a9b17
+--- /dev/null
++++ b/src/own-game/yggdrasil-mock.mjs
+@@ -0,0 +1,259 @@
++// The review screens consume these records only. The main game never reads the preview state.
++const researchRows = [
++  ["기초 연구"],
++  ["출력 특화", "속도 특화", "보상 특화"],
++  ["파괴력 증폭", "균열 감시", "획득량 추적", "클록 강화", "횟수 기록"],
++  ["오프라인 보정", "이정표 감지", "초기화 신호", "시간 기록", "경계 증폭", "생산 유지"],
++  ["생성기 감시", "연산 연동", "클록 연동", "보상 연동", "기록 통지"],
++  ["입력 보정", "조건 분리", "대기 제어", "반복 보정", "생성기 조정", "출력 유지"],
++  ["기본 출력", "자원 보관", "연구 환불", "최고값 기록", "생산 전환"],
++  ["시련 보정", "연산 특화", "시간 특화", "초기화 특화", "추가 배율", "연쇄 유지"],
++  ["무한 파괴력", "시간 파편", "획득량 증폭", "잔해 보정", "특이점 연동"],
++  ["클록 증폭", "균열 동기화", "증폭 결합", "생산 안정화", "기록 갱신", "출력 보존"],
++  ["연산 보정", "연쇄 심화", "가속 심화", "보상 심화", "가동 최적화"],
++  ["기본 연산 보존", "경계 연산 보존", "시간 연산 보존", "초신성 연동", "균열 보존", "생성 배율"],
++  ["최종 증폭"],
++];
++
++const forkRows = [1, 4, 7, 10];
++const layoutWidth = 730;
++const levelHeight = 72;
++const rowOffsets = [0, 0, 18, -20, 0, -17, 18, 0, -17, 20, 0, 9, 0];
++const stats = ["연산기 생산", "게임 속도", "초기화 보상"];
++let sequence = 0;
++const levels = researchRows.map((labels, tier) => {
++  const fork = forkRows.indexOf(tier) + 1;
++  const firstForkPosition = Math.floor((labels.length - 3) / 2);
++  return labels.map((label, column) => ({
++    id: `yr-${++sequence}`,
++    code: String(sequence).padStart(2, "0"),
++    label,
++    tier,
++    fork: fork && column >= firstForkPosition && column < firstForkPosition + 3 ? fork : 0,
++    x: layoutWidth / 2 + rowOffsets[tier] + (column - (labels.length - 1) / 2) * 112,
++    y: 42 + (researchRows.length - 1 - tier) * levelHeight,
++    cost: tier === 0 ? 0 : 4 + tier * 2 + column % 2,
++    effect: tier === 0 ? "연구와 회로를 해금합니다." :
++      tier === researchRows.length - 1 ? "이그드라실 획득량 ×2." :
++        `${stats[column % stats.length]} +${(tier + 1) * 3}%`,
++  }));
++});
++
++export const YGGDRASIL_RESEARCH = {
++  width: layoutWidth,
++  height: (researchRows.length - 1) * levelHeight + 84,
++  budget: 900,
++  seed: [levels[0][0].id],
++  nodes: levels.flatMap((row, tier) => row.map(node => {
++    if (tier === 0) return { ...node, requirements: [] };
++    const previous = levels[tier - 1];
++    const closest = x => previous.reduce((best, other) =>
++      Math.abs(other.x - x) < Math.abs(best.x - x) ? other : best);
++    const choices = parent => parent.fork ? previous.filter(other => other.fork === parent.fork) : [parent];
++    const parents = tier === researchRows.length - 1 ?
++      [previous[0], previous[2], previous[4]] : [closest(node.fork ? layoutWidth / 2 : node.x)];
++    return { ...node, requirements: parents.map(parent => choices(parent).map(other => other.id)) };
++  })),
++};
++
++const number = (label, initial, unit = "", min = 0, max = 1e9) =>
++  ({ id: "amount", label, initial, unit, min, max, kind: "number" });
++const select = (id, label, choices) => ({ id, label, choices, initial: choices[0], kind: "select" });
++const resource = select("resource", "자원", ["파괴력", "잔해 조각", "현실 파편", "암흑 물질", "초신성 핵", "이그드라실 획득량"]);
++const rift = select("rift", "균열", ["진공", "부식", "혼돈", "재귀", "역설"]);
++const upgrade = select("upgrade", "업그레이드", ["일반 강화", "균열 강화", "이그드라실 강화"]);
++
++const categories = [
++  { id: "sense", name: "감지", blocks: [
++    ["resource", "자원이 ○ 이상", "선택한 자원이 기준치에 도달하면 신호를 보냅니다.", null, [resource, number("기준량", 10)]],
++    ["cycle-time", "바퀴 시간 ○ 이상", "현재 바퀴에 걸린 시간을 확인합니다.", null, [number("기준 시간", 60, "초")]],
++    ["yggdrasil-gain", "이그드라실 획득량 ○ 이상", "다음 초기화에서 받을 양을 확인합니다.", [2, 2], [number("기준량", 5)]],
++    ["rift-charge", "균열 충전 ○%", "지정한 균열의 충전률을 확인합니다.", [2, 1], [rift, number("충전률", 80, "%", 0, 100)]],
++    ["generator-stage", "은하 생성기 단계", "은하 생성기가 지정한 단계에 도달했는지 확인합니다.", [4, 0], [number("단계", 2, "", 1, 100)]],
++    ["reopen", "앱 다시 켰을 때", "앱을 다시 열 때 신호를 보냅니다.", [3, 0]],
++    ["milestone", "이정표 달성", "지정한 이정표의 달성 여부를 확인합니다.", [3, 1], [number("이정표 번호", 1, "", 1)]],
++    ["can-upgrade", "업그레이드 살 수 있을 때", "선택한 업그레이드가 구매 가능해지면 신호를 보냅니다.", null, [upgrade]],
++    ["trial", "시련 진행 중일 때", "시련을 진행하는 동안 신호를 보냅니다.", [4, 1]],
++    ["offline", "오프라인 시간 ○ 이상", "마지막 오프라인 시간이 기준치보다 긴지 확인합니다.", [3, 3], [number("기준 시간", 30, "분")]],
++    ["personal-best", "최고 기록 갱신했을 때", "선택한 자원의 최고 기록이 갱신됐는지 확인합니다.", [5, 2], [resource]],
++  ] },
++  { id: "logic", name: "판단", blocks: [
++    ["and", "그리고", "모든 입력이 참일 때 신호를 보냅니다."],
++    ["or", "아니면", "하나 이상의 입력이 참일 때 신호를 보냅니다."],
++    ["not", "반대로", "입력의 참과 거짓을 뒤집습니다.", [2, 0]],
++    ["larger", "둘 중 큰 쪽", "두 입력값 중 더 큰 값을 전달합니다.", [3, 3]],
++    ["xor", "둘 중 하나만", "참인 입력이 하나일 때 신호를 보냅니다.", [5, 1]],
++  ] },
++  { id: "flow", name: "흐름", blocks: [
++    ["wait", "○초 대기", "신호를 지정한 시간만큼 보류합니다.", null, [number("대기 시간", 2, "초")]],
++    ["repeat", "○번 반복", "지정한 횟수만큼 연결된 흐름을 반복합니다.", [2, 2], [number("반복 횟수", 3, "회", 1, 1000)]],
++    ["sequence", "순서대로", "연결된 다음 블록을 차례로 진행합니다.", [1, 0]],
++    ["parallel", "두 갈래 동시에", "두 연결에 동시에 신호를 보냅니다.", [4, 2]],
++    ["every", "○분마다", "지정한 주기마다 신호를 보냅니다.", [3, 0], [number("주기", 5, "분", 1)]],
++    ["wait-until", "조건이 될 때까지 기다리기", "연결한 조건이 참이 될 때까지 기다립니다.", [5, 2]],
++  ] },
++  { id: "action", name: "실행", blocks: [
++    ["armageddon", "Armageddon 초기화", "Armageddon을 실행하도록 지정합니다.", [3, 2]],
++    ["ygg-reset", "이그드라실 초기화", "이그드라실 초기화를 실행하도록 지정합니다.", [7, 3]],
++    ["fill-rift", "균열 채우기·멈추기", "선택한 균열의 충전을 시작하거나 멈춥니다.", null, [rift, select("mode", "동작", ["충전", "멈추기"])]],
++    ["switch-rift", "균열 바꾸기", "선택된 균열을 다른 균열로 변경합니다.", [3, 1], [rift]],
++    ["buy", "업그레이드 구매", "선택한 업그레이드를 한 번 구매하도록 지정합니다.", null, [upgrade]],
++    ["buy-max", "반복 업그레이드 최대 구매", "살 수 있는 반복 업그레이드를 한 번에 구매하도록 지정합니다.", [4, 3], [upgrade]],
++    ["respec", "연구 다시 고르기", "갈림길에서 선택한 연구를 되돌리도록 지정합니다.", [6, 2]],
++    ["generator", "은하 생성기 업그레이드", "은하 생성기 강화를 구매하도록 지정합니다.", [5, 4]],
++    ["bury", "자원 묻기", "선택한 자원을 지정량만큼 보관하도록 지정합니다.", [6, 1], [resource, number("수량", 100)]],
++    ["pause", "회로 일시 정지", "이 회로를 일시 정지하도록 지정합니다.", [1, 2]],
++  ] },
++  { id: "boost", name: "증폭", blocks: [
++    ["ember", "잔불", "옆에 붙은 블록의 동작을 빠르게 합니다.", null, [], "adjacent"],
++    ["sap", "수액", "옆에 붙은 블록의 대기 시간을 줄입니다.", [1, 1], [], "adjacent"],
++    ["nutrient", "양분", "옆에 붙은 블록의 연결 길이를 늘립니다.", [2, 0], [], "adjacent"],
++    ["growth-ring", "나이테", "옆에 붙은 블록의 반복 횟수를 늘립니다.", [5, 3], [], "adjacent"],
++    ["seed", "씨앗", "회로 전체를 강화합니다.", [10, 2], [], "all"],
++    ["diagonal", "대각선 증폭", "상하좌우와 대각선으로 맞닿은 블록을 강화합니다.", [7, 2], [], "diagonal"],
++    ["combine", "합치기", "옆에 붙은 두 증폭 블록의 효과를 합칩니다.", [9, 2], [], "adjacent"],
++  ] },
++  { id: "record", name: "기록", blocks: [
++    ["remember", "숫자 기억", "입력값 하나를 저장할 자리를 만듭니다.", null, [resource]],
++    ["count", "횟수 세기", "신호가 도착한 횟수를 셉니다.", [2, 4]],
++    ["record", "최고 기록 저장", "선택한 자원의 최고값을 저장합니다.", [6, 3], [resource]],
++    ["notify", "알림 띄우기", "신호를 받으면 알림을 띄우도록 지정합니다.", [4, 4]],
++  ] },
++];
++
++export const YGGDRASIL_CIRCUIT = {
++  columns: 6,
++  rows: 6,
++  limit: 16,
++  categories: categories.map(({ id, name, blocks }) => ({
++    id, name,
++    blocks: blocks.map(([key, label, detail, node, parameters = [], range = ""]) => ({
++      id: key, family: id, name: label, detail, parameters, range,
++      unlock: node ? levels[node[0]][node[1]].id : null,
++    })),
++  })),
++  seed: {
++    blocks: [
++      { id: 1, type: "resource", column: 1, row: 4, settings: { amount: 10, resource: "파괴력" } },
++      { id: 2, type: "wait", column: 3, row: 3, settings: { amount: 2 } },
++      { id: 3, type: "buy", column: 4, row: 1, settings: { upgrade: "일반 강화" } },
++    ],
++    links: [{ from: 1, to: 2 }, { from: 2, to: 3 }],
++  },
++};
++
++const milestoneEffects = [
++  "기본 생산 +10%", "자동 구매 해금", "초기 보유량 보존", "도전 보상 +25%",
++  "획득량 배율 +0.25", "첫 번째 효과 복구", "반복 강화 비용 감소", "기록 유지",
++  "장치 한도 증가", "초당 생산 추가", "시련 조건 완화", "두 번째 효과 복구",
++  "이전 패널 생산 증가", "다음 구역 조건 완화", "초기화 획득량 증가", "환산 효율 증가",
++  "반복 효과 강화", "최고 기록 보존", "초기 생산 가속", "누적 보상 강화",
++  "구매 효과 보존", "마지막 장치 보너스",
++];
++
++const definitions = [
++  {
++    id: "world", title: "세계수", resource: "이그드라실", color: "#4fd1a5", open: true, stock: 420, total: 1240,
++    rate: 0, basePrice: 12, repeat: 12, milestones: 15, step: 10,
++    names: [
++      "기본 획득", "연산 환산", "폭발 환산", "대폭발 환산", "초신성 환산", "균열 강화",
++      "초기화 효율", "은하 연동", "시련 효율", "기록 증폭", "생산 보존", "누적 가속",
++      "파괴력 연동", "EX 자동화", "BP 보존", "초신성 핵 보존", "균열 자동화",
++      "생성기 연계", "특이점 연동", "배율 보존", "도전 초기 보상", "인장 복구", "기록 확장",
++      "실행 간격 단축", "획득 배율", "최고량 보존", "자원 환급", "자동 구매 확장", "시련 재도전",
++      "연산 속도", "초기화 보상", "회로 용량", "연구점 보존", "설비 연결", "최종 배율",
++    ],
++  },
++  {
++    id: "cinis", title: "Cinis", resource: "잔불", color: "#ff7a45", open: true, stock: 1850, total: 7680, rate: 18.4,
++    basePrice: 100, repeat: 3, cap: 12, milestones: 8, step: 100, device: "불씨",
++    names: ["잔불 생산", "불씨 증폭", "열 전달", "지속 연소", "출력 보정", "보유량 보존", "클록 재가동", "초기 불씨", "오프라인 연소", "고온 변환"],
++    quote: "사라진 생산도 다시 점화할 수 있다.",
++  },
++  {
++    id: "germen", title: "Germen", resource: "수액", color: "#a5e36b", open: true, stock: 3240, total: 21600, rate: 23.6,
++    basePrice: 180, repeat: 4, cap: 18, milestones: 11, step: 250, device: "자라는 시간",
++    names: ["수액 생산", "시간 축적", "축적 배율", "속도 보정", "효율 변환", "흐름 보존", "대기 단축", "연속 생산", "고정 생산", "초기 시간", "순환 가속", "최대 축적"],
++    quote: "초기화를 미룬 시간만큼 흐름은 강해진다.",
++  },
++  {
++    id: "radix", title: "Radix", resource: "양분", color: "#d4a259", open: true, stock: 5420, total: 45800, rate: 46.8,
++    basePrice: 260, repeat: 4, cap: 24, milestones: 14, step: 450, device: "묻기",
++    names: ["양분 생산", "EX 변환", "BP 변환", "RM 변환", "보관 효율", "자원 연결", "환급량 강화", "신호 저장", "기본 보유량", "잔해 변환", "비용 감소", "균열 보완", "환산 보존", "고급 변환"],
++    quote: "지금 쓰지 않은 자원은 다음 바퀴의 힘이 된다.",
++  },
++  {
++    id: "ramus", title: "Ramus", resource: "나이테", color: "#e0b878", open: true, stock: 7900, total: 85000, rate: 92.5,
++    basePrice: 540, repeat: 5, milestones: 18, step: 800, device: "갈래 선택",
++    names: ["나이테 생산", "EX 경로", "BP 경로", "RM 경로", "기록 연동", "경로 교체", "복구 가속", "자원 대응", "축적 보정", "초기 배율", "장치 연결", "실행 효과", "회로 확장", "도전 기록", "초기화 유지", "연결 강화"],
++    quote: "갈래는 하나다. 기록은 어느 쪽도 잃지 않는다.",
++  },
++  {
++    id: "arbor", title: "Arbor Mundi", resource: "씨앗", color: "#ffe082", open: false, stock: 12650, total: 168000, rate: 145.7,
++    basePrice: 770, repeat: 6, milestones: 22, step: 1400, device: "시련",
++    names: ["씨앗 생산", "시련 효율", "기본 배율", "획득 보정", "누적 배율", "보상 증폭", "자원 보존", "회로 속도", "설비 효율", "초기 씨앗", "기록 전환", "도전 보존", "최고 배율", "환산 복구", "특성 연동", "연구 보상", "초기화 증폭", "새로운 시작"],
++    quote: "다섯 제약을 넘어선 뒤에야 다시 시작할 수 있다.",
++  },
++];
++
++export const YGGDRASIL_SECTIONS = definitions.map((section, index) => ({
++  ...section,
++  upgrades: section.names.map((name, number) => {
++    const repeating = number < section.repeat;
++    return {
++      id: `${section.id}-${number + 1}`, name, repeating,
++      cap: repeating ? section.cap ?? null : 1,
++      price: Math.round(section.basePrice * Math.pow(1.28, number)),
++      growth: 1.72 + (number % 3) * 0.16,
++      step: (number % 4 + 1) * 0.15,
++      effect: repeating ? `${section.resource} 획득 배율` : milestoneEffects[number % milestoneEffects.length],
++    };
++  }),
++  goals: milestoneEffects.slice(0, section.milestones).map((effect, n) => ({
++    id: n + 1, amount: Math.round(section.step * Math.pow(1.88, n)), effect,
++  })),
++  challenges: index === 0 ? [] : [
++    { id: `${section.id}-restricted`, name: "제한 운전", condition: "이 패널의 자동 구매 금지", goal: `${section.resource} ${section.step * 20}개 누적`, reward: "해당 자원 생산 +25%" },
++    { id: `${section.id}-single`, name: "단일 주기", condition: "이그드라실 초기화 없이 진행", goal: `${section.resource} ${section.step * 60}개 누적`, reward: "해당 자원 초기 보유량 +10%" },
++  ],
++  restores: index === 0 ? [] : [
++    { name: "기본 연산기 자동 구매", at: 2 },
++    { name: ["", "클록 가속", "대폭발 자동 구매", "EX 배율", "증식 연쇄", "시간 연산기"][index], at: 5 },
++    { name: ["", "연산 연쇄", "시간 가속", "초입방체 효과", "경계 연산기", "인장 효과"][index], at: Math.min(section.milestones, 10) },
++  ],
++  next: definitions[index + 1] ? { id: definitions[index + 1].id, title: definitions[index + 1].title,
++    amount: index === 0 ? 60 : section.step * 20 } : null,
++}));
++
++export const YGGDRASIL_DEVICE = {
++  ember: { baseCap: 1050, growth: 1.45 },
++  time: { maxHours: 12, maxBonus: 3 },
++  burial: ["EX", "BP", "RM"],
++  branches: [
++    { id: "EX", label: "EX 가지", effect: "폭발 포인트 획득량 강화" },
++    { id: "BP", label: "BP 가지", effect: "대폭발 포인트 획득량 강화" },
++    { id: "RM", label: "RM 가지", effect: "초신성 핵 획득량 강화" },
++  ],
++  branchPrice: 1600,
++  trials: [
++    { id: "trial-1", name: "출력 제한", condition: "기본 연산기 배율이 1로 고정됩니다.", goal: "씨앗 2,000개", reward: "씨앗 생산 +10%" },
++    { id: "trial-2", name: "시간 제한", condition: "시간 가속 없이 진행합니다.", goal: "씨앗 8,000개", reward: "씨앗 생산 +15%" },
++    { id: "trial-3", name: "균열 제한", condition: "균열을 하나만 충전할 수 있습니다.", goal: "씨앗 25,000개", reward: "균열 충전 속도 +15%" },
++    { id: "trial-4", name: "자동화 제한", condition: "모든 자동 구매가 정지합니다.", goal: "씨앗 80,000개", reward: "반복 강화 비용 −10%" },
++    { id: "trial-5", name: "최종 제약", condition: "앞선 네 시련의 제약이 모두 적용됩니다.", goal: "씨앗 250,000개", reward: "세계를 다시 심은 자" },
++  ],
++  factors: [{ label: "기본 획득", value: 40 }, { label: "바퀴 보너스", value: 1.3 }, { label: "균열 보너스", value: 1.18 }],
++};
++
++export const YGGDRASIL_SEED = {
++  balances: Object.fromEntries(YGGDRASIL_SECTIONS.map(section => [section.id, section.stock])),
++  totals: Object.fromEntries(YGGDRASIL_SECTIONS.map(section => [section.id, section.total])),
++  levels: Object.fromEntries(YGGDRASIL_SECTIONS.flatMap(section => [
++    [section.upgrades[0].id, 2], [section.upgrades[1].id, 1], [section.upgrades[section.repeat].id, 1],
++  ])),
++  auto: {}, unlocks: [], completed: ["trial-1", "trial-2"], active: "", cycles: 4,
++  elapsed: 6.8 * 3600,
++  burial: { EX: 10, BP: 10, RM: 10 },
++  branch: "EX",
++  records: { EX: 350000, BP: 82000, RM: 14500 },
++};
+diff --git a/src/own-game/yggdrasil-state.mjs b/src/own-game/yggdrasil-state.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..051baa599ace174e90d4f3a4c05df2ef23e67d98
+--- /dev/null
++++ b/src/own-game/yggdrasil-state.mjs
+@@ -0,0 +1,75 @@
++import { YGGDRASIL_DEVICE, YGGDRASIL_SECTIONS, YGGDRASIL_SEED } from "./yggdrasil-mock.mjs";
++
++const number = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 2 });
++export function yggNumber(value) {
++  return Math.abs(value) < 1e7 ? number.format(value) : value.toExponential(2).replace("e+", "e");
++}
++
++export function formatYggTime(seconds) {
++  const minutes = Math.floor(seconds / 60);
++  return `${Math.floor(minutes / 60)}시간 ${minutes % 60}분`;
++}
++
++export function createYggdrasilState(saved) {
++  const fresh = JSON.parse(JSON.stringify(YGGDRASIL_SEED));
++  if (!saved) return fresh;
++  return {
++    ...fresh, ...saved,
++    balances: { ...fresh.balances, ...saved.balances },
++    totals: { ...fresh.totals, ...saved.totals },
++    levels: { ...fresh.levels, ...saved.levels },
++    burial: { ...fresh.burial, ...saved.burial },
++    records: { ...fresh.records, ...saved.records },
++  };
++}
++
++export function isYggdrasilOpen(section, state) {
++  return section.open || state.unlocks.includes(section.id);
++}
++
++export function upgradeQuote(upgrade, state, sectionId) {
++  const level = state.levels[upgrade.id] || 0;
++  const atCap = upgrade.cap !== null && level >= upgrade.cap;
++  const cost = Math.ceil(upgrade.price * upgrade.growth ** level);
++  return {
++    level, atCap, cost, current: 1 + level * upgrade.step,
++    next: 1 + (level + 1) * upgrade.step,
++    canBuy: !atCap && state.balances[sectionId] >= cost,
++  };
++}
++
++export function yggdrasilGain(state) {
++  const [base, cycle, rifts] = YGGDRASIL_DEVICE.factors;
++  return Math.floor(base.value * cycle.value * rifts.value * (1 + (state.levels["world-1"] || 0) * 0.15));
++}
++
++export function emberCap(state) {
++  const config = YGGDRASIL_DEVICE.ember;
++  return Math.floor(config.baseCap * config.growth ** state.cycles);
++}
++
++export function timeBonus(state) {
++  const { maxHours, maxBonus } = YGGDRASIL_DEVICE.time;
++  return 1 + maxBonus * Math.min(1, state.elapsed / (maxHours * 3600));
++}
++
++export function previewRate(section, state) {
++  const firstLevel = state.levels[section.upgrades[0].id] || 0;
++  const bonus = section.id === "germen" ? timeBonus(state) : 1;
++  return section.rate * (1 + firstLevel * section.upgrades[0].step) * bonus;
++}
++
++export function advanceYggdrasil(state, seconds, purchase) {
++  state.elapsed = Math.min(YGGDRASIL_DEVICE.time.maxHours * 3600, state.elapsed + seconds);
++  for (const section of YGGDRASIL_SECTIONS) {
++    if (!isYggdrasilOpen(section, state)) continue;
++    const previous = state.balances[section.id];
++    const generated = previous + previewRate(section, state) * seconds;
++    const balance = section.id === "cinis" ? Math.min(emberCap(state), generated) : generated;
++    state.balances[section.id] = balance;
++    state.totals[section.id] += Math.max(0, balance - previous);
++    for (const upgrade of section.upgrades) {
++      if (upgrade.repeating && state.auto[upgrade.id]) purchase(section, upgrade);
++    }
++  }
 +}
 diff --git a/src/resource-graph.mjs b/src/resource-graph.mjs
 new file mode 100644
