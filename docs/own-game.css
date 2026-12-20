@@ -413,6 +413,19 @@ html:has(.own-shell),body:has(.own-shell){background:#19191c}
 .own-prestige-tiles button>:is(strong,span,small){display:block;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .own-prestige-tiles button>strong{color:#e7e3e9;font-size:clamp(13px,3.7vw,19px)}
 .own-prestige-tiles button:disabled>strong{color:#a19ca7}
+.own-prestige-tiles button>small.own-prestige-detail{font-size:10px;line-height:12px;font-weight:500;color:#c9d6cd}
+.own-shell .own-prestige-tiles>button[data-prestige=reality]{block-size:72px}
+/* Black hole status line under the reward tiles, on every tab (2026-12-21): two short states, pause, pulse. */
+.own-shell .own-hole-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:4px;margin-top:2px;min-width:0}
+.own-shell .own-hole-row__states{display:grid;gap:0;margin:0;font-size:11px;line-height:14px;font-variant-numeric:tabular-nums;color:#c7cec8;min-width:0}
+.own-shell .own-hole-row__states span{display:block;white-space:nowrap;overflow:hidden}
+.own-shell .own-hole-row__states i{display:inline-block;width:7px;height:7px;margin-right:4px;border:1px solid currentColor;border-radius:50%}
+.own-shell .own-hole-row__states [data-active=true]{color:#a7e7ae}
+.own-shell .own-hole-row__states [data-active=true] i{background:currentColor}
+.own-shell .own-hole-row button{min-height:30px;padding:2px 6px;font-size:11px;line-height:1.1;border:1px solid #56715d;border-radius:5px;background:#19261d;color:#def2de;white-space:nowrap}
+.own-shell .own-hole-row__pause{min-width:5.6em}
+.own-shell .own-hole-row__pulse{min-width:5.8em}
+.own-shell .own-hole-row button[aria-pressed=true]{border-color:#7ccf95;background:#22382a}
 .own-prestige-tiles [data-prestige=collapse]>.own-collapse-reward{font-weight:600;font-size:12px;line-height:16px}
 .own-prestige-tiles [data-prestige=collapse]>.own-collapse-shards{font-weight:600;font-size:11px;line-height:14px}
 .own-prestige-tiles [data-prestige=collapse] :is(.own-collapse-reward,.own-collapse-shards) b{

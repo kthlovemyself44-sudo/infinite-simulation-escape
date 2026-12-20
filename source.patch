@@ -2136,10 +2136,10 @@ index 0000000000000000000000000000000000000000..3ac7938ce80f369fcd3c520c365d7558
 +}
 diff --git a/public/own-game.css b/public/own-game.css
 new file mode 100644
-index 0000000000000000000000000000000000000000..6e35b1e70954ed1177b17f30ee57f8c3fa9ee019
+index 0000000000000000000000000000000000000000..262950d3b02d5dd62491c4ffbf092996ba3049ae
 --- /dev/null
 +++ b/public/own-game.css
-@@ -0,0 +1,583 @@
+@@ -0,0 +1,596 @@
 +/* 무한 비트 · process console. No dependency on legacy game themes. */
 +html:has(.own-shell), body:has(.own-shell) { margin:0; padding:0; width:100%; min-width:0; height:auto; min-height:100%; background:#14191a; overflow:visible; color-scheme:dark; }
 +html:has(.own-shell) { scrollbar-gutter:stable; }
@@ -2555,6 +2555,19 @@ index 0000000000000000000000000000000000000000..6e35b1e70954ed1177b17f30ee57f8c3
 +.own-prestige-tiles button>:is(strong,span,small){display:block;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 +.own-prestige-tiles button>strong{color:#e7e3e9;font-size:clamp(13px,3.7vw,19px)}
 +.own-prestige-tiles button:disabled>strong{color:#a19ca7}
++.own-prestige-tiles button>small.own-prestige-detail{font-size:10px;line-height:12px;font-weight:500;color:#c9d6cd}
++.own-shell .own-prestige-tiles>button[data-prestige=reality]{block-size:72px}
++/* Black hole status line under the reward tiles, on every tab (2026-12-21): two short states, pause, pulse. */
++.own-shell .own-hole-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:4px;margin-top:2px;min-width:0}
++.own-shell .own-hole-row__states{display:grid;gap:0;margin:0;font-size:11px;line-height:14px;font-variant-numeric:tabular-nums;color:#c7cec8;min-width:0}
++.own-shell .own-hole-row__states span{display:block;white-space:nowrap;overflow:hidden}
++.own-shell .own-hole-row__states i{display:inline-block;width:7px;height:7px;margin-right:4px;border:1px solid currentColor;border-radius:50%}
++.own-shell .own-hole-row__states [data-active=true]{color:#a7e7ae}
++.own-shell .own-hole-row__states [data-active=true] i{background:currentColor}
++.own-shell .own-hole-row button{min-height:30px;padding:2px 6px;font-size:11px;line-height:1.1;border:1px solid #56715d;border-radius:5px;background:#19261d;color:#def2de;white-space:nowrap}
++.own-shell .own-hole-row__pause{min-width:5.6em}
++.own-shell .own-hole-row__pulse{min-width:5.8em}
++.own-shell .own-hole-row button[aria-pressed=true]{border-color:#7ccf95;background:#22382a}
 +.own-prestige-tiles [data-prestige=collapse]>.own-collapse-reward{font-weight:600;font-size:12px;line-height:16px}
 +.own-prestige-tiles [data-prestige=collapse]>.own-collapse-shards{font-weight:600;font-size:11px;line-height:14px}
 +.own-prestige-tiles [data-prestige=collapse] :is(.own-collapse-reward,.own-collapse-shards) b{
@@ -8717,10 +8730,10 @@ index 0000000000000000000000000000000000000000..9e60ab0d9634792f096c0e176d967c5c
 +</style>
 diff --git a/src/components/own-game/ExpansionPanels.vue b/src/components/own-game/ExpansionPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..8577ae95ac05c2fe2ab02edff7a5172f5d0ef65e
+index 0000000000000000000000000000000000000000..ca2ec645733831c4644a39463f8c1c937a3dd091
 --- /dev/null
 +++ b/src/components/own-game/ExpansionPanels.vue
-@@ -0,0 +1,1126 @@
+@@ -0,0 +1,1152 @@
 +<script>
 +import { formatWallet, gameProductionPause } from "@/own-game/production-status.mjs";
 +import { productionMeter } from "@/own-game/production-meter.mjs";
@@ -8950,6 +8963,8 @@ index 0000000000000000000000000000000000000000..8577ae95ac05c2fe2ab02edff7a5172f
 +        timeMult: DilationUpgrade.tdMultReplicanti.isBought ? fmt(DilationUpgrade.tdMultReplicanti.effectValue) : "",
 +        extraPurchases: EternityChallenge(8).isRunning ? player.eterc8repl : null,
 +        next: fmt(Decimal.NUMBER_MAX_VALUE), autoActive: buyer.isActive, canAuto: buyer.isUnlocked && canAct,
++        best: fmt(player.records.thisReality.maxReplicanti), toCap: this.echoTimeToCap(),
++        extraSources: this.echoExtraSources(),
 +        canRelay: galaxies.canBuyMore && !RealityUpgrade(6).isLockingMechanics && canAct,
 +        upgrades: Object.keys(replicate).map(id => {
 +          const u = ReplicantiUpgrade[id];
@@ -8962,6 +8977,28 @@ index 0000000000000000000000000000000000000000..8577ae95ac05c2fe2ab02edff7a5172f
 +            capped: u.isCapped, price: `${fmt(u.cost)} EX` };
 +        })
 +      });
++    },
++    // Time to the 1.80e308 cap at the current growth, as the engine's replicanti text estimates it.
++    echoTimeToCap() {
++      const updateMs = player.options.updateRate;
++      const perTick = Decimal.divide(getGameSpeedupForDisplay() * updateMs * Math.log(player.replicanti.chance + 1),
++        getReplicantiInterval()).dividedBy(Math.LN10).toNumber();
++      if (!(perTick > 0)) return "";
++      const log = Replicanti.amount.log10();
++      if (log >= LOG10_MAX_VALUE) return Replicanti.isUncapped ? "1.80e308 넘음 · 상한 해제" : "한계 도달";
++      const seconds = (LOG10_MAX_VALUE - log) / (perTick * 1000 / updateMs);
++      return Number.isFinite(seconds) ? `한계까지 약 ${TimeSpan.fromSeconds(seconds).toStringShort()}` : "";
++    },
++    // Where the extra (free) replicanti galaxies come from: studies 225 and 226, the Mors bonus, study 303's factor.
++    echoExtraSources() {
++      const parts = [];
++      for (const id of [225, 226]) {
++        const study = TimeStudy(id);
++        if (study.isBought) parts.push(`연구 ${id} +${formatInt(Math.floor(study.effectValue))}`);
++      }
++      if (Effarig.bonusRG > 0) parts.push(`Mors +${formatInt(Effarig.bonusRG)}`);
++      if (TimeStudy(303).isBought) parts.push(`연구 303 ×${formatFloat(TimeStudy(303).effectValue, 2)}`);
++      return parts.join(" · ");
 +    },
 +    studyView(base, canAct) {
 +      const rate = ["real-time","ending","waiting"].includes(gameProductionPause()) ? DC.D0 :
@@ -9329,6 +9366,7 @@ index 0000000000000000000000000000000000000000..8577ae95ac05c2fe2ab02edff7a5172f
 +        <template v-else>
 +          <div class="xp-echo-read"><span>증식 신호</span><strong>{{ view.echo.amount }}</strong>
 +            <small class="xp-echo-flow">{{ view.echo.flow }}</small><small>무한 연산 ×{{ view.echo.mult }}</small><small v-if="view.echo.timeMult">시간 연산 ×{{ view.echo.timeMult }}</small>
++            <small>이번 초신성 최고 {{ view.echo.best }}</small><small v-if="view.echo.toCap">{{ view.echo.toCap }}</small>
 +          </div>
 +          <div class="xp-echo-bank">
 +            <div v-for="u in view.echo.upgrades" :key="u.id">
@@ -9344,6 +9382,7 @@ index 0000000000000000000000000000000000000000..8577ae95ac05c2fe2ab02edff7a5172f
 +          <article class="xp-progress xp-relay">
 +            <header><b>증식 연쇄</b><span>{{ view.echo.bought }}<template v-if="view.echo.extra"> + {{ view.echo.extra }}</template> / {{ view.echo.max }}</span></header>
 +            <progress :max="Math.max(1, view.echo.max)" :value="view.echo.bought" aria-label="증식 연쇄" />
++            <small v-if="view.echo.extra" class="xp-relay-extra">추가 {{ view.echo.extra }}개 · {{ view.echo.extraSources || "효과" }}</small>
 +            <button type="button" :disabled="!view.echo.canRelay" @click="echo('relay')">연결 · {{ view.echo.next }} 신호</button>
 +            <button v-if="view.echo.canAuto" type="button" :aria-pressed="String(view.echo.autoActive)" @click="echo('auto')">
 +              자동 연결 {{ view.echo.autoActive ? "켜짐" : "꺼짐" }}
@@ -9938,10 +9977,10 @@ index 0000000000000000000000000000000000000000..1352d5a3bacb12fa44da6aa4d33d6419
 +</style>
 diff --git a/src/components/own-game/OperationsPanel.vue b/src/components/own-game/OperationsPanel.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..8cbe0ffd05d78f978100d8223ab9ddd8c9b882b0
+index 0000000000000000000000000000000000000000..55b5a3565e3a82f7a68e2ca7550e758c5d423d8f
 --- /dev/null
 +++ b/src/components/own-game/OperationsPanel.vue
-@@ -0,0 +1,666 @@
+@@ -0,0 +1,676 @@
 +<script>
 +import { DC } from "@/core/constants";
 +import { eternity } from "@/core/eternity";
@@ -10080,11 +10119,14 @@ index 0000000000000000000000000000000000000000..8cbe0ffd05d78f978100d8223ab9ddd8
 +          mult: display(d.multiplier), group: d.boughtBefore10,
 +          target: d.tier <= skip ? "파괴력 출력" : `${lanes[d.tier - skip - 1]} 설치`,
 +          price: `${price} ${unit}`, priceShort: compactLiveValue(price), unit, quantity: count,
++          // With continuum the engine's button shows the continuum purchase count instead of a price.
++          continuumCount: this.continuum ? formatFloat(d.continuumValue, 2) : "",
 +          active: this.steady(`row${d.tier}`, !closed && !baseBlocked && open && d.isAffordable && !(limit && d.bought >= 1))
 +        };
 +      });
 +      this.clock = Tickspeed.isUnlocked ? {
 +        rate: display(Tickspeed.perSecond), cost: display(Tickspeed.cost),
++        continuumCount: Laitela.continuumActive ? formatFloat(Tickspeed.continuumValue, 2) : "",
 +        active: this.steady("clock", !closed && !baseBlocked && Tickspeed.isAvailableForPurchase && Tickspeed.isAffordable)
 +      } : this.clock ? { ...this.clock, locked: true, active: false } : null;
 +      this.starterAvailable = !baseBlocked && canBuyStarterOutput();
@@ -10303,7 +10345,8 @@ index 0000000000000000000000000000000000000000..8cbe0ffd05d78f978100d8223ab9ddd8
 +        :aria-label="'클록 주기 단축: ' + clock.cost + ' 파괴력'"
 +        @click="upgradeClock"
 +      >
-+        <span :title="clock.cost + ' 파괴력'">{{ clock.locked ? '잠김' : compact(clock.cost) + ' 파괴력' }}</span>
++        <span v-if="clock.continuumCount" :title="'연속 구매 ' + clock.continuumCount">연속 {{ compact(clock.continuumCount) }}</span>
++        <span v-else :title="clock.cost + ' 파괴력'">{{ clock.locked ? '잠김' : compact(clock.cost) + ' 파괴력' }}</span>
 +      </button>
 +      <button
 +        type="button"
@@ -10320,18 +10363,22 @@ index 0000000000000000000000000000000000000000..8cbe0ffd05d78f978100d8223ab9ddd8
 +    <div v-if="compression" class="ops-compress">
 +      <button type="button" :disabled="!compression.active" title="하위 연산 수량을 압축합니다."
 +              @click="applyCompression">임계 압축 · {{ compression.locked ? '잠김' : '×' + compact(compression.next) }}</button>
++      <!-- Always mounted: the multiplier drops to ×1 on every reset, and mounting the line then flickered. -->
++      <small class="ops-compress-now" :title="'×' + compression.current">
++        현재 압축 배율 {{ compression.locked ? "-" : "×" + compact(compression.current) }}
++      </small>
 +    </div>
 +    <div class="ops-heading">
 +      <div class="ops-main-heading"><h2>기본 연산기</h2><p>10개 설치 배율 ×{{ compact(buyMultiplier) }}</p><small v-if="!clock">틱레이트 {{ tickRate }} TPS</small></div>
 +    </div>
 +    <div v-if="continuum" class="ops-price-guide">
-+      <p>연속 연산 · 참고 단가</p>
++      <p>연속 연산 · 구매 수는 보유 파괴력으로 자동 계산</p>
 +    </div>
 +    <div
 +      class="ops-labels"
 +      aria-hidden="true"
 +    >
-+      <span>연산기 / 배율</span><span>보유량</span><span :title="starterAvailable ? '기폭기 한 개 또는 최대 구매로 시작' : '10개마다 단가 변경'">{{ continuum ? "참고 단가" : "구매 비용" }}</span>
++      <span>연산기 / 배율</span><span>보유량</span><span :title="starterAvailable ? '기폭기 한 개 또는 최대 구매로 시작' : '10개마다 단가 변경'">{{ continuum ? "연속 구매" : "구매 비용" }}</span>
 +    </div>
 +    <ol class="ops-rows">
 +      <!-- A tap anywhere on a row buys (owner 2026-12-21); the signal trace box is gone. -->
@@ -10363,8 +10410,9 @@ index 0000000000000000000000000000000000000000..8cbe0ffd05d78f978100d8223ab9ddd8
 +            <small>{{ r.lockReason }}</small>
 +          </template>
 +          <template v-else>
-+            <b :title="r.price">{{ r.priceShort }}</b>
-+            <small v-if="continuum">참고 단가 · {{ r.unit }}</small>
++            <b v-if="continuum" :title="'연속 구매 ' + r.continuumCount">연속 {{ compact(r.continuumCount) }}</b>
++            <b v-else :title="r.price">{{ r.priceShort }}</b>
++            <small v-if="continuum">연속 구매 · 자동</small>
 +            <small v-else>{{ r.quantity }}개 · {{ r.unit }}</small>
 +          </template>
 +        </button>
@@ -10590,6 +10638,7 @@ index 0000000000000000000000000000000000000000..8cbe0ffd05d78f978100d8223ab9ddd8
 +.ops-quick button{flex-shrink:1;user-select:none;touch-action:manipulation}
 +.ops-compress { display:grid; justify-items:center; gap:5px; margin:4px 0; }
 +.ops-compress > button { width:min(100%,232px); }
++.ops .ops-compress-now { font-size:11px; line-height:14px; white-space:nowrap; }
 +@media(max-width: 360px) {
 +  .ops-labels, .ops-row { gap: 4px; padding-inline: 4px; }
 +  .ops-row button, .ops-clock-top small { font-size: 11px; }
@@ -10610,10 +10659,10 @@ index 0000000000000000000000000000000000000000..8cbe0ffd05d78f978100d8223ab9ddd8
 +</style>
 diff --git a/src/components/own-game/OwnGameShell.vue b/src/components/own-game/OwnGameShell.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..fca28a5201a1c6a22f87627f156915f3334109f2
+index 0000000000000000000000000000000000000000..4f8a82ec6e8b743138b6c4c54a4eeb82c505b959
 --- /dev/null
 +++ b/src/components/own-game/OwnGameShell.vue
-@@ -0,0 +1,917 @@
+@@ -0,0 +1,972 @@
 +<script>
 +import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import OperationsPanel from "./OperationsPanel";
@@ -10633,11 +10682,13 @@ index 0000000000000000000000000000000000000000..fca28a5201a1c6a22f87627f156915f3
 +import StageProgress from "./StageProgress";
 +import { beginProcessReality, getRealityProps, isInCelestialReality } from "@/core/reality";
 +import { getTachyonGain } from "@/core/dilation";
++import { DC } from "@/core/constants";
 +import { END_STATE_MARKERS } from "@/core/celestials/pelle/game-end";
 +import { partitionResources, resourcesForPanel } from "@/own-game/resource-summary.mjs";
 +import { compactLiveValue } from "@/own-game/layout-number.mjs";
 +import { fitNumbers } from "@/own-game/fit-numbers.mjs";
 +import { createReserve, createSteady } from "@/own-game/steady.mjs";
++import { holeState, pauseLabel, pulseAvailable } from "@/own-game/black-hole-status.mjs";
 +import { STORY, storyIntroDue, markStorySeen } from "@/own-game/story.mjs";
 +import { RESOURCE_SOURCES } from "@/own-game/resource-rates.mjs";
 +import { productionMeter } from "@/own-game/production-meter.mjs";
@@ -10703,7 +10754,7 @@ index 0000000000000000000000000000000000000000..fca28a5201a1c6a22f87627f156915f3
 +      tab: isDemoShopLane ? "store" : (hasReviewWorld ? "worlds" : lane === "escape-review" ? "lab" : "operations"),
 +      selectedSub: isDemoShopLane ? "store" : (hasReviewWorld ? "core" : lane === "escape-review" ? "lab" : "operations"),
 +      lane, laneSpeed, energy: "–", escapePoints: "0", escaped: false,
-+      prestigeTiles: [], runStatus: "", sawEscapeTile: false,
++      prestigeTiles: [], runStatus: "", sawEscapeTile: false, holeRow: null,
 +      state: loadWorld(), hasSaveError: false, production: "0", entryCount: "0", resources: [], pauseReason: "", continuum: false, continuumAvailable: false, nativeEnded: false, trialActive: false, activeAutoResets: "",
 +      lastPanels: {}, createOpen: false, createLaw: "burst", createFocus: "signal", protocol: "burst", power: 50, notice: "", offline: false, protocols: PROTOCOLS,
 +      focuses: FOCUSES, targets: TARGETS, destinations: DESTINATIONS,
@@ -10952,11 +11003,11 @@ index 0000000000000000000000000000000000000000..fca28a5201a1c6a22f87627f156915f3
 +      const tiles = [];
 +      // A tile that is shown available keeps its last text for a quarter second when the state drops for a tick
 +      // (fast automatic resets flipped it many times a second); a click still checks the real state.
-+      const add = (id, label, value, available, title = "", shardRate = "", nextShardRate = "") => {
++      const add = (id, label, value, available, title = "", shardRate = "", nextShardRate = "", detail = "") => {
 +        const real = Boolean(available && !closed);
 +        const prev = this.prestigeTiles.find(t => t.id === id);
 +        if (this.steadyTiles(`tile-${id}`, real) && !real && prev?.available) tiles.push({ ...prev });
-+        else tiles.push({ id, label, value, available: real, title, shardRate, nextShardRate });
++        else tiles.push({ id, label, value, available: real, title, shardRate, nextShardRate, detail });
 +      };
 +      if (!showTranscend && player.break) {
 +        const next = InfinityDimensions.next();
@@ -10992,17 +11043,59 @@ index 0000000000000000000000000000000000000000..fca28a5201a1c6a22f87627f156915f3
 +          this.compact(formatWallet(Pelle.nextRealityShardGain, 2, 2)) + "/s");
 +      } else if (PlayerProgress.realityUnlocked() || TimeStudy.reality.isBought) {
 +        const ready = isRealityAvailable();
++        // As the engine's reality button: projected cores (amplified realities included, capped), cores per
++        // real minute of this reality, and the seal level with its progress to the next level.
++        let gained = DC.D0;
++        let detail = "";
++        if (ready) {
++          gained = MachineHandler.gainedRealityMachines.times(simulatedRealityCount(false) + 1)
++            .clampMax(MachineHandler.hardcapRM).clampMax(MachineHandler.distanceToRMCap);
++          const minutes = Time.thisRealityRealTime.totalMinutes;
++          const perMinute = gained.lt(Number.MAX_VALUE) && minutes > 0
++            ? `${this.compact(formatWallet(gained.divide(minutes), 2, 2))} 핵/분` : "";
++          let level = getGlyphLevelInputs().actualLevel;
++          if (!Number.isFinite(level)) level = 0;
++          const shown = gainedGlyphLevel().actualLevel;
++          const toNext = shown >= 10000 ? "" : ` · 다음 ${formatPercents(Math.min(level - Math.floor(level), 0.999), 1)}`;
++          detail = [perMinute, `인장 레벨 ${formatInt(shown)}${toNext}`].filter(Boolean).join(" · ");
++        }
 +        add("reality", ready ? "초신성 시 획득" : "초신성",
-+          ready ? this.compact(formatWallet(MachineHandler.gainedRealityMachines, 2, 0)) + " 핵" : "", ready,
-+          "초신성 진입");
++          ready ? this.compact(formatWallet(gained, 2, 0)) + " 핵" : "", ready,
++          "초신성 진입", "", "", detail);
 +      }
++      this.updateHoleRow();
 +      this.runStatus = Pelle.isDoomed ? player.dilation.active ? "Armageddon 현실 · 시간 붕괴" : "Armageddon 현실" :
 +        player.dilation.active ? "시간 붕괴 중" : "";
 +      if (tiles.length !== this.prestigeTiles.length ||
-+          tiles.some((t, i) => ["id", "label", "value", "available", "title", "shardRate", "nextShardRate"]
++          tiles.some((t, i) => ["id", "label", "value", "available", "title", "shardRate", "nextShardRate", "detail"]
 +            .some(k => t[k] !== this.prestigeTiles[i]?.[k]))) {
 +        this.prestigeTiles = tiles;
 +      }
++    },
++    // Compact black hole line under the reward tiles, on every tab: both holes with their timers, pause and pulse.
++    updateHoleRow() {
++      if (!BlackHoles.areUnlocked || Pelle.isDoomed || Laitela.isRunning || this.nativeEnded) {
++        if (this.holeRow) this.holeRow = null;
++        return;
++      }
++      const holes = BlackHoles.list.filter(b => b.isUnlocked).map(b => {
++        const state = holeState(b);
++        return { id: b.id, active: state.active, text: state.short };
++      });
++      const row = { holes, pause: pauseLabel().replace("블랙홀 ", ""), pulse: pulseAvailable(),
++        pulsing: Boolean(player.celestials.enslaved.isAutoReleasing) };
++      if (JSON.stringify(row) !== JSON.stringify(this.holeRow)) this.holeRow = row;
++    },
++    toggleHolePause() {
++      if (this.nativeEnded || GameEnd.creditsEverClosed || !BlackHoles.areUnlocked || Laitela.isRunning) return;
++      BlackHoles.togglePause();
++      if (BlackHoles.arePaused) player.celestials.enslaved.isAutoReleasing = false;
++      this.update();
++    },
++    toggleHolePulse() {
++      if (this.nativeEnded || GameEnd.creditsEverClosed || !pulseAvailable()) return;
++      player.celestials.enslaved.isAutoReleasing = !player.celestials.enslaved.isAutoReleasing;
++      this.update();
 +    },
 +    arm(key, action) { armOrRun(this, key, action); },
 +    commitPrestige(id) {
@@ -11329,8 +11422,19 @@ index 0000000000000000000000000000000000000000..fca28a5201a1c6a22f87627f156915f3
 +          </template>
 +          <template v-else>
 +            <strong>{{ tile.value }}</strong><span>{{ tile.label }}</span>
++            <small v-if="tile.id === 'reality'" class="own-prestige-detail" :title="tile.detail">{{ tile.detail || "\u00a0" }}</small>
 +          </template>
 +        </button>
++      </div>
++      <div v-if="holeRow" class="own-hole-row" aria-label="블랙홀 상태">
++        <p class="own-hole-row__states">
++          <span v-for="hole in holeRow.holes" :key="hole.id" :data-active="String(hole.active)">
++            <i aria-hidden="true" />{{ hole.id }}번 {{ hole.text }}
++          </span>
++        </p>
++        <button type="button" class="own-hole-row__pause" @click="toggleHolePause">{{ holeRow.pause }}</button>
++        <button v-if="holeRow.pulse" type="button" class="own-hole-row__pulse" :aria-pressed="String(holeRow.pulsing)"
++                @click="toggleHolePulse">방출 {{ holeRow.pulsing ? "켜짐" : "꺼짐" }}</button>
 +      </div>
 +      <p v-if="runStatus" class="own-run-status">{{ runStatus }}</p>
 +      <!-- One summary layout at every width (owner 2026-12-21): label | value | rate on a shared grid. When any value
@@ -15117,13 +15221,14 @@ index 0000000000000000000000000000000000000000..7888aa58f151119f3955d747ad360518
 +</style>
 diff --git a/src/components/own-game/SealPanels.vue b/src/components/own-game/SealPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..05511b74bd61833e3926f960e5587f07fe14b02d
+index 0000000000000000000000000000000000000000..23ddcafdd70fa95f74410021364d5e4a63caef70
 --- /dev/null
 +++ b/src/components/own-game/SealPanels.vue
-@@ -0,0 +1,1131 @@
+@@ -0,0 +1,1148 @@
 +<script>
 +import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import { createSteady } from "@/own-game/steady.mjs";
++import { holeState, holeDuration, secondHoleDetail, pauseLabel, pulseAvailable, PERMANENT_UPTIME } from "@/own-game/black-hole-status.mjs";
 +import ProtocolMark from "./ProtocolMark";
 +import PerkCircuit from "./PerkCircuit";
 +import { perkEffect } from "@/own-game/perk-effects.mjs";
@@ -15357,11 +15462,23 @@ index 0000000000000000000000000000000000000000..05511b74bd61833e3926f960e5587f07
 +        gameRelease: es.stored > 0 && Enslaved.canRelease(false),
 +        realRelease: Enslaved.canAmplify, excited: Enslaved.boostReality, ratio: Enslaved.realityBoostRatio,
 +        offline: es.autoStoreReal, autoRelease: Enslaved.isAutoReleasing,
-+        autoPulse: Ra.unlocks.autoPulseTime.canBeApplied && !BlackHoles.areNegative,
-+        devices: devices.map(b => ({
-+          id: b.id, status: this.bufferStatus(b), active: available && !BlackHoles.arePaused && b.isActive,
-+          uptime: formatPercents(b.dutyCycle, 3), items: this.bufferItems(b),
-+        })),
++        autoPulse: pulseAvailable(), pauseText: pauseLabel(),
++        permanentAt: formatPercents(PERMANENT_UPTIME, 2),
++        devices: devices.map(b => {
++          const state = holeState(b);
++          return {
++            id: b.id, status: state.text, kind: state.kind, active: available && state.active,
++            permanent: state.permanent, uptime: formatPercents(b.dutyCycle, 3),
++            cycle: state.permanent ? "" : `${holeDuration(b.interval)} 대기 · ${holeDuration(b.duration)} 가동 · ${formatX(b.power, 2, 2)} 속도`,
++            items: this.bufferItems(b),
++          };
++        }),
++        second: BlackHoles.areUnlocked && !BlackHole(2).isUnlocked ? {
++          bought: RealityUpgrade(20).isBought,
++          days: formatFloat(Time.timeSinceBlackHole.totalDays, 1),
++          cost: this.formatted(RealityUpgrade(20).cost),
++        } : null,
++        secondDetail: BlackHole(2).isUnlocked ? secondHoleDetail() : "",
 +      };
 +    },
 +    bufferPauseModes(devices) {
@@ -15370,18 +15487,6 @@ index 0000000000000000000000000000000000000000..05511b74bd61833e3926f960e5587f07
 +      if (devices.some(b => b.id === 1 && !b.isPermanent)) modes.push({ id: PAUSE_BEFORE_BH1, label: "1번 가동 전" });
 +      if (devices.some(b => b.id === 2 && !b.isPermanent)) modes.push({ id: PAUSE_BEFORE_BH2, label: "2번 가동 전" });
 +      return modes;
-+    },
-+    bufferStatus(device) {
-+      if (Laitela.isRunning) return "현재 시험에서 정지";
-+      if (BlackHoles.areNegative) return "역가속 중";
-+      if (Enslaved.isAutoReleasing) return "자동 방출 중";
-+      if (Enslaved.isStoringGameTime) return "시간 저장 중";
-+      const remaining = device.timeToNextStateChange;
-+      const time = remaining >= 60 && Number.isFinite(remaining) ? TimeSpan.fromSeconds(remaining).toStringShort(true) :
-+        bufferDuration(Number.isFinite(remaining) ? Math.max(0, remaining) : 0);
-+      if (BlackHoles.arePaused) return device.isPermanent ? "일시정지" : `일시정지 · ${time} 남음`;
-+      if (device.isPermanent) return "상시 가동";
-+      return device.isActive ? `가동 중 · 종료까지 ${time}` : `대기 중 · 가동까지 ${time}`;
 +    },
 +    bufferItems(b) {
 +      const values = [
@@ -15989,23 +16094,36 @@ index 0000000000000000000000000000000000000000..05511b74bd61833e3926f960e5587f07
 +          <p>첫 블랙홀은 1시간마다 10초 동안 게임 속도를 180배로 높입니다.</p>
 +        </div>
 +        <div v-else class="sp-hole-actions">
-+          <button type="button" @click="bufferAction('pause')">{{ buffer.paused ? "블랙홀 재개" : "블랙홀 일시정지" }}</button>
++          <button type="button" @click="bufferAction('pause')">{{ buffer.pauseText }}</button>
 +          <button v-if="buffer.autoPause" type="button" @click="bufferAction('auto-pause')">
 +            자동 일시정지: {{ buffer.pauseMode }}
 +          </button>
++          <button v-if="buffer.autoPulse" type="button" :aria-pressed="String(buffer.autoRelease)" @click="bufferAction('pulse')">
++            자동 방출 {{ buffer.autoRelease ? "켜짐" : "꺼짐" }}
++          </button>
 +        </div>
 +        <template v-if="buffer.devices.length">
-+          <article v-for="device in buffer.devices" :key="device.id" class="sp-hole-device">
++          <article v-for="device in buffer.devices" :key="device.id" class="sp-hole-device" :data-kind="device.kind">
 +            <p class="sp-hole-state" :data-active="String(device.active)">
-+              <b>{{ device.id }}번 블랙홀</b> · {{ device.status }}
++              <i class="sp-hole-dot" aria-hidden="true" /><b>{{ device.id }}번 블랙홀</b> · {{ device.status }}
 +            </p>
-+            <small>가동률 <b>{{ device.uptime }}</b> · 99.99%부터 상시 가동</small>
++            <small v-if="device.cycle" class="sp-hole-cycle">{{ device.cycle }}</small>
++            <small>가동률 <b>{{ device.uptime }}</b> · {{ device.permanent ? "상시 가동 중" : buffer.permanentAt + "를 넘으면 상시 가동" }}</small>
++            <small v-if="device.id === 2 && buffer.secondDetail" class="sp-hole-rule">
++              {{ buffer.secondDetail }} 2번의 타이머는 1번이 가동하는 동안에만 흐릅니다.
++            </small>
 +            <div class="sp-device-parts">
 +              <button v-for="unit in device.items" :key="unit.key" type="button" class="sp-buy"
 +                      :disabled="!unit.available || !buffer.available" @click="bufferAction('buy', device.id, unit.key)">
 +                <b>{{ unit.name }}</b><span>현재 {{ unit.value }}</span><small>가격 {{ unit.cost }} 초신성 핵</small>
 +              </button>
 +            </div>
++          </article>
++          <article v-if="buffer.second" class="sp-hole-device sp-hole-locked" data-kind="locked">
++            <p class="sp-hole-state"><i class="sp-hole-dot" aria-hidden="true" /><b>2번 블랙홀</b> · 잠김</p>
++            <small>{{ buffer.second.bought ? "해금됨" : "초신성 강화 20번 구매로 해금 · 가격 " + buffer.second.cost + " 초신성 핵" }}</small>
++            <small v-if="!buffer.second.bought">조건: 블랙홀 해금 후 누적 플레이 100일 · 현재 {{ buffer.second.days }}일</small>
++            <small>2번은 1번이 가동하는 동안에만 타이머가 흐르고 그때만 가동합니다.</small>
 +          </article>
 +          <button type="button" class="sp-hole-max" :disabled="!buffer.canMax" @click="bufferAction('max')">
 +            블랙홀 최대 구매
@@ -16018,9 +16136,6 @@ index 0000000000000000000000000000000000000000..05511b74bd61833e3926f960e5587f07
 +          <h3>게임 시간</h3><strong>{{ buffer.game }}</strong>
 +          <button type="button" :disabled="!buffer.canAdjustGame" @click="bufferAction('game')">{{ buffer.gameStore ? '저장 중단' : '게임 시간 저장' }}</button>
 +          <button type="button" :disabled="!buffer.gameRelease" @click="bufferAction('release')">연산계에 방출</button>
-+          <button v-if="buffer.autoPulse" type="button" @click="bufferAction('pulse')">
-+            자동 방출 {{ buffer.autoRelease ? '켜짐' : '꺼짐' }}
-+          </button>
 +        </article>
 +        <article class="sp-card sp-detail">
 +          <h3>실제 시간</h3><strong>{{ buffer.real }}</strong><small>최대 {{ buffer.realCap }}</small>
@@ -16135,6 +16250,12 @@ index 0000000000000000000000000000000000000000..05511b74bd61833e3926f960e5587f07
 +.sp-hole-device { width:min(100%,600px); }
 +.sp-hole-state { margin:0 0 3px; font-size:clamp(12px,3.5vw,16px); color:#d9dfdc; }
 +.sp-hole-state[data-active="true"] { color:#a7e7ae; }
++.sp-hole-dot { display:inline-block; width:8px; height:8px; margin-right:5px; border:1px solid currentColor;
++  border-radius:50%; vertical-align:1px; }
++.sp-hole-state[data-active="true"] .sp-hole-dot { background:currentColor; }
++.sp-hole-device > small { display:block; }
++.sp-hole-cycle, .sp-hole-rule { margin-top:2px; }
++.sp-hole-locked { padding:6px; border:1px dashed #56715d; border-radius:6px; }
 +.sp-hole-device > small { font-size:11px; color:#c7cec8; }
 +.sp[data-seal-panel="buffer"] .sp-device-parts .sp-buy { display:grid; align-content:center; gap:3px;
 +  min-height:70px; padding:4px; font-size:clamp(10px,2.8vw,14px); line-height:1.18; background:#233b28; color:#e1eee1; }
@@ -30601,10 +30722,10 @@ index 60d2c357b8a4a22e732fd938ef2e35c1ffcee301..3ef21a05b47c581ffd895936bd554fb2
    }
  
 diff --git a/src/core/format.js b/src/core/format.js
-index 98f723ea5c2691dc4206a356ee61e8a6df35000f..5d4429c8b2069a9819e7683ee33b1d7f0d5bf829 100644
+index 98f723ea5c2691dc4206a356ee61e8a6df35000f..68c63024072d699e071f065beb2330809b1f4c7c 100644
 --- a/src/core/format.js
 +++ b/src/core/format.js
-@@ -6,13 +6,38 @@ function isEND() {
+@@ -6,16 +6,46 @@ function isEND() {
    return player.celestials.pelle.doomed && Math.random() < threshold;
  }
  
@@ -30637,22 +30758,33 @@ index 98f723ea5c2691dc4206a356ee61e8a6df35000f..5d4429c8b2069a9819e7683ee33b1d7f
 +  return Notations.current.format(value, Notations.current.isPainful ? places : Math.max(places, 2), placesUnder1000, 3);
  };
  
++// Size checks never turn a Decimal into a JS number: above 1.8e308 that would be Infinity.
++function atLeast(value, limit) {
++  return typeof value === "number" ? Math.abs(value) >= limit : Decimal.fromValue_noAlloc(value).abs().gte(limit);
++}
++
  window.formatInt = function formatInt(value) {
    if (isEND()) return "END";
-+  const big = typeof value === "number" ? Math.abs(value) >= 1e8 : Decimal.fromValue_noAlloc(value).abs().gte(1e8);
++  const big = atLeast(value, 1e8);
 +  if (big && !Notations.current.isPainful) return format(value, 2, 0);
    // Suppress painful formatting for Standard because it's the most commonly used and arguably "least painful"
    // of the painful notations. Prevents numbers like 5004 from appearing imprecisely as "5.00 K" for example
-   if (Notations.current.isPainful && Notations.current.name !== "Standard") {
-@@ -23,6 +48,7 @@ window.formatInt = function formatInt(value) {
+-  if (Notations.current.isPainful && Notations.current.name !== "Standard") {
++  if ((Notations.current.isPainful && Notations.current.name !== "Standard") || (big && typeof value !== "number")) {
+     return format(value, 2);
+   }
+   return formatWithCommas(typeof value === "number" ? value.toFixed(0) : value.toNumber().toFixed(0));
+@@ -23,14 +53,17 @@ window.formatInt = function formatInt(value) {
  
  window.formatFloat = function formatFloat(value, digits) {
    if (isEND()) return "END";
-+  if (!Notations.current.isPainful && Math.abs(Number(value)) >= 1e8) return format(value, 2, digits);
++  if (!Notations.current.isPainful && atLeast(value, 1e8)) return format(value, 2, digits);
    if (Notations.current.isPainful) {
      return format(value, Math.max(2, digits), digits);
    }
-@@ -31,6 +57,8 @@ window.formatFloat = function formatFloat(value, digits) {
+-  return formatWithCommas(value.toFixed(digits));
++  return formatWithCommas((typeof value === "number" ? value : Decimal.fromValue_noAlloc(value).toNumber()).toFixed(digits));
+ };
  
  window.formatPostBreak = function formatPostBreak(value, places, placesUnder1000) {
    if (isEND()) return "END";
@@ -30661,7 +30793,7 @@ index 98f723ea5c2691dc4206a356ee61e8a6df35000f..5d4429c8b2069a9819e7683ee33b1d7f
    const notation = Notations.current;
    // This is basically just a copy of the format method from notations library,
    // with the pre-break case removed.
-@@ -53,9 +81,10 @@ window.formatPostBreak = function formatPostBreak(value, places, placesUnder1000
+@@ -53,9 +86,10 @@ window.formatPostBreak = function formatPostBreak(value, places, placesUnder1000
        : notation.formatUnder1000(number, placesUnder1000);
    }
  
@@ -31052,6 +31184,24 @@ index 1ff3c1a98d15f12ecbfa194f46129c58831d0336..82d5549698b650afd5a03180c7bdb623
    return ipMult;
  }
  
+diff --git a/src/core/notations.js b/src/core/notations.js
+index 7d16b67bb6713a0afff71fa6ab7480c0c8fcd05e..1ab3d576157b80975a436451c223efbd0ee3f78b 100644
+--- a/src/core/notations.js
++++ b/src/core/notations.js
+@@ -81,7 +81,12 @@ export const Notations = {
+   }
+ };
+ 
+-ADNotations.Settings.isInfinite = decimal => ui.formatPreBreak && decimal.gte(Decimal.NUMBER_MAX_VALUE);
++// Numbers at or above 1.8e308 read "Infinite" only before infinity was ever broken. The engine also did this inside
++// normal challenges after breaking, which printed every large value (core caps, BP, costs) as "Infinite" during
++// a challenge; antimatter there is capped at 1.8e308 anyway (owner report, 2026-12-21: "초신성 핵 상한 Infinite"
++// during a challenge in Armageddon). Display only.
++ADNotations.Settings.isInfinite = decimal => ui.formatPreBreak && !PlayerProgress.hasBroken() &&
++  decimal.gte(Decimal.NUMBER_MAX_VALUE);
+ 
+ EventHub.logic.on(GAME_EVENT.GAME_TICK_AFTER, () => {
+   ui.formatPreBreak = !PlayerProgress.hasBroken() || (NormalChallenge.isRunning && !Enslaved.isRunning);
 diff --git a/src/core/notify.js b/src/core/notify.js
 index 0b9e7a875921b5c3d957c6780e452115142ff869..50ceead8446a825df8a3d67a13057112fdb3e7cb 100644
 --- a/src/core/notify.js
@@ -37608,6 +37758,84 @@ index 0000000000000000000000000000000000000000..73cf1cc6e2d2503fcb96f7ae20ce912b
 +      pet.memories = 1e9;
 +    }
 +  }
++}
+diff --git a/src/own-game/black-hole-status.mjs b/src/own-game/black-hole-status.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..07cd1ac49eabbe2235d8074108b72bd0325d0fab
+--- /dev/null
++++ b/src/own-game/black-hole-status.mjs
+@@ -0,0 +1,72 @@
++// Black hole state as text for the panel and the header row. Reads the engine's own black hole objects only; it
++// never changes them. Wording is ours (Korean); the facts are the engine's: state and time to the next change,
++// hole 2 runs only while hole 1 is active, permanent at 99.99% uptime, the three rebuyable upgrades.
++
++export const PERMANENT_UPTIME = 0.9999;
++
++export function holeDuration(seconds) {
++  const s = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
++  if (s >= 86400) return `${formatFloat(s / 86400, 2)}일`;
++  if (s >= 3600) return `${formatFloat(s / 3600, 2)}시간`;
++  if (s >= 60) return `${formatFloat(s / 60, 2)}분`;
++  return `${formatFloat(s, 1)}초`;
++}
++
++// Shared run-wide state that stops or replaces the normal active/inactive cycle.
++function globalState() {
++  if (Laitela.isRunning) return { kind: "stopped", text: "현재 시험에서 정지" };
++  if (Enslaved.isAutoReleasing) return { kind: "pulse", text: "자동 방출 중" };
++  if (Enslaved.isStoringGameTime) return { kind: "charge", text: "시간 저장 중" };
++  if (BlackHoles.areNegative) return { kind: "inverted", text: "역가속 중" };
++  if (BlackHoles.arePaused) return { kind: "paused", text: "일시정지" };
++  return null;
++}
++
++// One hole: { id, unlocked, active, permanent, kind, text (long), short (header), uptime }.
++export function holeState(hole) {
++  const id = hole.id;
++  if (!hole.isUnlocked) return { id, unlocked: false, active: false, permanent: false, kind: "locked", text: "잠김", short: "잠김" };
++  const uptime = hole.dutyCycle;
++  const permanent = hole.isPermanent;
++  const shared = globalState();
++  if (shared) {
++    return { id, unlocked: true, active: false, permanent, kind: shared.kind, text: shared.text, short: shared.text, uptime };
++  }
++  if (permanent) return { id, unlocked: true, active: true, permanent, kind: "permanent", text: "상시 가동", short: "상시", uptime };
++  const time = holeDuration(hole.timeToNextStateChange);
++  return hole.isActive
++    ? { id, unlocked: true, active: true, permanent, kind: "active", text: `가동 중 · ${time} 뒤 멈춤`, short: `가동 ${time}`, uptime }
++    : { id, unlocked: true, active: false, permanent, kind: "idle", text: `대기 중 · ${time} 뒤 가동`, short: `대기 ${time}`, uptime };
++}
++
++// The engine's hole 2 summary: when hole 2 runs next, given that its timer moves only while hole 1 is active.
++export function secondHoleDetail() {
++  const one = BlackHole(1);
++  const two = BlackHole(2);
++  if (!two.isUnlocked || BlackHoles.arePermanent) return "";
++  const oneLeft = one.timeWithPreviousActiveToNextStateChange;
++  const twoLeft = two.timeWithPreviousActiveToNextStateChange;
++  if (one.isActive && two.isActive) return `2번이 앞으로 ${holeDuration(Math.min(oneLeft, twoLeft))} 동안 가동합니다.`;
++  if (one.isActive && twoLeft < oneLeft) {
++    return `1번이 멈추기 전에 2번이 ${holeDuration(Math.min(oneLeft - twoLeft, two.duration))} 동안 가동합니다.`;
++  }
++  if (one.isActive || twoLeft > one.duration) {
++    const cycles = one.isActive ? Math.floor((twoLeft - oneLeft) / one.duration) + 1 : Math.floor(twoLeft / one.duration);
++    return `2번은 1번이 ${formatInt(cycles)}번 더 가동한 뒤에 가동합니다.`;
++  }
++  if (two.isCharged) return `2번은 다음에 1번과 함께 ${holeDuration(Math.min(one.duration, twoLeft))} 동안 가동합니다.`;
++  return `2번은 1번 가동 ${holeDuration(twoLeft)} 뒤부터 ` +
++    `${holeDuration(Math.min(one.duration - twoLeft, two.duration))} 동안 가동합니다.`;
++}
++
++// Text of the pause button, following BlackHoles.togglePause: it inverts instead of pausing when the inversion
++// setting is below 1 (outside the Laitela run).
++export function pauseLabel() {
++  const inverts = player.blackHoleNegative < 1 && !Laitela.isRunning;
++  if (BlackHoles.arePaused) return inverts ? "역가속 해제" : "블랙홀 재개";
++  return inverts ? "블랙홀 역가속" : "블랙홀 일시정지";
++}
++
++export function pulseAvailable() {
++  return Boolean(Ra.unlocks.autoPulseTime.canBeApplied && !BlackHoles.areNegative);
 +}
 diff --git a/src/own-game/breakdown-shares.mjs b/src/own-game/breakdown-shares.mjs
 new file mode 100644
