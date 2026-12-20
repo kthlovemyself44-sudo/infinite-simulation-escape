@@ -10889,7 +10889,7 @@ index 0000000000000000000000000000000000000000..06d86e5048360ca4bb8ee0173575eed3
 +</style>
 diff --git a/src/components/own-game/OwnGameShell.vue b/src/components/own-game/OwnGameShell.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..f60a1389d1db78f99e7473b0fadef17a587e48da
+index 0000000000000000000000000000000000000000..9a31accc52393ae4986a65559b80f45a312bf5f8
 --- /dev/null
 +++ b/src/components/own-game/OwnGameShell.vue
 @@ -0,0 +1,990 @@
@@ -10948,7 +10948,7 @@ index 0000000000000000000000000000000000000000..f60a1389d1db78f99e7473b0fadef17a
 +  clock: "M5 3h10 M5 17h10 M6 3c0 3 1 4 4 7-3 3-4 4-4 7 M14 3c0 3-1 4-4 7 3 3 4 4 4 7",
 +  explore: "M10 2l6 4v7l-6 5-6-5V6l6-4Z M10 7l3 3-3 3-3-3 3-3Z",
 +  store: "M3 8h14l-1 9H4L3 8Z M7 8V6a3 3 0 0 1 6 0v2",
-+  yggdrasil: "M10 14V6m0 4L5 6V3m5 7 5-4V3m-5 9-6-2m6 2 6-2m-6 4-4 4m4-4 4 4m-4-3v4",
++  yggdrasil: "M7 2h6v5H7z M10 7v4H5v2m5-2h5v2M2 13h6v5H2z M12 13h6v5h-6z",
 +};
 +const RESET_AUTOBUYERS = Object.freeze([
 +  ["bigCrunch","폭발"],["eternity","대폭발"],["reality","초신성"],
@@ -17835,10 +17835,10 @@ index 0000000000000000000000000000000000000000..c5626be237588722cf94325376a8b103
 +</style>
 diff --git a/src/components/own-game/YggdrasilCircuit.vue b/src/components/own-game/YggdrasilCircuit.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..f649bef47ebc658e85716e2b5536fe8bfb5b0b02
+index 0000000000000000000000000000000000000000..39debe6c45f661692038e851755fa80e2a6f734a
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilCircuit.vue
-@@ -0,0 +1,385 @@
+@@ -0,0 +1,391 @@
 +<script>
 +import { YGGDRASIL_CIRCUIT, YGGDRASIL_RESEARCH } from "@/own-game/yggdrasil-mock.mjs";
 +
@@ -17908,7 +17908,7 @@ index 0000000000000000000000000000000000000000..f649bef47ebc658e85716e2b5536fe8b
 +          y2 -= direction * 42;
 +        }
 +        const mid = (y1 + y2) / 2;
-+        return { ...link, d: `M ${x1} ${y1} C ${x1} ${mid}, ${x2} ${mid}, ${x2} ${y2}` };
++        return { ...link, d: `M ${x1} ${y1} V ${mid} H ${x2} V ${y2}` };
 +      });
 +    },
 +    modeHint() {
@@ -18075,10 +18075,10 @@ index 0000000000000000000000000000000000000000..f649bef47ebc658e85716e2b5536fe8b
 +</script>
 +
 +<template>
-+  <section class="ygg-circuit" aria-label="이그드라실 뿌리 회로" @pointermove="moveDrag" @pointerup="finishDrag($event)"
++  <section class="ygg-circuit" aria-label="이그드라실 회로" @pointermove="moveDrag" @pointerup="finishDrag($event)"
 +           @pointercancel="finishDrag($event, true)" @lostpointercapture="finishDrag($event, true)">
 +    <header class="yc-heading">
-+      <h2>뿌리 회로</h2>
++      <h2>회로</h2>
 +      <span class="yc-usage">{{ columns }}×{{ rows }}칸 · 사용 중 / 최대 <strong>{{ circuit.blocks.length }} / {{ limit }}</strong></span>
 +    </header>
 +    <div class="yc-tools" role="group" aria-label="회로 편집 도구">
@@ -18092,7 +18092,7 @@ index 0000000000000000000000000000000000000000..f649bef47ebc658e85716e2b5536fe8b
 +      <svg class="yc-lines" :viewBox="'0 0 ' + columns * size + ' ' + rows * size" aria-hidden="true">
 +        <defs>
 +          <marker id="yc-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
-+            <path d="M0 0L7 3.5L0 7Z" fill="#b8d593" />
++            <path d="M0 0L7 3.5L0 7Z" fill="#9ab7c2" />
 +          </marker>
 +        </defs>
 +        <path v-for="path in paths" :key="path.from + '-' + path.to" :d="path.d" marker-end="url(#yc-arrow)" />
@@ -18112,7 +18112,6 @@ index 0000000000000000000000000000000000000000..f649bef47ebc658e85716e2b5536fe8b
 +            <small v-else-if="cellValue(cell)">{{ cellValue(cell) }}</small>
 +          </span>
 +        </template>
-+        <span v-else class="yc-empty" aria-hidden="true" />
 +      </button>
 +    </div>
 +    <article class="yc-inspector" aria-label="선택한 블록">
@@ -18148,13 +18147,19 @@ index 0000000000000000000000000000000000000000..f649bef47ebc658e85716e2b5536fe8b
 +          <span aria-hidden="true">{{ isOpen(group) ? "−" : "+" }}</span>
 +        </button>
 +        <div v-show="isOpen(group)" class="yc-catalog">
-+          <button v-for="type in group.blocks" :key="type.id" type="button" class="yc-option" :data-type="type.id"
-+                  :data-family="type.family" :data-locked="String(!unlocked(type))"
-+                  :aria-pressed="String(!selectedBlock && chosenType === type.id)"
-+                  @click="chooseType(type, $event)" @pointerdown="startDrag($event, type)">
-+            <b>{{ type.name }}</b>
-+            <small v-if="!unlocked(type)">잠김 · {{ unlockLabel(type) }}</small>
-+          </button>
++          <article v-for="type in group.blocks" :key="type.id" class="yc-tile">
++            <h4 :id="'yc-type-' + type.id">{{ type.name }}</h4>
++            <button type="button" class="yc-option" :data-type="type.id"
++                    :data-family="type.family" :data-locked="String(!unlocked(type))"
++                    :aria-labelledby="'yc-type-' + type.id" :aria-describedby="'yc-detail-' + type.id"
++                    :aria-pressed="String(!selectedBlock && chosenType === type.id)"
++                    @click="chooseType(type, $event)" @pointerdown="startDrag($event, type)">
++              <span :id="'yc-detail-' + type.id">
++                {{ type.detail }}
++                <small v-if="!unlocked(type)">잠김 · {{ unlockLabel(type) }}</small>
++              </span>
++            </button>
++          </article>
 +        </div>
 +      </section>
 +    </section>
@@ -18167,36 +18172,35 @@ index 0000000000000000000000000000000000000000..f649bef47ebc658e85716e2b5536fe8b
 +.yc-heading h2,.yc-palette h3 { margin:0; color:var(--ygg-ink); }
 +.yc-heading h2 { font-size:clamp(17px,5vw,23px); }
 +.yc-usage { font-size:11px; color:var(--ygg-muted); text-align:right; white-space:nowrap; }
-+.yc-usage strong { display:inline-block; min-width:6.2ch; text-align:right; font-size:14px; color:#d5e9b4; }
++.yc-usage strong { display:inline-block; min-width:6.2ch; text-align:right; font-size:14px; color:#9ed2e3; }
 +.yc-tools { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
-+.yc-tools .ygg-control[aria-pressed="true"] { color:#e9f2d5; border-color:#91a974; background:#354238; }
++.yc-tools .ygg-control[aria-pressed="true"] { color:#c8edf5; border-color:#71aabd; background:#141c21; }
 +.yc-guidance { margin:0; min-height:18px; color:var(--ygg-muted); font-size:11px; line-height:1.4; }
 +.yc-board { position:relative; isolation:isolate; display:grid; grid-template-columns:repeat(var(--columns),minmax(0,1fr));
 +  grid-template-rows:repeat(var(--rows),minmax(0,1fr)); width:min(100%,490px); margin-inline:auto;
 +  aspect-ratio:var(--columns) / var(--rows); border:1px solid var(--ygg-edge);
-+  border-radius:6px; background:#191e1c; overflow:hidden; }
++  border-radius:4px; background:#1c1c22; overflow:hidden; }
 +.yc-lines { position:absolute; inset:0; width:100%; height:100%; z-index:2; pointer-events:none; }
-+.yc-lines > path { stroke:#b8d593; stroke-width:3.6px; stroke-linecap:round; fill:none; }
++.yc-lines > path { stroke:#9ab7c2; stroke-width:3.6px; fill:none; }
 +.yc-cell { position:static; display:grid; place-items:center; min-width:0; min-height:0;
-+  padding:2px; border:0; border-radius:0; box-shadow:inset -1px -1px #354037; background:transparent; color:#e1e8dd; }
++  padding:2px; border:0; border-radius:0; box-shadow:inset -1px -1px #36343e; background:transparent; color:#e9e6ee; }
 +.yc-cell[data-family] { touch-action:none; cursor:grab; }
-+.yc-cell[data-range="true"] { background:#414036; box-shadow:inset 0 0 0 1px #968a56; }
-+.yc-cell[data-target="true"] { background:#536042; box-shadow:inset 0 0 0 2px #bed590; }
-+.yc-empty { width:3px; height:3px; border-radius:50%; background:#535e55; }
-+.yc-chip,.yc-option { border:1px solid var(--block-edge,#69776c); border-radius:4px;
-+  background:var(--block-face,#27332c); color:var(--block-ink,#e6ebdf); }
++.yc-cell[data-range="true"] { background:#293949; box-shadow:inset 0 0 0 1px #679dad; }
++.yc-cell[data-target="true"] { background:#3b4557; box-shadow:inset 0 0 0 2px #a3c9db; }
++.yc-chip,.yc-option { border:1.5px solid var(--block-edge,#6b6771); border-radius:3px;
++  background:#121215; color:var(--block-ink,#e7e4eb); }
 +.yc-chip { position:relative; z-index:3; display:grid; place-content:center; gap:2px; padding:3px 2px;
 +  width:100%; height:81%; overflow:hidden; text-align:center; font-size:clamp(9px,2.58vw,13px); line-height:1.12; }
 +.yc-chip b { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; word-break:keep-all; }
 +.yc-chip small { color:inherit; font-size:0.85em; }
-+.yc-cell[aria-pressed="true"] .yc-chip,.yc-cell[data-link-source="true"] .yc-chip { box-shadow:0 0 0 2px #d0e4ab; }
-+.yc-cell[data-locked="true"] .yc-chip,.yc-option[data-locked="true"] { background:#26272a; color:#c3bac2; border-style:dashed; }
-+[data-family="sense"] { --block-edge:#608b83; --block-face:#294942; --block-ink:#e0f4ed; }
-+[data-family="logic"] { --block-edge:#8776af; --block-face:#3c3255; --block-ink:#eee4fa; }
-+[data-family="flow"] { --block-edge:#748fba; --block-face:#2b4158; --block-ink:#deedfa; }
-+[data-family="action"] { --block-edge:#a87462; --block-face:#4a302b; --block-ink:#f6e2d9; }
-+[data-family="boost"] { --block-edge:#aa9258; --block-face:#4b412b; --block-ink:#f7ebc4; }
-+[data-family="record"] { --block-edge:#88a271; --block-face:#35462e; --block-ink:#ebf2d8; }
++.yc-cell[aria-pressed="true"] .yc-chip,.yc-cell[data-link-source="true"] .yc-chip { box-shadow:0 0 0 2px #c7e5ef; }
++.yc-cell[data-locked="true"] .yc-chip,.yc-option[data-locked="true"] { background:#4a494e; color:#fff0f3; }
++[data-family="sense"] { --block-edge:#62a3a4; --block-ink:#b8e0df; }
++[data-family="logic"] { --block-edge:#9673c4; --block-ink:#d9bbed; }
++[data-family="flow"] { --block-edge:#748fba; --block-ink:#c4d9f6; }
++[data-family="action"] { --block-edge:#a65871; --block-ink:#e9b6c7; }
++[data-family="boost"] { --block-edge:#ba905d; --block-ink:#f2d3ac; }
++[data-family="record"] { --block-edge:#90939e; --block-ink:#dfe0e8; }
 +.yc-inspector { display:grid; gap:6px; min-height:64px; padding:7px 8px; border:1px solid var(--ygg-edge);
 +  border-radius:5px; background:var(--ygg-surface); }
 +.yc-info b { color:var(--block-ink,var(--ygg-ink)); }
@@ -18209,27 +18213,29 @@ index 0000000000000000000000000000000000000000..f649bef47ebc658e85716e2b5536fe8b
 +.yc-palette-head { display:grid; grid-template-columns:auto minmax(0,1fr) 3.6ch; align-items:center; gap:7px; font-size:12px; }
 +.yc-palette-head h3 { font-size:15px; }
 +.yc-palette-head output { text-align:right; white-space:nowrap; color:var(--ygg-muted); }
-+.yc-category { border:1px solid var(--block-edge); border-radius:5px; background:var(--ygg-surface); overflow:hidden; }
++.yc-category { border:1px solid var(--block-edge); border-radius:4px; background:var(--ygg-surface); overflow:hidden; }
 +.yc-category-title { display:flex; justify-content:space-between; gap:5px; width:100%; min-height:34px;
-+  padding:5px 8px; background:var(--block-face); color:var(--block-ink); border:0; text-align:left; font:inherit; font-weight:700; }
++  padding:5px 8px; background:#16151a; color:var(--block-ink); border:0; text-align:left; font:inherit; font-weight:700; }
 +.yc-category-title small { font-size:11px; font-weight:500; }
 +.yc-catalog { padding:5px; }
-+.yc-option { display:grid; gap:2px; place-content:center; min-height:38px; min-width:0; padding:4px;
-+  font:650 12px/1.18 system-ui,sans-serif; word-break:keep-all; overflow-wrap:anywhere; touch-action:none; }
-+.yc-option small { font-size:10px; color:inherit; }
++.yc-tile { display:grid; grid-template-rows:auto 1fr; gap:3px; min-width:0; text-align:center; }
++.yc-tile h4 { margin:0; color:var(--ygg-ink); font-size:12px; line-height:1.2; }
++.yc-option { display:grid; place-content:center; min-height:60px; min-width:0; padding:5px;
++  font:650 11px/1.24 system-ui,sans-serif; word-break:keep-all; overflow-wrap:anywhere; touch-action:none; }
++.yc-option small { display:block; margin-top:2px; font-size:10px; color:inherit; }
 +.yc-option[data-locked="true"] { touch-action:pan-y; }
-+.yc-option[aria-pressed="true"] { box-shadow:inset 0 0 0 1px #d0e4ab; }
-+.yc-cell:focus-visible,.yc-option:focus-visible,.yc-category-title:focus-visible { outline:2px solid #e8e8ab; outline-offset:-2px; }
++.yc-option[aria-pressed="true"] { box-shadow:inset 0 0 0 1px #c7e5ef; }
++.yc-cell:focus-visible,.yc-option:focus-visible,.yc-category-title:focus-visible { outline:2px solid #e1edf3; outline-offset:-2px; }
 +@media (max-width:760px) {
 +  .yc-fields :is(select,input),.yc-palette-head input { font-size:16px; }
 +}
 +</style>
 diff --git a/src/components/own-game/YggdrasilResearch.vue b/src/components/own-game/YggdrasilResearch.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..f80abf13054df3475b46df2e8e4a43175789458e
+index 0000000000000000000000000000000000000000..6d4d39baf8dccab337cb905b8a384631c5970944
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilResearch.vue
-@@ -0,0 +1,270 @@
+@@ -0,0 +1,274 @@
 +<script>
 +import { YGGDRASIL_CIRCUIT, YGGDRASIL_RESEARCH } from "@/own-game/yggdrasil-mock.mjs";
 +
@@ -18251,7 +18257,7 @@ index 0000000000000000000000000000000000000000..f80abf13054df3475b46df2e8e4a4317
 +    this.moved = false;
 +    this.blockClickUntil = 0;
 +  },
-+  data: () => ({ selected: nodes[0].id, scale: 0.64, x: 0, y: 0, width, height, states, message: "" }),
++  data: () => ({ selected: nodes[0].id, scale: 0.4, minScale: 0.4, x: 0, y: 0, width, height, states, message: "" }),
 +  computed: {
 +    bought() { return new Set(this.owned); },
 +    points() { return budget - this.owned.reduce((sum, id) => sum + (nodeById.get(id)?.cost ?? 0), 0); },
@@ -18272,22 +18278,26 @@ index 0000000000000000000000000000000000000000..f80abf13054df3475b46df2e8e4a4317
 +    edges() {
 +      return nodes.flatMap(node => node.requirements.flat().map(id => {
 +        const parent = nodeById.get(id);
-+        const split = (node.y + parent.y) / 2;
-+        return { id: `${id}-${node.id}`, path: `M ${parent.x} ${parent.y} C ${parent.x} ${split}, ${node.x} ${split}, ${node.x} ${node.y}`,
++        return { id: `${id}-${node.id}`, path: `M ${parent.x} ${parent.y} V ${parent.y + 25} L ${node.x} ${node.y - 25} V ${node.y}`,
 +          state: this.bought.has(id) ? (this.bought.has(node.id) ? "owned" : this.nodeState(node)) : "locked" };
 +      }));
 +    },
 +    statusText() {
 +      if (this.bought.has(this.selected)) return states.owned;
 +      if (this.forkTaken(this.node)) return "같은 갈림길에서 이미 하나를 골랐습니다.";
-+      if (!hasRequirements(this.node, this.bought)) return "아래에서 연결된 선행 연구를 구매해야 열립니다.";
++      if (!hasRequirements(this.node, this.bought)) return "연결된 선행 연구를 구매해야 열립니다.";
 +      if (this.points < this.node.cost) return "연구점이 부족합니다.";
 +      return states.ready;
 +    },
 +  },
 +  mounted() {
-+    this.showRoot();
-+    this.resize = new ResizeObserver(() => this.placeView(this.scale, this.x, this.y));
++    this.showAll();
++    this.resize = new ResizeObserver(() => {
++      const fit = this.scale <= this.minScale + 0.001;
++      this.minScale = this.fitScale();
++      if (fit || this.scale < this.minScale) this.showAll();
++      else this.placeView(this.scale, this.x, this.y);
++    });
 +    this.resize.observe(this.$refs.viewport);
 +  },
 +  beforeDestroy() { this.resize?.disconnect(); },
@@ -18325,21 +18335,19 @@ index 0000000000000000000000000000000000000000..f80abf13054df3475b46df2e8e4a4317
 +      this.x = bounds(box.clientWidth, width * scale, x);
 +      this.y = bounds(box.clientHeight, height * scale, y);
 +    },
-+    showRoot() {
++    fitScale() {
 +      const box = this.$refs.viewport;
-+      const scale = clamp(box.clientWidth / 545, 0.58, 0.9);
-+      this.placeView(scale, (box.clientWidth - width * scale) / 2, box.clientHeight - height * scale + 8);
++      return Math.min((box.clientWidth - 16) / width, (box.clientHeight - 12) / height);
 +    },
 +    showAll() {
-+      const box = this.$refs.viewport;
-+      const scale = Math.min((box.clientWidth - 20) / width, (box.clientHeight - 16) / height);
-+      this.placeView(scale, 0, 0);
++      this.minScale = this.fitScale();
++      this.placeView(this.minScale, 0, 0);
 +    },
 +    zoom(factor, before, after = before) {
 +      const box = this.$refs.viewport;
 +      const point = before ?? { x: box.clientWidth / 2, y: box.clientHeight / 2 };
 +      const end = after ?? point;
-+      const next = clamp(this.scale * factor, 0.24, 1.8);
++      const next = clamp(this.scale * factor, this.minScale, 1.8);
 +      const ratio = next / this.scale;
 +      this.placeView(next, end.x - (point.x - this.x) * ratio, end.y - (point.y - this.y) * ratio);
 +    },
@@ -18408,16 +18416,16 @@ index 0000000000000000000000000000000000000000..f80abf13054df3475b46df2e8e4a4317
 +<template>
 +  <section class="ygg-research" aria-label="이그드라실 연구">
 +    <header class="yr-heading">
-+      <h2>세계수 연구</h2>
++      <h2>연구</h2>
 +      <span class="yr-points">연구점 <strong>{{ points.toLocaleString("ko-KR") }}</strong></span>
 +      <button class="ygg-control" type="button" :disabled="!canReselect" @click="reselect">다시 고르기</button>
 +    </header>
 +    <div class="yr-tools" aria-label="연구 트리 보기">
-+      <button class="ygg-control" type="button" aria-label="축소" @click="zoom(1 / 1.2)">−</button>
-+      <output aria-label="확대 비율">{{ Math.round(scale * 100) }}%</output>
-+      <button class="ygg-control" type="button" aria-label="확대" @click="zoom(1.2)">+</button>
++      <label for="yr-zoom">확대</label>
++      <input id="yr-zoom" type="range" :min="Math.floor(minScale * 100)" max="180" :value="Math.round(scale * 100)"
++             @input="zoom(Number($event.target.value) / 100 / scale)">
++      <output for="yr-zoom" aria-label="확대 비율">{{ Math.round(scale * 100) }}%</output>
 +      <button class="ygg-control" type="button" @click="showAll">전체 보기</button>
-+      <button class="ygg-control" type="button" @click="showRoot">뿌리로</button>
 +    </div>
 +    <div ref="viewport" class="yr-viewport" tabindex="0" aria-label="연구 트리. 끌거나 방향키로 이동"
 +         @pointerdown="begin" @pointermove="move" @pointerup="end" @pointercancel="end"
@@ -18427,7 +18435,7 @@ index 0000000000000000000000000000000000000000..f80abf13054df3475b46df2e8e4a4317
 +          <path v-for="edge in edges" :key="edge.id" :d="edge.path" :data-state="edge.state" />
 +        </svg>
 +        <div v-for="branch in branches" :key="'fork-' + branch.fork" class="yr-fork"
-+             :data-chosen="branch.chosen" :style="{ left: branch.x + 'px', top: (branch.y - 34) + 'px' }">
++             :data-chosen="branch.chosen" :style="{ left: branch.x + 'px', top: (branch.y - 36) + 'px' }">
 +          갈림길 {{ branch.fork }} · 하나 선택
 +        </div>
 +        <button v-for="entry in visibleNodes" :key="entry.id" type="button" class="yr-node"
@@ -18435,8 +18443,9 @@ index 0000000000000000000000000000000000000000..f80abf13054df3475b46df2e8e4a4317
 +                :aria-label="entry.label + ' · ' + states[entry.state]" :aria-pressed="String(selected === entry.id)"
 +                :style="{ left: entry.x + 'px', top: entry.y + 'px' }"
 +                @click="selectNode(entry, $event)" @focus="revealOnKeyboard(entry, $event)">
++          <span class="yr-code" aria-hidden="true">{{ entry.code }}</span>
 +          <b>{{ entry.label }}</b>
-+          <span>{{ entry.state === "owned" ? "완료" : entry.cost + "점" }}<template v-if="entry.unlocks"> · 블록 {{ entry.unlocks }}</template></span>
++          <small>{{ entry.state === "owned" ? "구매 완료" : "비용 " + entry.cost + "점" }}<template v-if="entry.unlocks"> · 블록 {{ entry.unlocks }}</template></small>
 +        </button>
 +      </div>
 +    </div>
@@ -18465,44 +18474,45 @@ index 0000000000000000000000000000000000000000..f80abf13054df3475b46df2e8e4a4317
 +.yr-heading { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:6px; align-items:center; }
 +.yr-heading h2 { margin:0; color:var(--ygg-ink); font-size:clamp(17px,5vw,23px); }
 +.yr-points { color:var(--ygg-muted); font-size:11px; white-space:nowrap; }
-+.yr-points strong { display:inline-block; min-width:3.1ch; text-align:right; font-size:14px; color:#d6e9b4; }
-+.yr-tools { display:flex; gap:4px; align-items:center; justify-content:center; }
-+.yr-tools output { width:5ch; text-align:center; font-size:12px; color:var(--ygg-muted); }
-+.yr-tools button { min-width:34px; }
-+.yr-viewport { position:relative; block-size:clamp(375px,57dvh,610px); overflow:hidden; overflow:clip;
-+  touch-action:none; overscroll-behavior:contain; border:1px solid var(--ygg-edge); border-radius:6px; cursor:grab;
-+  background:radial-gradient(ellipse at 50% 83%, #243326 0%, #191e1c 48%, #151719 86%); }
++.yr-points strong { display:inline-block; min-width:3.1ch; text-align:right; font-size:14px; color:#d0aff5; }
++.yr-tools { display:grid; grid-template-columns:auto minmax(0,1fr) 4ch auto; gap:6px; align-items:center; }
++.yr-tools label,.yr-tools output { color:var(--ygg-muted); font-size:11px; }
++.yr-tools output { text-align:center; }
++.yr-tools input { width:100%; min-width:0; height:24px; margin:0; accent-color:#d65f8e; }
++.yr-viewport { position:relative; block-size:clamp(400px,62dvh,680px); overflow:hidden; overflow:clip;
++  touch-action:none; overscroll-behavior:contain; border-block:1px solid #39353e; cursor:grab; background:#1d1c21; }
 +.yr-viewport:active { cursor:grabbing; }
-+.yr-viewport:focus-visible, .yr-node:focus-visible { outline:2px solid #eff6cc; outline-offset:-2px; }
++.yr-viewport:focus-visible, .yr-node:focus-visible { outline:2px solid #efdaff; outline-offset:-2px; }
 +.yr-scene { position:absolute; left:0; top:0; transform-origin:0 0; user-select:none; }
 +.yr-lines { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
-+.yr-lines path { fill:none; stroke:#45514d; stroke-width:2.2px; }
-+.yr-lines path[data-state="owned"] { stroke:#87af73; stroke-width:3.6px; }
-+.yr-lines path[data-state="ready"] { stroke:#b8a66a; stroke-width:3.1px; }
-+.yr-fork { position:absolute; transform:translate(-50%,-50%); color:#d9c7e1; background:#282333;
-+  text-align:center; font-size:15px; font-weight:650; padding:2px 10px; border-radius:3px; pointer-events:none; }
-+.yr-fork[data-chosen="true"] { color:#b6d49d; }
-+.yr-node { position:absolute; width:119px; min-height:50px; transform:translate(-50%,-50%); display:grid;
-+  place-content:center; gap:2px; padding:4px; border:2px solid #535451; border-radius:5px; background:#292c2b;
-+  color:#c7cdca; font:650 16px/1.17 system-ui,sans-serif; text-align:center; word-break:keep-all; cursor:pointer; }
-+.yr-node span { font-size:13px; font-weight:550; }
-+.yr-node[data-state="ready"] { background:#3c3630; color:#f7e3ad; border-color:#b89d5f; }
-+.yr-node[data-state="owned"] { background:#35563c; color:#e3f3dc; border-color:#7ba76d; }
-+.yr-node[data-fork] { border-style:double; border-width:3px; }
-+.yr-node[aria-pressed="true"] { outline:2px solid #c7dfac; outline-offset:2px; }
++.yr-lines path { fill:none; stroke:#595760; stroke-width:4px; }
++.yr-lines path[data-state="owned"] { stroke:#a78fc5; }
++.yr-lines path[data-state="ready"] { stroke:#aaa0ba; }
++.yr-fork { position:absolute; transform:translate(-50%,-50%); color:#d1c8db; background:#1d1c21;
++  text-align:center; font-size:12px; font-weight:700; padding:1px 5px; pointer-events:none; }
++.yr-fork[data-chosen="true"] { color:#bda2e2; }
++.yr-node { position:absolute; width:101px; height:45px; min-height:0; transform:translate(-50%,-50%); display:grid;
++  place-content:center; gap:1px; padding:3px; border:1.5px solid #697078; border-radius:2px; background:#575d61;
++  color:#101114; font:700 14px/1.12 system-ui,sans-serif; text-align:center; word-break:keep-all; cursor:pointer; }
++.yr-node small { font-size:11px; font-weight:700; color:inherit; }
++.yr-node .yr-code { position:absolute; left:0; bottom:100%; z-index:1; color:#d8d4db; font-size:11px; line-height:1; }
++.yr-node[data-state="ready"] { background:#141219; color:#e5d4f7; border-color:#a67bd4; }
++.yr-node[data-state="owned"] { background:#8865c1; color:#160f20; border-color:#ac8de0; }
++.yr-node[data-fork][data-state="ready"] { border-color:#b38e62; color:#ebd4b5; }
++.yr-node[aria-pressed="true"] { outline:2px solid #e0c8fa; outline-offset:2px; }
 +.yr-legend { display:flex; justify-content:center; gap:10px; color:var(--ygg-muted); font-size:11px; }
-+.yr-legend span::before { content:""; display:inline-block; width:8px; height:8px; margin-right:4px; border-radius:2px; background:#777e79; }
-+.yr-legend span[data-state="ready"]::before { background:#c5a465; }
-+.yr-legend span[data-state="owned"]::before { background:#7baa76; }
++.yr-legend span::before { content:""; display:inline-block; width:8px; height:8px; margin-right:4px; border-radius:1px; background:#767b80; }
++.yr-legend span[data-state="ready"]::before { background:#141219; border:1px solid #b68bdf; }
++.yr-legend span[data-state="owned"]::before { background:#936dcf; }
 +.yr-detail { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px 8px; padding:8px;
 +  min-height:70px; border:1px solid var(--ygg-edge); border-radius:5px; background:var(--ygg-surface); }
 +.yr-detail b { color:var(--ygg-ink); }
 +.yr-detail p,.yr-detail small { margin:0; display:block; color:var(--ygg-muted); font-size:12px; }
-+.yr-detail .yr-unlocks { grid-column:1/-1; color:#c1dc9f; }
++.yr-detail .yr-unlocks { grid-column:1/-1; color:#d2b4ef; }
 +</style>
 diff --git a/src/components/own-game/YggdrasilReview.vue b/src/components/own-game/YggdrasilReview.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..d3e245679a78b71fb1c80cf6dc040fe6c7e28e95
+index 0000000000000000000000000000000000000000..605e2a6fc6460139da50dba1caac90b26b12ad8c
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilReview.vue
 @@ -0,0 +1,84 @@
@@ -18586,8 +18596,8 @@ index 0000000000000000000000000000000000000000..d3e245679a78b71fb1c80cf6dc040fe6
 +  color:var(--ygg-ink); background:var(--ygg-surface); border:1px solid var(--ygg-edge);
 +  border-radius:4px; font:650 12px/1.18 system-ui,sans-serif; touch-action:manipulation; }
 +.ygg-review .ygg-control:disabled { color:#b3adb3; border-color:#575057; cursor:default; }
-+.ygg-review .ygg-control:focus-visible { outline:2px solid #e8ecc5; outline-offset:1px; }
-+.ygg-review .ygg-feedback { min-height:18px; margin:0; color:#c5dcab; font-size:11px; line-height:1.4; }
++.ygg-review .ygg-control:focus-visible { outline:2px solid #e6d9ed; outline-offset:1px; }
++.ygg-review .ygg-feedback { min-height:18px; margin:0; color:#caaff0; font-size:11px; line-height:1.4; }
 +.own-shell[data-menu="yggdrasil"] .own-main { padding-bottom:calc(var(--own-nav-height) + 16px); }
 +</style>
 diff --git a/src/components/recode-glyph-art.mjs b/src/components/recode-glyph-art.mjs
@@ -40194,7 +40204,7 @@ index 0000000000000000000000000000000000000000..bacc2ee73a9c50afa8bb85494568616d
 +}
 diff --git a/src/own-game/menu-map.mjs b/src/own-game/menu-map.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..20e8ac7d03ee491b16ba0e9d30bfb81d1cec2461
+index 0000000000000000000000000000000000000000..17a30d640f96e09463b60d463fcb2d943aa2165d
 --- /dev/null
 +++ b/src/own-game/menu-map.mjs
 @@ -0,0 +1,85 @@
@@ -40232,7 +40242,7 @@ index 0000000000000000000000000000000000000000..20e8ac7d03ee491b16ba0e9d30bfb81d
 +    child("worlds", "하위 세계"), child("transfer", "법칙 이식"), child("core", "계시 접속"), child("ending", "안정화 결과", "ownEnding")
 +  ]),
 +  group("yggdrasil", "이그드라실", "yggdrasil", "yggdrasilReview", [
-+    child("yggdrasil-research", "연구"), child("yggdrasil-circuit", "뿌리 회로")
++    child("yggdrasil-research", "연구"), child("yggdrasil-circuit", "회로")
 +  ]),
 +  group("achievements", "업적", "achievement", "", [
 +    child("normal", "업적", "", "achievements"), child("secret", "숨은 업적", "", "achievements")
@@ -41542,51 +41552,54 @@ index 0000000000000000000000000000000000000000..82e0cb20cde25d625741670eaee3f31f
 +}
 diff --git a/src/own-game/yggdrasil-mock.mjs b/src/own-game/yggdrasil-mock.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..24899207fe4b949c285ab2b4a341933c65236c1f
+index 0000000000000000000000000000000000000000..9220ded3794162de280c3b4a581ffb035ed0bc28
 --- /dev/null
 +++ b/src/own-game/yggdrasil-mock.mjs
-@@ -0,0 +1,140 @@
+@@ -0,0 +1,143 @@
 +// The review screens consume these records only. The main game never reads the preview state.
 +const researchRows = [
-+  ["세계수의 씨앗"],
-+  ["깊은 뿌리", "샘의 뿌리", "별의 뿌리"],
-+  ["돌 틈", "지하수", "첫 새싹", "별가루", "온기"],
-+  ["광물 흡수", "수액 순환", "잔뿌리", "키 성장", "빛 수집", "밤 이슬"],
-+  ["단단한 줄기", "연산 줄기", "시간 줄기", "현실 줄기", "넓은 수관"],
-+  ["외피", "저장 조직", "신호맥", "양분 분배", "햇빛 축적", "별빛 반사"],
-+  ["새 고리", "물길 합류", "첫 분지", "잎맥", "여린 봉오리"],
-+  ["매듭 풀기", "물질 가지", "시간 가지", "인장 가지", "회복 잎", "이슬 정제"],
-+  ["경계 수액", "울림 잎", "분지 성장", "별자리", "수관 보존"],
-+  ["새 순환", "저녁 빛", "겨울눈", "응축 씨앗", "기억 나이테", "지평선"],
-+  ["가지 지지", "연산 결실", "시간 결실", "초신성 결실", "새 하늘"],
-+  ["새 숲", "시간의 씨", "새벽잎", "정수", "잔광의 열매", "수관의 끝"],
-+  ["세계수의 정점"],
++  ["기초 연구"],
++  ["출력 특화", "속도 특화", "보상 특화"],
++  ["파괴력 증폭", "균열 감시", "획득량 추적", "클록 강화", "횟수 기록"],
++  ["오프라인 보정", "이정표 감지", "초기화 신호", "시간 기록", "경계 증폭", "생산 유지"],
++  ["생성기 감시", "연산 연동", "클록 연동", "보상 연동", "기록 통지"],
++  ["입력 보정", "조건 분리", "대기 제어", "반복 보정", "생성기 조정", "출력 유지"],
++  ["기본 출력", "자원 보관", "연구 환불", "최고값 기록", "생산 전환"],
++  ["시련 보정", "연산 특화", "시간 특화", "초기화 특화", "추가 배율", "연쇄 유지"],
++  ["무한 파괴력", "시간 파편", "획득량 증폭", "잔해 보정", "특이점 연동"],
++  ["클록 증폭", "균열 동기화", "증폭 결합", "생산 안정화", "기록 갱신", "출력 보존"],
++  ["연산 보정", "연쇄 심화", "가속 심화", "보상 심화", "가동 최적화"],
++  ["기본 연산 보존", "경계 연산 보존", "시간 연산 보존", "초신성 연동", "균열 보존", "생성 배율"],
++  ["최종 증폭"],
 +];
 +
 +const forkRows = [1, 4, 7, 10];
-+const layoutWidth = 880;
-+const levelHeight = 92;
++const layoutWidth = 730;
++const levelHeight = 72;
++const rowOffsets = [0, 0, 18, -20, 0, -17, 18, 0, -17, 20, 0, 9, 0];
++const stats = ["연산기 생산", "게임 속도", "초기화 보상"];
 +let sequence = 0;
 +const levels = researchRows.map((labels, tier) => {
 +  const fork = forkRows.indexOf(tier) + 1;
 +  const firstForkPosition = Math.floor((labels.length - 3) / 2);
 +  return labels.map((label, column) => ({
 +    id: `yr-${++sequence}`,
++    code: String(sequence).padStart(2, "0"),
 +    label,
 +    tier,
 +    fork: fork && column >= firstForkPosition && column < firstForkPosition + 3 ? fork : 0,
-+    x: layoutWidth / 2 + (column - (labels.length - 1) / 2) * (labels.length > 5 ? 139 : 143),
-+    y: 58 + (researchRows.length - 1 - tier) * levelHeight,
++    x: layoutWidth / 2 + rowOffsets[tier] + (column - (labels.length - 1) / 2) * 112,
++    y: 42 + tier * levelHeight,
 +    cost: tier === 0 ? 0 : 4 + tier * 2 + column % 2,
-+    effect: tier === 0 ? "세계수 연구와 뿌리 회로를 엽니다." :
-+      tier === researchRows.length - 1 ? "세계수 부활에 필요한 연구를 마칩니다." :
-+        `시안 효과 · ${["양분 생산", "연구 속도", "회로 효율"][column % 3]} +${(tier + 1) * 3}%`,
++    effect: tier === 0 ? "연구와 회로를 해금합니다." :
++      tier === researchRows.length - 1 ? "이그드라실 획득량 ×2." :
++        `${stats[column % stats.length]} +${(tier + 1) * 3}%`,
 +  }));
 +});
 +
 +export const YGGDRASIL_RESEARCH = {
 +  width: layoutWidth,
-+  height: (researchRows.length - 1) * levelHeight + 116,
++  height: (researchRows.length - 1) * levelHeight + 84,
 +  budget: 900,
 +  seed: [levels[0][0].id],
 +  nodes: levels.flatMap((row, tier) => row.map(node => {
@@ -41604,9 +41617,9 @@ index 0000000000000000000000000000000000000000..24899207fe4b949c285ab2b4a341933c
 +const number = (label, initial, unit = "", min = 0, max = 1e9) =>
 +  ({ id: "amount", label, initial, unit, min, max, kind: "number" });
 +const select = (id, label, choices) => ({ id, label, choices, initial: choices[0], kind: "select" });
-+const resource = select("resource", "자원", ["양분", "잔해 조각", "현실 파편", "암흑 물질", "초신성 핵", "이그드라실 획득량"]);
++const resource = select("resource", "자원", ["파괴력", "잔해 조각", "현실 파편", "암흑 물질", "초신성 핵", "이그드라실 획득량"]);
 +const rift = select("rift", "균열", ["진공", "부식", "혼돈", "재귀", "역설"]);
-+const upgrade = select("upgrade", "업그레이드", ["일반 강화", "균열 강화", "세계수 강화"]);
++const upgrade = select("upgrade", "업그레이드", ["일반 강화", "균열 강화", "이그드라실 강화"]);
 +
 +const categories = [
 +  { id: "sense", name: "감지", blocks: [
@@ -41679,7 +41692,7 @@ index 0000000000000000000000000000000000000000..24899207fe4b949c285ab2b4a341933c
 +  })),
 +  seed: {
 +    blocks: [
-+      { id: 1, type: "resource", column: 1, row: 4, settings: { amount: 10, resource: "양분" } },
++      { id: 1, type: "resource", column: 1, row: 4, settings: { amount: 10, resource: "파괴력" } },
 +      { id: 2, type: "wait", column: 3, row: 3, settings: { amount: 2 } },
 +      { id: 3, type: "buy", column: 4, row: 1, settings: { upgrade: "일반 강화" } },
 +    ],
