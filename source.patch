@@ -1,9 +1,9 @@
 diff --git a/build/mobile-files.cjs b/build/mobile-files.cjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..0cc778118c0129fb55b1feae968e4fddd0f86623
+index 0000000000000000000000000000000000000000..d5cf1e6898cb911dd4209578a5550e8226411b42
 --- /dev/null
 +++ b/build/mobile-files.cjs
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,27 @@
 +const { readFileSync, readdirSync } = require("fs");
 +const path = require("path");
 +
@@ -18,6 +18,14 @@ index 0000000000000000000000000000000000000000..0cc778118c0129fb55b1feae968e4fdd
 +  }
 +  for (const name of readdirSync(path.join(dist, "fonts"))) {
 +    if (/^fa-(?:regular-400|solid-900)\.[\da-f]{8}\.\.(?:ttf|woff2)$/.test(name)) files.add(`fonts/${name}`);
++  }
++  // Owner-only milestone snapshots (loaded by the snapshot lane, never into the normal save).
++  try {
++    const index = JSON.parse(readFileSync(path.join(dist, "snapshots", "index.json"), "utf8"));
++    files.add("snapshots/index.json");
++    for (const entry of index) if (/^\d\d-[\w-]+\.txt$/.test(entry.file)) files.add(`snapshots/${entry.file}`);
++  } catch {
++    // No snapshots in this build.
 +  }
 +  return [...files].sort();
 +}
@@ -2127,10 +2135,10 @@ index 0000000000000000000000000000000000000000..3ac7938ce80f369fcd3c520c365d7558
 +}
 diff --git a/public/own-game.css b/public/own-game.css
 new file mode 100644
-index 0000000000000000000000000000000000000000..d8d30e43a981c0bf3305c06d35e02f2b9fb3c2d9
+index 0000000000000000000000000000000000000000..29f09d38b445d61ed164436a5206abffc984e082
 --- /dev/null
 +++ b/public/own-game.css
-@@ -0,0 +1,524 @@
+@@ -0,0 +1,537 @@
 +/* 무한 비트 · process console. No dependency on legacy game themes. */
 +html:has(.own-shell), body:has(.own-shell) { margin:0; padding:0; width:100%; min-width:0; height:auto; min-height:100%; background:#14191a; overflow:visible; color-scheme:dark; }
 +html:has(.own-shell) { scrollbar-gutter:stable; }
@@ -2655,6 +2663,19 @@ index 0000000000000000000000000000000000000000..d8d30e43a981c0bf3305c06d35e02f2b
 +  .own-shell .own-resource-ledger--primary dd:not(.own-resource-flow){inline-size:11ch}
 +  .own-shell .own-resource-ledger--primary dd.own-resource-flow{inline-size:13ch}
 +}
++/* Scientific numbers with full exponents: never wrap inside a value; the shell shrinks long ones to fit. */
++.own-shell :is(.own-bit-balance strong,.own-production,.own-resource-ledger dd,.own-local-currencies dd){white-space:nowrap;overflow-wrap:normal}
++/* Summary rows keep one fixed height; a long value moves its rate to a second line under it. */
++.own-shell .own-resource-ledger--primary>div{height:27px;align-items:center}
++.own-shell .own-resource-ledger--primary>div.is-stacked{display:grid;grid-template-columns:auto auto;grid-template-rows:15px 11px;
++  column-gap:5px;row-gap:0;justify-content:center;align-items:center;line-height:1}
++.own-shell .own-resource-ledger--primary>div.is-stacked dt{grid-row:1/3}
++.own-shell .own-resource-ledger--primary>div.is-stacked dd:not(.own-resource-flow){grid-column:2;grid-row:1;inline-size:27ch;text-align:left;line-height:15px}
++.own-shell .own-resource-ledger--primary>div.is-stacked dd.own-resource-flow{grid-column:2;grid-row:2;inline-size:43ch;text-align:left;line-height:11px}
++/* Two-tap confirmation (arm-confirm.mjs): the armed button keeps its box; the prompt is painted over it. */
++.own-shell button[data-armed="true"]{position:relative;overflow:hidden}
++.own-shell button[data-armed="true"]::after{content:"한 번 더 눌러 확인";position:absolute;inset:0;display:grid;place-items:center;
++  padding:2px 4px;background:#e0587a;color:#1a0a0f;font:700 13px/1.2 system-ui,sans-serif;text-align:center;border-radius:inherit}
 diff --git a/public/own-mark.svg b/public/own-mark.svg
 new file mode 100644
 index 0000000000000000000000000000000000000000..ae752dd6d0dee49004528399269ae928bc326392
@@ -2932,6 +2953,53 @@ index 0000000000000000000000000000000000000000..8bc68de43fc6ed2870ec59d32ee85095
 +    overflow-y:auto;overscroll-behavior:contain;
 +  }
 +}
+diff --git a/public/snapshots/01-escape.txt b/public/snapshots/01-escape.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..6713c455657839ca371a75491ec9a92e5348597a
+--- /dev/null
++++ b/public/snapshots/01-escape.txt
+@@ -0,0 +1 @@
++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
+\ No newline at end of file
+diff --git a/public/snapshots/02-break.txt b/public/snapshots/02-break.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..8e52f301b47e5bf9037a25a3b54c41f34cd678eb
+--- /dev/null
++++ b/public/snapshots/02-break.txt
+@@ -0,0 +1 @@
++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
+\ No newline at end of file
+diff --git a/public/snapshots/03-last.txt b/public/snapshots/03-last.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..fc4a0e391599795598144e627d448c8036edb586
+--- /dev/null
++++ b/public/snapshots/03-last.txt
+@@ -0,0 +1 @@
++AntimatterDimensionsSavefileFormatAABeJztPNty2ziyv7Kl10cGmSOqeN1l2PK4aJT6SsvuQ8gNMQhLWFMEhSNtal0c0c9dDeulGTHs3H26smuJTTARgPobvSNeuywohZbVte86nzsdD8Mkl437sfjOB520bS0bDfuekk4ktL5SQhep8fGyN0c0cbYuZHNelN3PiZJdNJJpapPm20aJA6HFtrIpoKsTdZ5O0cMh40bOqR3VePjF47cvTagYPXDuzFrxz4wmq6MPL6pCOKlShEvaOdFeprkcv0almedjyuWK37iMLXn0aFjhK0byC0cg9AN0azxiRkTIRU0cgO7N8b0a9wjdHzX0bJe20bHK3lDupL0bG0bIaHeICPgQJ58SDdmRnD4PDjDObQf3XDIppI14z7HXjYAnd0cquHDl49tPt6ArovEnD9BK1m9xW0aZh5HnY911cDJKJZWYiVSPKxO0cGE47g6iIajc3mjcjWNQvL0aBokw3gt9x0aL71qahBZXxL0bv2TpN89SbrjkzgawveT6KSbwJ0bDf3CMiqcVrycHWPwIq3C0bluuKZRw76fBnTV4DAfHIfOkOzJeKK16fSlw8XQwGnAzNl17ffFmznD3s7EiLM4HvTaFKpEUWjbIYzUMlU0arc8QteQEPdinKOnXHYSMJGN2xc0aIwAEeWX1SoXBceJZc1ygz1tqgomNi2zdMEzAgSbMedwYOwm526voDPdsDznxZrjHVjIasty0cGZwkozdcFUvYaH4GBxO1AMegsMZRsM0bfA6TMX6ORkkPP4e9fh80ckySGj0bhknHSxibwwHAATdHujQQI38RB5cXQy6o4IWzTAjwHcthFRJbdlzmue6ZMdDoajp0cAaeYHAZyb6D4Efrh2ksgOt6tjCG6cZI2S43xtRBfIQPe3tWaOlweNlTS3J9oFP4A1eqS0bFFeVMKOSVqQQJL5pm67RvxVluEG5lxvXcW6NN10cmu3BBI61r4ojas0ahQKNUlrkAODam9hDpnTODGxM8g66PG0cinpDDG3I0a0bjBRHn4Vaw33KnzwzluxHpaNUW6od0aj9QbMOxghbpj0bDhme7KxDAkY0cTsBJJ2fInemt3nKtPzwpSdQ7pCQXW6HlXiBTG0aRb9uBhManfGXvwtyI1Lx2m1oZrmtukgJrTeswT0ax8cp0bXMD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
+\ No newline at end of file
+diff --git a/public/snapshots/index.json b/public/snapshots/index.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..a86c2ef1060a1002e820b2eb5c774ba776623ee4
+--- /dev/null
++++ b/public/snapshots/index.json
+@@ -0,0 +1,17 @@
++[
++ {
++  "file": "01-escape.txt",
++  "label": "첫 탈출",
++  "time": "게임 8.42시간"
++ },
++ {
++  "file": "02-break.txt",
++  "label": "한계 돌파",
++  "time": "게임 8.89일"
++ },
++ {
++  "file": "03-last.txt",
++  "label": "마지막 도달 지점",
++  "time": "게임 27.19일"
++ }
++]
 diff --git a/src/components/ChallengeBox.vue b/src/components/ChallengeBox.vue
 index 9c47331775b46d7cff31034e6597ac77cadd1b51..a860bcee62403cf8defd0ebf92b10091ddc748aa 100644
 --- a/src/components/ChallengeBox.vue
@@ -6028,10 +6096,10 @@ index 0000000000000000000000000000000000000000..760a22c21a1de9b46c70b2259720d6f7
 +</style>
 diff --git a/src/components/own-game/ExpansionPanels.vue b/src/components/own-game/ExpansionPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..4ac80eaa72523534bf3e5629150dafc7295b7926
+index 0000000000000000000000000000000000000000..f93fa1ffaa97367f711e91e157e32614f9817260
 --- /dev/null
 +++ b/src/components/own-game/ExpansionPanels.vue
-@@ -0,0 +1,1100 @@
+@@ -0,0 +1,1119 @@
 +<script>
 +import { formatWallet, gameProductionPause } from "@/own-game/production-status.mjs";
 +import { productionMeter } from "@/own-game/production-meter.mjs";
@@ -6046,6 +6114,7 @@ index 0000000000000000000000000000000000000000..4ac80eaa72523534bf3e5629150dafc7
 +import { getReplicantiInterval, replicantiGalaxy, replicantiMult } from "@/core/replicanti";
 +import { TimeTheoremPurchaseType, TimeTheorems } from "@/core/time-theorems";
 +import { BREAK, DILATION, ESCAPE, EXPANSION_TITLES, STUDY_NAMES, TRANSCEND } from "@/own-game/expansion-labels.mjs";
++import { effectLine } from "@/own-game/upgrade-effect.mjs";
 +
 +const fmt = value => formatPostBreak(value, 2, 2);
 +const short = value => compactLiveValue(fmt(value));
@@ -6084,11 +6153,17 @@ index 0000000000000000000000000000000000000000..4ac80eaa72523534bf3e5629150dafc7
 +  c.active ? "buyable" : "unavailable";
 +function dilationEffect(upgrade, id) {
 +  if (upgrade.config.effect === undefined) return "";
-+  const value = upgrade.effectValue;
++  // Repeatable upgrades: current and next value from the same engine formula (effectLine).
++  if (upgrade.config.rebuyable && id !== "galaxyThreshold") {
++    return effectLine(upgrade, "", value => dilationValue(id, value)).replace(/^현재 /u, "");
++  }
++  return dilationValue(id, upgrade.effectValue, upgrade);
++}
++function dilationValue(id, value, upgrade) {
 +  if (id === "galaxyThresholdPelle") return "요구량 ^⅓";
 +  if (id === "dilationPenalty") return "완화 ^" + fmt(value);
 +  if (id === "ttGenerator") return short(value) + " RP/게임초";
-+  if (id === "galaxyThreshold") return upgrade.config.formatEffect(value).replace(/Next:\s*/g, "").replace(/\s*➜\s*/g, " → ");
++  if (id === "galaxyThreshold" && upgrade) return upgrade.config.formatEffect(value).replace(/Next:\s*/g, "").replace(/\s*➜\s*/g, " → ");
 +  if (id === "tickspeedPower") return "^" + fmt(value);
 +  return "×" + short(value);
 +}
@@ -6100,6 +6175,14 @@ index 0000000000000000000000000000000000000000..4ac80eaa72523534bf3e5629150dafc7
 +const lock = () => GameEnd.creditsEverClosed;
 +const replicate = {
 +  chance: "복제 확률", interval: "복제 간격", galaxies: "복제 연산망 상한"
++};
++// Upgrades whose engine config has no effect formatter: their effect in a few words (engine values).
++const PLAIN_EFFECTS = {
++  "escape:galaxyBoost": "연산망 효과 ×2", "escape:resetBoost": "재부팅·연산망 요구 −9",
++  "escape:skipReset1": "재부팅 1단계로 시작", "escape:skipReset2": "재부팅 2단계로 시작",
++  "escape:skipReset3": "재부팅 3단계로 시작", "escape:skipResetGalaxy": "재부팅 4단계 + 연산망 1개로 시작",
++  "break:autobuyMaxDimboosts": "해금: 재부팅 최대 자동", "break:autobuyerSpeed": "도전 자동 구매기 속도 ×2",
++  "break:galaxyBoost": "연산망 효과 +50%",
 +};
 +function upgradeRows(specs, engine, unit, mode) {
 +  return specs.filter(([id]) => engine[id]).map(([id, name, detail]) => {
@@ -6116,7 +6199,7 @@ index 0000000000000000000000000000000000000000..4ac80eaa72523534bf3e5629150dafc7
 +      (!endless && u.isAvailableForPurchase === false);
 +    return {
 +      id, name, detail, bought, charge, inert, multiplier, charged: mode === "escape" && Boolean(u.isCharged), capped: Boolean(u.isCapped), active: !lock() && !inert && (charge || !bought && Boolean(available)),
-+      price: `${fmt(u.cost)} ${unit}`, gated,
++      price: `${fmt(u.cost)} ${unit}`, gated, effect: effectLine(u, PLAIN_EFFECTS[`${mode}:${id}`] || ""),
 +      current: mode === "transcend" || (mode === "escape" && id === "ipMult") ? fmt(u.effectValue) : "",
 +    };
 +  });
@@ -6662,6 +6745,7 @@ index 0000000000000000000000000000000000000000..4ac80eaa72523534bf3e5629150dafc7
 +          <button v-for="c in view.cards.slice(2)" :key="c.id" type="button" :data-upgrade="c.id"
 +                  :data-purchased="c.bought" :disabled="!c.active" @click="buy(c.id)">
 +            <b>{{ c.name }}</b><small>{{ c.detail }}</small>
++            <em class="xp-effect">{{ c.effect }}</em>
 +            <strong>{{ c.charged ? '충전 완료' : c.charge ? '충전' : c.bought ? '구매 완료' : c.gated ? '선행 필요' : c.price }}</strong>
 +          </button>
 +        </div>
@@ -6671,7 +6755,7 @@ index 0000000000000000000000000000000000000000..4ac80eaa72523534bf3e5629150dafc7
 +          <button v-for="c in view.cards" :key="c.id" type="button" :data-upgrade="c.id" :data-purchased="c.bought" :data-inert="c.inert"
 +                  :disabled="!c.active" @click="buy(c.id)">
 +            <b>{{ c.name }}</b><small>{{ c.detail }}</small>
-+            <span v-if="c.multiplier">현재 ×{{ c.multiplier }}</span>
++            <em class="xp-effect">{{ c.effect }}</em>
 +            <strong>{{ c.inert ? "비활성" : c.bought ? "구매 완료" : c.capped ? "한도" : c.price }}</strong>
 +          </button>
 +        </div>
@@ -6889,7 +6973,7 @@ index 0000000000000000000000000000000000000000..4ac80eaa72523534bf3e5629150dafc7
 +  .xp-dial-offers { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 +}
 +.xp-escape-features,.xp-escape-branches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0}
-+.xp-escape-features button,.xp-escape-branches button{display:grid;grid-template-rows:auto 1fr auto;gap:5px;
++.xp-escape-features button,.xp-escape-branches button{display:grid;grid-template-rows:auto 1fr auto auto;gap:5px;
 +  text-align:center;align-content:center;min-block-size:83px;padding:7px 4px;background:#2b231a;border-color:#a87c43;color:#f6ca87}
 +.xp-escape-features button{min-block-size:92px;background:#382a1d;border-width:2px}
 +.xp-escape-branches > span{text-align:center;font-weight:800;font-size:12px;color:#f4ca8b;border-bottom:1px solid #84613a}
@@ -6923,6 +7007,9 @@ index 0000000000000000000000000000000000000000..4ac80eaa72523534bf3e5629150dafc7
 +.xp-break-gates:empty{display:none}.xp-break-gates article{display:grid;align-content:space-between;gap:4px;padding:7px;background:#282218;border-inline-start:2px solid #a47e46}
 +.xp-break-gates span{font-size:12px}.xp-break-gates progress{width:100%;height:5px;accent-color:var(--xp)}.xp-break-gates button{min-height:44px}
 +.xp-break-matrix{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:10px 0}
++/* One effect line per card: engine value, never cut; long values shrink through fit-numbers. */
++.xp .xp-effect{display:block;min-height:1.25em;font:700 11px/1.25 system-ui,sans-serif;font-style:normal;color:#8ee6c4;white-space:nowrap;overflow:visible}
++.xp button:enabled .xp-effect,.xp button[data-purchased="true"] .xp-effect{color:#0f3b2c}
 +.xp .xp-break-matrix button{display:grid;align-content:center;gap:3px;text-align:center;min-height:88px;border:1px solid #a4743e;background:#282016;color:#f0cb9e;border-radius:7px}
 +.xp .xp-break-matrix button:enabled{background:#efbf7e;color:#211609}.xp .xp-break-matrix button[data-purchased="true"]{background:#bc8741;border-color:#d5a96b;color:#19120a}
 +.xp .xp-break-matrix button:enabled small,.xp .xp-break-matrix button[data-purchased="true"] small{color:#322211}.xp-break-matrix strong{font-size:11px}
@@ -7866,11 +7953,12 @@ index 0000000000000000000000000000000000000000..f9eb1d890dc5d6e0fd6fe66bdaf32abf
 +</style>
 diff --git a/src/components/own-game/OwnGameShell.vue b/src/components/own-game/OwnGameShell.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..c28d7ef88adf461ac86b1ff4fdf8f154643e16a8
+index 0000000000000000000000000000000000000000..34001dfe4df72d5216d09697239d5a730c4e7322
 --- /dev/null
 +++ b/src/components/own-game/OwnGameShell.vue
-@@ -0,0 +1,751 @@
+@@ -0,0 +1,836 @@
 +<script>
++import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import OperationsPanel from "./OperationsPanel";
 +import AutomationPanel from "./AutomationPanel";
 +import ProtocolMark from "./ProtocolMark";
@@ -7890,13 +7978,14 @@ index 0000000000000000000000000000000000000000..c28d7ef88adf461ac86b1ff4fdf8f154
 +import { END_STATE_MARKERS } from "@/core/celestials/pelle/game-end";
 +import { partitionResources, resourcesForPanel } from "@/own-game/resource-summary.mjs";
 +import { compactLiveValue } from "@/own-game/layout-number.mjs";
++import { fitNumbers } from "@/own-game/fit-numbers.mjs";
 +import { RESOURCE_SOURCES } from "@/own-game/resource-rates.mjs";
 +import { productionMeter } from "@/own-game/production-meter.mjs";
 +import { gameProductionPause, effectiveProduction, formatWallet } from "@/own-game/production-status.mjs";
 +import { visibleMenu, readEngineMenuGates, UTILITY, EXPANSION, SEAL, FIRST, FINAL } from "@/own-game/menu-map.mjs";
 +import ShopTab from "@/components/tabs/shop/ShopTab";
 +import { STORE_KEY, catalogItem, readDemo } from "@/continuation/supporter-store.mjs";
-+import { isAtlasReview, isCompleteReview, isDemoShopLane, isOwnerDevice, lane, laneKey, laneSpeed } from "@/continuation";
++import { isAtlasReview, isCompleteReview, isDemoShopLane, isOwnerDevice, isSnapshotLane, lane, laneKey, laneSpeed } from "@/continuation";
 +import {
 +  PROTOCOLS, FOCUSES, TARGETS, createWorldState, normalizeWorldState, createCompletedWorldReview,
 +  advanceWorlds, actWorld, worldRates, canStabilize,
@@ -7941,7 +8030,10 @@ index 0000000000000000000000000000000000000000..c28d7ef88adf461ac86b1ff4fdf8f154
 +  },
 +  data() {
 +    return {
-+      scopeKey: laneKey, icons: ICONS, gates: {}, review: isAtlasReview, ownerDevice: isOwnerDevice,
++      armKey: "", scopeKey: laneKey, icons: ICONS, gates: {}, review: isAtlasReview, ownerDevice: isOwnerDevice,
++      snapshotLane: isSnapshotLane, snapshots: [], snapshotStatus: "",
++      // Reserved widths of the summary values (own-game.css: 12ch/15ch, 11ch/13ch at 360 px and below).
++      primaryBox: window.matchMedia?.("(max-width: 360px)").matches ? [11, 13] : [12, 15],
 +      worldSection: hasReviewWorld ? "core" : "worlds",
 +      tab: isDemoShopLane ? "store" : (hasReviewWorld ? "worlds" : lane === "escape-review" ? "lab" : "operations"),
 +      selectedSub: isDemoShopLane ? "store" : (hasReviewWorld ? "core" : lane === "escape-review" ? "lab" : "operations"),
@@ -8011,11 +8103,14 @@ index 0000000000000000000000000000000000000000..c28d7ef88adf461ac86b1ff4fdf8f154
 +      if (isAtlasReview) return "전체 시안 검토 · 별도 저장";
 +      if (isCompleteReview) return "첫 임무 완료 검토 · 별도 저장";
 +      if (this.lane === "escape-review") return "첫 탈출 이후부터 체험 · 별도 저장";
++      if (isSnapshotLane) return "구간 저장 · 별도 저장";
 +      return this.laneSpeed > 1 ? `초고속 ×${this.laneSpeed.toLocaleString("ko-KR")} · 별도 저장` : "일반 저장";
 +    },
 +  },
 +  mounted() {
 +    this.update();
++    if (isSnapshotLane) this.readSnapshots();
++    this.fitTimer = window.setInterval(() => fitNumbers(this.$el), 300);
 +    if (this.lane === "escape-review" && !isDemoShopLane) this.selectPanel(this.escaped ? "lab" : "operations");
 +    try { this.lastSavedWorld = window.localStorage.getItem(WORLD_KEY); }
 +    catch { this.hasSaveError = true; }
@@ -8030,6 +8125,7 @@ index 0000000000000000000000000000000000000000..c28d7ef88adf461ac86b1ff4fdf8f154
 +    this.applyTheme();
 +  },
 +  beforeDestroy() {
++    window.clearInterval(this.fitTimer);
 +    window.clearInterval(this.worldTimer);
 +    window.clearInterval(this.saveTimer);
 +    window.removeEventListener("pagehide", this.saveWorld);
@@ -8042,6 +8138,64 @@ index 0000000000000000000000000000000000000000..c28d7ef88adf461ac86b1ff4fdf8f154
 +  },
 +  methods: {
 +    compact: compactLiveValue,
++    // Long exponents shrink to fit the reserved width, so neighbouring labels never move.
++    // A summary row whose value or rate is too long for one line puts the rate on a second line (fixed row height).
++    stacked(resource) {
++      return compactLiveValue(resource.value).length > this.primaryBox[0] || String(resource.flow).length > this.primaryBox[1];
++    },
++    // `box` = the reserved width in ch of the normal font; ch follows the element's own font, so it is rescaled.
++    fit(text, chars, box) {
++      const length = String(text ?? "").length;
++      if (length <= chars) return null;
++      const scale = Math.max(0.55, chars / length);
++      return box ? { fontSize: `${scale.toFixed(3)}em`, inlineSize: `${(box / scale).toFixed(2)}ch` }
++        : { fontSize: `${scale.toFixed(3)}em` };
++    },
++    // Owner only: milestone saves made by the auto-player, bundled under public/snapshots. Loading one writes
++    // only this lane's save (the snapshot lane); the normal game's save is never touched.
++    async readSnapshots() {
++      try {
++        const res = await fetch("./snapshots/index.json", { cache: "no-store" });
++        this.snapshots = res.ok ? await res.json() : [];
++      } catch { this.snapshots = []; }
++      if (!this.snapshots.length) this.snapshotStatus = "불러올 구간 저장이 없습니다.";
++      else if (this.$refs.routes && player.records.realTimePlayed < 60000) this.$refs.routes.open = true;
++    },
++    async loadSnapshot(entry) {
++      if (!isSnapshotLane) return;
++      this.snapshotStatus = "불러오는 중…";
++      try {
++        const res = await fetch(`./snapshots/${entry.file}`, { cache: "no-store" });
++        if (!res.ok) throw new Error(String(res.status));
++        const text = (await res.text()).trim();
++        const saved = GameSaveSerializer.deserialize(text);
++        if (!saved || GameStorage.checkPlayerObject(saved) !== "") throw new Error("invalid snapshot");
++        // Written straight into this lane's own key with the clock set to now: a snapshot starts exactly where it
++        // was taken (no offline catch-up) and the normal save is never touched.
++        saved.lastUpdate = Date.now();
++        const slot = GameStorage.currentSlot;
++        localStorage.setItem(GameStorage.localStorageKey,
++          GameSaveSerializer.serialize({ current: slot, saves: { ...GameStorage.saves, [slot]: saved } }));
++        GameStorage.save = () => {};
++        window.location.reload();
++      } catch {
++        this.snapshotStatus = "구간 저장을 불러오지 못했습니다.";
++      }
++    },
++    // Smoothed observed change per second: samples every 250 ms, rate over the last 2-4 s (Decimal, so huge
++    // values keep their exponent). null until enough history exists.
++    observedRate(id, amount, now) {
++      const hist = this.rateHistory || (this.rateHistory = {});
++      const list = hist[id] || (hist[id] = []);
++      const value = new Decimal(amount);
++      if (!list.length || now - list[list.length - 1].t >= 250) list.push({ t: now, v: value });
++      while (list.length && now - list[0].t > 4000) list.shift();
++      const first = list[0];
++      // A reset or a big purchase drops the value at once: start a new window instead of showing a huge fall.
++      if (first && value.lt(first.v.times(0.5))) { hist[id] = [{ t: now, v: value }]; return null; }
++      if (!first || now - first.t < 2000) return null;
++      return value.minus(first.v).div((now - first.t) / 1000);
++    },
 +    resourceProduction(id) {
 +      if (this.nativeEnded || this.pauseReason === "ending" || this.pauseReason === "waiting") return 0;
 +      if (id === "darkMatter") {
@@ -8117,6 +8271,7 @@ index 0000000000000000000000000000000000000000..c28d7ef88adf461ac86b1ff4fdf8f154
 +        this.prestigeTiles = tiles;
 +      }
 +    },
++    arm(key, action) { armOrRun(this, key, action); },
 +    commitPrestige(id) {
 +      if (this.nativeEnded || GameEnd.creditsEverClosed || !this.prestigeTiles.some(t => t.id === id && t.available)) return;
 +      if (id === "collapse") {
@@ -8205,12 +8360,17 @@ index 0000000000000000000000000000000000000000..c28d7ef88adf461ac86b1ff4fdf8f154
 +        // These clocks can emit in batches longer than a readout window; their nominal rates remain defined.
 +        if (!capped && !Decimal.gt(output, 0) && ["darkMatter", "darkEnergy", "signal", "archive"].includes(id))
 +          output = this.resourceProduction(id);
-+        const growing = Decimal.gt(output, 0);
++        // Some currencies change outside the passive formulas (autobuyer purchases, generators, spending), so the
++        // observed change over the last seconds is used when the formula reads 0 or clearly undercounts.
++        const observed = capped ? null : this.observedRate(id, amount, now);
++        if (observed && !observed.eq(0) && (!Decimal.gt(output, 0) || observed.gt(Decimal.times(output, 3))))
++          output = observed;
++        const growing = Decimal.gt(output, 0), falling = Decimal.lt(output, 0);
 +        // An engine cap (reality machine hardcap, imaginary cap) is shown as such instead of a bare 0/s.
-+        const flow = capped ? "상한" : !growing ? "0/s" : Decimal.lt(output, 0.01) ? "<0.01/s" :
-+          `+${compactLiveValue(formatWallet(output, 2, 2))}/s`;
++        const flow = capped ? "상한" : falling ? `−${compactLiveValue(formatWallet(Decimal.abs(output), 2, 2))}/s` :
++          !growing ? "0/s" : Decimal.lt(output, 0.01) ? "<0.01/s" : `+${compactLiveValue(formatWallet(output, 2, 2))}/s`;
 +        return { id, label, value: formatWallet(amount, 2, 2), flow,
-+          trend: growing ? "up" : "", source: capped ? "상한" : RESOURCE_SOURCES[id] || "" };
++          trend: growing ? "up" : falling ? "down" : "", source: capped ? "상한" : RESOURCE_SOURCES[id] || "" };
 +      });
 +      if (list.length !== this.resources.length ||
 +          list.some((item, i) => item.id !== this.resources[i].id || item.value !== this.resources[i].value ||
@@ -8391,6 +8551,12 @@ index 0000000000000000000000000000000000000000..c28d7ef88adf461ac86b1ff4fdf8f154
 +            <a href="./?review=escape">첫 탈출 이후부터 체험</a>
 +            <a href="./?review=escape&amp;shoptest=1">시험 상점</a>
 +            <a href="./?fast=3600">초고속 테스트</a>
++            <a href="./?snapshot=1">구간 저장 불러오기</a>
++            <template v-if="snapshotLane">
++              <button v-for="entry in snapshots" :key="entry.file" type="button" class="own-snapshot"
++                      @click="loadSnapshot(entry)">{{ entry.label }} <small>{{ entry.time }}</small></button>
++              <small v-if="snapshotStatus" class="own-snapshot-status" role="status">{{ snapshotStatus }}</small>
++            </template>
 +          </template>
 +          <button v-if="activeAutoResets && !nativeEnded" type="button" @click="stopAutomaticResets(); $refs.routes.open = false">
 +            초기화 자동구매기 끄기
@@ -8414,8 +8580,11 @@ index 0000000000000000000000000000000000000000..c28d7ef88adf461ac86b1ff4fdf8f154
 +
 +    <section class="own-resources" aria-label="해금된 자원">
 +      <div v-if="prestigeTiles.length" class="own-prestige-tiles" aria-label="초기화 보상">
-+        <button v-for="tile in prestigeTiles" :key="tile.id" type="button" :data-prestige="tile.id"
-+                :disabled="!tile.available" :title="tile.title" @click="commitPrestige(tile.id)">
++        <!-- Keyed by slot so a tile that changes kind (transcend <-> distortion) updates in place, never remounts. -->
++        <button v-for="(tile, slot) in prestigeTiles" :key="'tile-' + slot" type="button" :data-prestige="tile.id"
++                :data-armed="tile.id === 'collapse' && armKey === 'collapse' ? 'true' : null"
++                :disabled="!tile.available" :title="tile.title"
++                @click="tile.id === 'collapse' ? arm('collapse', () => commitPrestige('collapse')) : commitPrestige(tile.id)">
 +          <template v-if="tile.id === 'collapse'">
 +            <span class="own-collapse-reward">붕괴 후 잔해 <b>{{ tile.value }}</b> 획득</span>
 +            <small class="own-collapse-shards">
@@ -8428,19 +8597,22 @@ index 0000000000000000000000000000000000000000..c28d7ef88adf461ac86b1ff4fdf8f154
 +        </button>
 +      </div>
 +      <p v-if="runStatus" class="own-run-status">{{ runStatus }}</p>
-+      <dl v-if="headlineWallet.length" class="own-resource-ledger own-resource-ledger--primary" aria-label="주요 자원과 초당 생산량">
-+        <div v-for="resource in headlineWallet" :key="resource.id" :data-resource="resource.id">
++      <dl v-if="headlineWallet.length" class="own-resource-ledger own-resource-ledger--primary" data-fit-manual aria-label="주요 자원과 초당 생산량">
++        <div v-for="resource in headlineWallet" :key="resource.id" :data-resource="resource.id"
++             :class="{ 'is-stacked': stacked(resource) }">
 +          <dt>{{ resource.label }}</dt>
-+          <dd :title="resource.value">{{ compact(resource.value) }}</dd>
++          <dd :title="resource.value"
++              :style="stacked(resource) ? fit(compact(resource.value), 26, 27) : fit(compact(resource.value), 11, primaryBox[0])">{{ compact(resource.value) }}</dd>
 +          <dd class="own-resource-flow" :data-trend="resource.trend"
++              :style="stacked(resource) ? fit(resource.flow, 42, 43) : fit(resource.flow, 13, primaryBox[1])"
 +              :title="[resource.flow, resource.source].filter(Boolean).join(' · ')">{{ resource.flow }}</dd>
 +        </div>
 +      </dl>
-+      <div class="own-balance">
-+        <div class="own-bit-balance"><span>연산량 · 비트</span> <strong :title="energy">{{ compact(energy) }}</strong></div>
++      <div class="own-balance" data-fit-manual>
++        <div class="own-bit-balance"><span>연산량 · 비트</span> <strong :title="energy" :style="fit(compact(energy), 12, 12)">{{ compact(energy) }}</strong></div>
 +        <div class="own-status-strip">
 +          <span class="own-yield-caption">생산</span>
-+          <small class="own-production" :title="pauseText || production + '/s'">{{ production === '0.00' ? '0/s' : '+' + compact(production) + '/s' }}</small>
++          <small class="own-production" :title="pauseText || production + '/s'" :style="fit('+' + compact(production) + '/s', 16, 16)">{{ production === '0.00' ? '0/s' : '+' + compact(production) + '/s' }}</small>
 +          <button v-if="pauseReason === 'real-time'" type="button" class="own-inline-control" @click="resumeProduction">
 +            생산 재개
 +          </button>
@@ -8457,8 +8629,8 @@ index 0000000000000000000000000000000000000000..c28d7ef88adf461ac86b1ff4fdf8f154
 +      <dl v-if="panelResources.length" class="own-local-currencies" aria-label="이 패널의 보유 자원과 초당 생산량">
 +        <div v-for="resource in panelResources" :key="resource.id" :data-resource="resource.id">
 +          <dt>{{ resource.label }}</dt>
-+          <dd :title="resource.value">{{ compact(resource.value) }}</dd>
-+          <dd class="own-resource-flow" :data-trend="resource.trend"
++          <dd :title="resource.value" :style="fit(compact(resource.value), 10)">{{ compact(resource.value) }}</dd>
++          <dd class="own-resource-flow" :data-trend="resource.trend" :style="fit(resource.flow, 14)"
 +              :title="[resource.flow, resource.source].filter(Boolean).join(' · ')">{{ resource.flow }}</dd>
 +        </div>
 +      </dl>
@@ -8884,11 +9056,12 @@ index 0000000000000000000000000000000000000000..05b4c30d1c35a3c10a00f3998ca80a58
 +</style>
 diff --git a/src/components/own-game/RealityUpgradeDeck.vue b/src/components/own-game/RealityUpgradeDeck.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..f9dee4f9cb68318fdaefc70b8bdb92bb760a5463
+index 0000000000000000000000000000000000000000..2f3098533a3661ef36d8c88c37ccb67d8d3d6992
 --- /dev/null
 +++ b/src/components/own-game/RealityUpgradeDeck.vue
-@@ -0,0 +1,200 @@
+@@ -0,0 +1,203 @@
 +<script>
++import { effectLine } from "@/own-game/upgrade-effect.mjs";
 +import EffectDisplay from "@/components/EffectDisplay";
 +import { REAL_LABELS, VIRTUAL_LABELS } from "@/own-game/seal-panel-labels.mjs";
 +import {
@@ -8947,6 +9120,7 @@ index 0000000000000000000000000000000000000000..f9dee4f9cb68318fdaefc70b8bdb92bb
 +          cap ? "상한 도달" : !isAvailableForPurchase ? (possible ? "조건 미달성" : "이번 진행에선 불가") :
 +            purchasable ? "" : "구매 자원 부족";
 +        return {
++          effect: effectLine(entry, "", this.localizedEffect(config).formatEffect),
 +          id, config: this.localizedEffect(config), ...labels[id - 1], repeating: isRebuyable, bought, suppressed, purchasable, cap, showCost,
 +          appearance, status, auto: autobuyer?.isUnlocked === true, autoOn: autobuyer?.isActive === true,
 +          unlock: isAvailableForPurchase, canLock: !bought && !isAvailableForPurchase && Boolean(config.canLock),
@@ -9007,7 +9181,7 @@ index 0000000000000000000000000000000000000000..f9dee4f9cb68318fdaefc70b8bdb92bb
 +            <span :id="mode + '-upgrade-info-' + row.id" class="rup-description">
 +              <span class="rup-effect" :class="{ 'rup-inactive': row.suppressed }">{{ row.description }}</span>
 +              <span v-if="row.requirement" class="rup-requirement">{{ row.requirement }}</span>
-+              <EffectDisplay v-if="row.unlock" :config="row.config" :class="{ 'rup-inactive': row.suppressed }" />
++              <span v-if="row.unlock && row.effect" class="rup-value" :class="{ 'rup-inactive': row.suppressed }">{{ row.effect }}</span>
 +              <small v-if="row.repeating && !row.config.formatEffect">구매 {{ row.amount }}회</small>
 +              <strong v-if="row.showCost">가격 {{ row.cost }} {{ currencyName }}</strong>
 +              <small v-if="row.status" class="rup-status">{{ row.status }}</small>
@@ -9077,6 +9251,7 @@ index 0000000000000000000000000000000000000000..f9dee4f9cb68318fdaefc70b8bdb92bb
 +.rup-description > small { color:inherit; font-size:11px; font-weight:500; }
 +.rup-description > strong { font-size:11px; }
 +.rup-description .rup-effect {font-weight:650;}
++.rup-description .rup-value {display:block;font-weight:700;white-space:nowrap;color:#8ee6c4;}
 +.rup-requirement { color:#ead9ac; font-size:11px; }
 +.rup-inactive { text-decoration:line-through; }
 +.rup-deck .rup-control { margin-top:3px; padding:3px 2px; min-height:30px; width:100%;
@@ -9090,44 +9265,57 @@ index 0000000000000000000000000000000000000000..f9dee4f9cb68318fdaefc70b8bdb92bb
 +</style>
 diff --git a/src/components/own-game/RegionExplorerMap.vue b/src/components/own-game/RegionExplorerMap.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..a28a65f99cc13bf0910ddcbdae2e92852809038e
+index 0000000000000000000000000000000000000000..5a8df5d6d46f82b01d138d915e73ba6cb7eea2e3
 --- /dev/null
 +++ b/src/components/own-game/RegionExplorerMap.vue
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,121 @@
 +<script>
++import { REGION_WORLD, WORLD_EMBLEMS } from "@/own-game/world-emblems.mjs";
++import WorldEmblem from "@/components/tabs/celestial-navigation/WorldEmblem";
++
++// Layout after the owner's concept art: the worlds joined by thin lines in their colours inside a red double
++// orbit, faint cyan orbit arcs and a starfield over a nebula. Positions are percentages of the map box.
 +const PLACES = Object.freeze({
-+  observatory: [22, 30, "M5 17a12 12 0 1 0 23 0 11 11 0 0 0-23 0Z M11 17a6 6 0 1 0 12 0 6 6 0 0 0-12 0Z M17 14v6m-3-3h6 M4 7l5 4"],
-+  mutation: [57, 23, "M6 8h22v18H6z M11 3v8m11-8v8M11 23v8m11-8v8 M8 19l6-7 3 10 6-9 4 6"],
-+  archive: [67, 46, "M5 8l12-3 12 3v19l-12 3-12-3z M17 5v25m-7-16 4 1m-4 3 4 1m7-4 4-1m-4 5 4-1"],
-+  verification: [42, 67, "M17 3l12 7v14l-12 7-12-7V10z M8 12l9 13 9-13 M17 15v-5 M3 17h5m18 0h5"],
-+  memory: [44, 43, "M17 4l5 7 8 6-8 6-5 7-5-7-8-6 8-6z M13 17l4-4 4 4-4 4z M17 1v5m0 22v5 M1 17h5m22 0h5"],
-+  unstable: [24, 73, "M16 1l9 8-7 7 8 8-10 9-10-9 8-8-8-8z M7 9l16 16m0-16L7 25"],
-+  collapse: [76, 77, "M16 2l1 10 8-6-4 9 11 2-10 4 4 9-9-6-3 8-3-10-9 5 4-10-5-3 10-1-4-7 7 5z M12 17l4-4 4 4-4 4z"]
++  observatory: [19, 22], collapse: [63, 14], memory: [47, 37], archive: [76, 43],
++  mutation: [47, 64], verification: [21, 78], unstable: [78, 78],
 +});
-+const CIRCUITS = [
-+  ["observatory","M220 300L304 219L455 276L570 230","#ce5259"],
-+  ["mutation","M570 230L670 460","#ffab62"],
-+  ["memory","M220 300L440 430L670 460L420 670","#a178e6"],
-+  ["verification","M440 430L420 670","#cbb965"],
-+  ["unstable","M440 430L240 730L760 770","#dc9db6"],
-+  ["collapse","M420 670L567 753L760 770","#ed4666"],
-+  ["archive","M670 460L728 579L760 770","#a54467"],
-+];
-+const SPARKS = Array.from({ length:132 }, (_, i) => ({
-+  x:(i*6283+i*i*5129)%997,
-+  y:(i*6811+i*i*379)%989,
-+  radius:i%19===0?5.2:i%5===0?2.7:1.4,
-+  alpha:i%19===0?.82:.2+(i%6)*.1
++// Joined pairs; a line takes the colour of its first world and is dashed while either end is still locked.
++const LINKS = Object.freeze([
++  ["observatory", "collapse"], ["observatory", "memory"], ["collapse", "archive"], ["memory", "archive"],
++  ["memory", "mutation"], ["mutation", "archive"], ["memory", "verification"], ["verification", "unstable"],
++  ["collapse", "memory"],
++]);
++const STARS = Array.from({ length: 150 }, (_, i) => ({
++  x: (i * 6283 + i * i * 5129) % 997,
++  y: (i * 6811 + i * i * 379) % 989,
++  radius: i % 23 === 0 ? 3.6 : i % 5 === 0 ? 2.2 : 1.2,
++  alpha: i % 23 === 0 ? 0.9 : 0.25 + (i % 6) * 0.1,
 +}));
++const at = id => PLACES[id].map(v => v * 10);
++
 +export default {
 +  name: "RegionExplorerMap",
-+  props: { regions:{type:Array, required:true}, selected:{type:String,default:null} },
-+  data: () => ({ positions:PLACES, circuits:CIRCUITS, stars:SPARKS }),
-+  methods:{
-+    wireOff(id){return !this.regions.some(r => r.id === id && r.open);},
-+    label(r){return r.name + (r.open ? " 열기" : " 해금 조건"); },
-+    place(r){const pt=PLACES[r.id];return {"--zone-x":pt[0]+"%","--zone-y":pt[1]+"%","--zone":r.color};}
-+  }
++  components: { WorldEmblem },
++  props: { regions: { type: Array, required: true }, selected: { type: String, default: null } },
++  data: () => ({ stars: STARS }),
++  computed: {
++    links() {
++      return LINKS.map(([a, b]) => {
++        const [x1, y1] = at(a), [x2, y2] = at(b);
++        return { id: `${a}-${b}`, x1, y1, x2, y2, tone: this.tone(a), off: !this.isOpen(a) || !this.isOpen(b) };
++      });
++    },
++  },
++  methods: {
++    world(id) { return REGION_WORLD[id]; },
++    tone(id) { return WORLD_EMBLEMS[REGION_WORLD[id]]?.color ?? "#9fb4c8"; },
++    isOpen(id) { return this.regions.some(r => r.id === id && r.open); },
++    label(r) { return r.name + (r.open ? " 열기" : " 해금 조건"); },
++    place(r) {
++      const pt = PLACES[r.id] ?? [50, 50];
++      return { "--zone-x": `${pt[0]}%`, "--zone-y": `${pt[1]}%`, "--zone": this.tone(r.id) };
++    },
++  },
 +};
 +</script>
 +
@@ -9135,46 +9323,50 @@ index 0000000000000000000000000000000000000000..a28a65f99cc13bf0910ddcbdae2e9285
 +  <figure class="sky-map" aria-label="근원 탐사 연결 지도">
 +    <svg class="sky-scene" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
 +      <defs>
-+        <radialGradient id="sky-lace-illumination" cx="51%" cy="55%" r="63%">
-+          <stop stop-color="#0b2756"/><stop offset=".49" stop-color="#061127"/><stop offset="1" stop-color="#020307"/>
++        <radialGradient id="sky-depth" cx="50%" cy="48%" r="70%">
++          <stop stop-color="#081c3d" /><stop offset=".55" stop-color="#040b1c" /><stop offset="1" stop-color="#010207" />
 +        </radialGradient>
-+        <filter id="sky-lace-stipple" x="-10%" y="-10%" width="120%" height="120%">
-+          <feTurbulence type="fractalNoise" baseFrequency=".021 .019" numOctaves="3" seed="34" result="texture"/>
-+          <feColorMatrix in="texture" type="matrix" values="0 0 0 0 .03  0 0 0 0 .46  0 0 0 0 .98  0 0 0 3.5 -1.62"/>
-+          <feComposite in2="SourceGraphic" operator="in"/>
++        <filter id="sky-nebula" x="-10%" y="-10%" width="120%" height="120%">
++          <feTurbulence type="fractalNoise" baseFrequency=".018 .022" numOctaves="4" seed="21" result="texture" />
++          <feColorMatrix in="texture" type="matrix" values="0 0 0 0 .05  0 0 0 0 .52  0 0 0 0 1  0 0 0 3.2 -1.45" />
++          <feComposite in2="SourceGraphic" operator="in" />
 +        </filter>
-+        <mask id="sky-lace-band">
-+          <path d="M231 838C87 682 240 506 315 305S724 24 777 267 946 611 724 811 388 969 231 838Z" fill="white"/>
++        <mask id="sky-nebula-band">
++          <ellipse cx="520" cy="470" rx="330" ry="390" fill="white" />
 +        </mask>
 +      </defs>
-+      <rect width="1000" height="1000" fill="url(#sky-lace-illumination)"/>
-+      <g mask="url(#sky-lace-band)" opacity=".54">
-+        <path d="M153 775C293 830 296 483 496 458S836 310 796 139M230 850C399 1016 804 864 848 496M211 540C210 355 459 180 698 231"
-+              fill="none" stroke="#1559b5" stroke-width="162" opacity=".48" filter="url(#sky-lace-stipple)"/>
-+        <path d="M160 793C328 929 339 542 485 559S782 394 750 775M275 348C374 148 709 223 764 310"
-+              fill="none" stroke="#129cf7" stroke-width="59" opacity=".42" filter="url(#sky-lace-stipple)"/>
++      <rect width="1000" height="1000" fill="url(#sky-depth)" />
++      <g mask="url(#sky-nebula-band)" opacity=".5">
++        <path d="M250 820C200 600 300 420 420 330S700 160 760 300 820 640 640 800 330 940 250 820Z"
++              fill="none" stroke="#1560c4" stroke-width="170" filter="url(#sky-nebula)" />
++        <path d="M300 300C420 220 640 250 700 420S600 760 420 720" fill="none" stroke="#18a6ff" stroke-width="60"
++              opacity=".55" filter="url(#sky-nebula)" />
 +      </g>
 +      <g v-once>
-+        <circle v-for="dot in stars" :key="dot.x + '-'+dot.y"
-+          :cx="dot.x" :cy="dot.y" :r="dot.radius" fill="#72bce8" :opacity="dot.alpha"/>
++        <circle v-for="dot in stars" :key="dot.x + '-' + dot.y" :cx="dot.x" :cy="dot.y" :r="dot.radius"
++                fill="#7fd6ff" :opacity="dot.alpha" />
 +      </g>
-+      <g class="sky-wires" fill="none" stroke-linecap="round" stroke-linejoin="round">
-+        <path v-for="[id, path, tone] in circuits" :key="id" :d="path" :stroke="tone" stroke-width="4"
-+              :class="{ 'sky-wire-off': wireOff(id) }"/>
-+        <path d="M165 175L220 300M305 219L454 276M240 730L225 846M677 460L805 515" stroke="#9088de" stroke-width="3" opacity=".65"/>
++      <!-- Faint cyan orbit arcs centred low right, as in the concept art. -->
++      <g fill="none" stroke="#2fb7c9" stroke-width="2" opacity=".28">
++        <circle cx="780" cy="780" r="180" /><circle cx="780" cy="780" r="330" />
++        <circle cx="780" cy="780" r="500" /><circle cx="780" cy="780" r="690" />
 +      </g>
-+      <g opacity=".84" aria-hidden="true">
-+        <circle cx="165" cy="175" r="10" fill="#8e84ff"/><circle cx="305" cy="219" r="12" fill="#d74b59"/>
-+        <circle cx="454" cy="276" r="8" fill="#d74b59"/><circle cx="225" cy="846" r="7" fill="#eef2ff"/>
-+        <circle cx="805" cy="515" r="7" fill="#ffae87"/><circle cx="568" cy="753" r="9" fill="#ff536c"/>
++      <!-- Red double orbit around the cluster. -->
++      <g fill="none" stroke="#e0262f" opacity=".85">
++        <ellipse cx="480" cy="470" rx="370" ry="420" stroke-width="7" />
++        <ellipse cx="500" cy="480" rx="330" ry="380" stroke-width="5" opacity=".8" />
++        <circle cx="630" cy="52" r="11" fill="#e0262f" stroke="none" /><circle cx="112" cy="470" r="10" fill="#e0262f" stroke="none" />
++        <circle cx="848" cy="520" r="10" fill="#e0262f" stroke="none" /><circle cx="520" cy="858" r="10" fill="#e0262f" stroke="none" />
++      </g>
++      <g class="sky-wires" stroke-linecap="round">
++        <line v-for="l in links" :key="l.id" :x1="l.x1" :y1="l.y1" :x2="l.x2" :y2="l.y2" :stroke="l.tone"
++              stroke-width="4" :class="{ 'sky-wire-off': l.off }" />
 +      </g>
 +    </svg>
 +    <button v-for="r in regions" :key="r.id" type="button" class="sky-route" :style="place(r)" :data-route="r.id"
-+      :data-open="String(r.open)" :aria-label="label(r)" :title="label(r)" :aria-pressed="r.open ? null : String(selected === r.id)"
-+      @click="$emit('choose', r)">
-+      <svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true" focusable="false">
-+        <path :d="positions[r.id][2]"/>
-+      </svg>
++            :data-open="String(r.open)" :aria-label="label(r)" :title="label(r)"
++            :aria-pressed="r.open ? null : String(selected === r.id)" @click="$emit('choose', r)">
++      <WorldEmblem :world="world(r.id)" class="sky-emblem" />
 +      <b>{{ r.name }}</b>
 +    </button>
 +  </figure>
@@ -9184,26 +9376,28 @@ index 0000000000000000000000000000000000000000..a28a65f99cc13bf0910ddcbdae2e9285
 +.sky-map{position:relative;width:min(100%,720px);aspect-ratio:1.13;margin:0 auto;min-height:277px;border-radius:6px;
 +  border:1px solid #16182a;background:#020408;overflow:hidden;isolation:isolate}
 +.sky-scene{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-+.sky-wire-off{stroke-dasharray:9 16;opacity:.47}
-+.sky-map .sky-route{position:absolute;left:var(--zone-x);top:var(--zone-y);transform:translate(-50%,-50%);width:clamp(43px,13.2vw,72px);
-+  aspect-ratio:1;padding:6px;border:2px solid var(--zone);border-radius:50%;background:#090c1ccf;color:var(--zone);box-shadow:none;
-+  min-width:43px;min-height:43px;display:grid;place-content:center;touch-action:manipulation}
-+.sky-route svg{width:clamp(24px,7.7vw,45px);height:auto;display:block}
-+.sky-route b{position:absolute;display:block;left:50%;top:calc(100% + 3px);transform:translateX(-50%);white-space:nowrap;line-height:1.05;
++.sky-wire-off{stroke-dasharray:9 16;opacity:.4}
++.sky-map .sky-route{position:absolute;left:var(--zone-x);top:var(--zone-y);transform:translate(-50%,-50%);
++  width:clamp(46px,14vw,78px);aspect-ratio:1;padding:3px;border:1.5px solid transparent;border-radius:50%;
++  background:radial-gradient(circle,#030712e6 55%,#03071200 72%);color:var(--zone);box-shadow:none;
++  min-width:46px;min-height:46px;display:grid;place-content:center;touch-action:manipulation;
++  filter:drop-shadow(0 0 4px color-mix(in srgb,var(--zone) 55%,transparent))}
++.sky-map .sky-route .sky-emblem{width:clamp(34px,10.5vw,60px);height:clamp(34px,10.5vw,60px)}
++.sky-route b{position:absolute;display:block;left:50%;top:calc(100% + 1px);transform:translateX(-50%);white-space:nowrap;line-height:1.05;
 +  color:var(--zone);font-size:clamp(10px,2.9vw,14px);text-shadow:0 1px 2px #020305,1px 0 #020305,-1px 0 #020305}
-+.sky-map .sky-route[data-open="false"]{border-style:dashed;background:#10101bcf;opacity:.73}
-+.sky-map .sky-route:is(:focus-visible,[aria-pressed="true"]){outline:2px solid #fff5cd;outline-offset:2px;z-index:2}
-+.sky-map .sky-route[data-route="collapse"]{border-style:dashed;border-width:3px}
-+.sky-map .sky-route[data-route="unstable"]{background:#0b1221d9;border-radius:18%}
-+@media(min-width:720px){.sky-map .sky-route b{top:calc(100% + 6px);}}
++/* Locked: dashed ring, dimmed and without glow; selected or focused: a light outline. */
++.sky-map .sky-route[data-open="false"]{border:1.5px dashed color-mix(in srgb,var(--zone) 70%,transparent);opacity:.55;filter:none}
++.sky-map .sky-route:is(:focus-visible,[aria-pressed="true"]){outline:2px solid #fff5cd;outline-offset:2px;z-index:2;opacity:1}
++@media(min-width:720px){.sky-map .sky-route b{top:calc(100% + 4px);}}
 +</style>
 diff --git a/src/components/own-game/RegionFinalPanels.vue b/src/components/own-game/RegionFinalPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..a896c65cfa6817e0399ee056b6b39b7f0087e796
+index 0000000000000000000000000000000000000000..a33ff8bfa7ea44cc06277959d1058e1918f9d168
 --- /dev/null
 +++ b/src/components/own-game/RegionFinalPanels.vue
-@@ -0,0 +1,1001 @@
+@@ -0,0 +1,1004 @@
 +<script>
++import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import ProtocolMark from "./ProtocolMark";
 +import {
 +  GENERATOR_CURRENCIES, GENERATOR_NAMES, MEMORY, MEMORY_REWARDS, PRESERVATION_NAMES, REPEAT_NAMES,
@@ -9286,6 +9480,7 @@ index 0000000000000000000000000000000000000000..a896c65cfa6817e0399ee056b6b39b7f
 +    active: { type: Boolean, default: true },
 +  },
 +  data: () => ({
++    armKey: "",
 +    showingLine: false, section: "", summary: "", detail: "", available: false, done: false, negative: false,
 +    run: false, notice: "", marked: null, memory: [], dark: [], singular: {}, auto: [],
 +    autoThreshold: "", settings: {}, collapse: {}, rifts: [], generator: [], repeats: [], singles: [],
@@ -9567,6 +9762,7 @@ index 0000000000000000000000000000000000000000..a896c65cfa6817e0399ee056b6b39b7f
 +      }
 +      this.afterAction();
 +    },
++    arm(key, action) { armOrRun(this, key, action); },
 +    runRegionAction(task) {
 +      if (!this.isAvailable() || GameEnd.creditsEverClosed) return;
 +      if (task === "memory-run" && this.panel === "memory" && !Ra.isRunning && !Pelle.isDoomed &&
@@ -9651,7 +9847,7 @@ index 0000000000000000000000000000000000000000..a896c65cfa6817e0399ee056b6b39b7f
 +      </p>
 +      <template v-if="panel === 'memory'">
 +        <button type="button" data-fr-section="run" class="fr-card fr-memory-encounter"
-+          :data-suppressed="String(negative || done)" :disabled="run || negative || done" @click="runRegionAction('memory-run')">
++          :data-suppressed="String(negative || done)" :disabled="run || negative || done" :data-armed="armKey === 'memory-run' ? 'true' : null" @click="arm('memory-run', () => runRegionAction('memory-run'))">
 +          <b>{{ run ? "기억 현실 진행 중" : "기억 현실 시작" }}</b>
 +          <i aria-hidden="true">
 +            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
@@ -9812,7 +10008,7 @@ index 0000000000000000000000000000000000000000..a896c65cfa6817e0399ee056b6b39b7f
 +            </template>
 +          </article>
 +          <article v-if="settings.annihilationUnlocked" class="fr-card fr-annihilate">
-+            <button type="button" :disabled="negative || !settings.canAnnihilate" @click="runRegionAction('annihilate')">
++            <button type="button" :disabled="negative || !settings.canAnnihilate" :data-armed="armKey === 'annihilate' ? 'true' : null" @click="arm('annihilate', () => runRegionAction('annihilate'))">
 +              {{ settings.canAnnihilate ? "암흑 연산기 소멸" : "필요 암흑 물질 " + settings.annihilationRequirement }}
 +            </button>
 +            <p>현재 암흑 물질 배율 ×{{ settings.dmMult }}</p>
@@ -9820,7 +10016,7 @@ index 0000000000000000000000000000000000000000..a896c65cfa6817e0399ee056b6b39b7f
 +          </article>
 +        </section>
 +        <article data-fr-section="run" class="fr-card fr-dark-encounter">
-+          <button class="fr-encounter-start" type="button" :disabled="negative || run" @click="runRegionAction('dark-run')">
++          <button class="fr-encounter-start" type="button" :disabled="negative || run" :data-armed="armKey === 'dark-run' ? 'true' : null" @click="arm('dark-run', () => runRegionAction('dark-run'))">
 +            <strong>{{ run ? "불안정 현실 시험 진행 중" : "불안정 현실 시작" }}</strong>
 +            <ProtocolMark kind="world-signal" />
 +          </button>
@@ -9859,7 +10055,7 @@ index 0000000000000000000000000000000000000000..a896c65cfa6817e0399ee056b6b39b7f
 +            <p>보호하지 않은 인장 대부분과 하위 진행이 초기화됩니다. 업적과 근원 진행도는 유지됩니다.</p>
 +            <p>보호하지 않은 빈 인장 슬롯 5개 필요</p>
 +            <button type="button" :disabled="collapse.rows !== collapse.totalRows || collapse.mats !== collapse.totalMats"
-+                    @click="runRegionAction('doom')">붕괴 진입</button>
++                    :data-armed="armKey === 'doom' ? 'true' : null" @click="arm('doom', () => runRegionAction('doom'))">붕괴 진입</button>
 +          </div>
 +        </article>
 +        <template v-else>
@@ -9870,7 +10066,7 @@ index 0000000000000000000000000000000000000000..a896c65cfa6817e0399ee056b6b39b7f
 +            <p>발생한 균열 {{ collapse.strikeCount }} / 5 · {{ collapse.ended ? "최종 경계 도달" : "붕괴 현실 진행 중" }}</p>
 +            <p>충전 이정표와 단발 강화에 따라 자동화, 인장, 연산 조건이 복구됩니다.</p>
 +            <p>붕괴 전의 기억·불안정 현실은 다시 시작할 수 없습니다.</p>
-+            <button type="button" :disabled="!collapse.restart || collapse.closed" @click="runRegionAction('restart')">
++            <button type="button" :disabled="!collapse.restart || collapse.closed" :data-armed="armKey === 'restart' ? 'true' : null" @click="arm('restart', () => runRegionAction('restart'))">
 +              붕괴 재시작 · 잔해 +{{ collapse.gain }}
 +            </button>
 +            <p>현실 파편 생산 {{ collapse.rate }} → {{ collapse.nextRate }}</p>
@@ -10206,11 +10402,12 @@ index 0000000000000000000000000000000000000000..a896c65cfa6817e0399ee056b6b39b7f
 +</style>
 diff --git a/src/components/own-game/RegionFirstPanels.vue b/src/components/own-game/RegionFirstPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..46ef4af640c35eb017008598ab33f18a4480f7a0
+index 0000000000000000000000000000000000000000..d29fa6f5dbb0d776c86e3a263211ef47860c8818
 --- /dev/null
 +++ b/src/components/own-game/RegionFirstPanels.vue
-@@ -0,0 +1,971 @@
+@@ -0,0 +1,972 @@
 +<script>
++import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import ProtocolMark from "./ProtocolMark";
 +import SealNeonMark from "@/components/SealNeonMark";
 +import RegionExplorerMap from "./RegionExplorerMap";
@@ -10323,7 +10520,7 @@ index 0000000000000000000000000000000000000000..46ef4af640c35eb017008598ab33f18a
 +    review: { type: Boolean, default: false },
 +    escaped: { type: Boolean, default: false },
 +  },
-+  data: () => ({ view: null, selected: null, pouring: false, pouredAt: 0, showingLine: false }),
++  data: () => ({ armKey: "", view: null, selected: null, pouring: false, pouredAt: 0, showingLine: false }),
 +  computed: {
 +    currentRegion() { return REGIONS.find(r => r[0] === this.panel) || ["explore", "탐색", "#9ba4f6"]; },
 +    line() {
@@ -10672,7 +10869,7 @@ index 0000000000000000000000000000000000000000..46ef4af640c35eb017008598ab33f18a
 +                          :aria-label="g.name" :style="{ color: g.color }" />
 +          </div>
 +          <p>{{ runCopy[1] }}</p>
-+          <button type="button" class="rf-control" :disabled="!view.canRun" @click="enter">
++          <button type="button" class="rf-control" :disabled="!view.canRun" :data-armed="armKey === 'enter' ? 'true' : null" @click="arm('enter', enter)">
 +            {{ view.running ? '관측 재시작' : view.canRun ? '관측 시작' : view.restricted ? '붕괴 중 진입 불가' : '탱크 기준 미달' }}
 +          </button>
 +        </article>
@@ -10723,7 +10920,7 @@ index 0000000000000000000000000000000000000000..46ef4af640c35eb017008598ab33f18a
 +        <i class="rf-ring" aria-hidden="true"><i class="rf-symbol" data-symbol="1"><ProtocolMark /></i></i>
 +        <p>{{ runCopy[1] }}</p><small>{{ view.stage }} · 인장 상한 {{ view.cap }}</small>
 +        <small v-if="view.canRun">입장 시 현재 실행 초기화 · 초기화 보상 없음</small>
-+        <button type="button" class="rf-control rf-emphasis" :disabled="!view.canRun" @click="enter">
++        <button type="button" class="rf-control rf-emphasis" :disabled="!view.canRun" :data-armed="armKey === 'enter' ? 'true' : null" @click="arm('enter', enter)">
 +          {{ view.restricted ? '붕괴 중 진입 불가' : view.running ? '변형 재시작' : view.canRun ? '진입' : '시험 잠김' }}
 +        </button>
 +      </article>
@@ -10766,7 +10963,7 @@ index 0000000000000000000000000000000000000000..46ef4af640c35eb017008598ab33f18a
 +        <i class="rf-ring" aria-hidden="true"><i class="rf-symbol" data-symbol="2"><ProtocolMark kind="world-signal" /></i></i>
 +        <ul class="rf-archive-restrictions"><li v-for="line in archiveRestrictions" :key="line">{{ line }}</li></ul>
 +        <p>보상: 경계 연산기의 구매 상한을 높이는 초입방체</p>
-+        <button type="button" class="rf-control" :disabled="!view.canRun" @click="enter">
++        <button type="button" class="rf-control" :disabled="!view.canRun" :data-armed="armKey === 'enter' ? 'true' : null" @click="arm('enter', enter)">
 +          {{ view.restricted ? '붕괴 중 진입 불가' : view.running ? '저장소 재시작' : view.completed ? '완료 · 다시 시작' : view.canRun ? '시험 시작' : '시험 잠김' }}
 +        </button>
 +      </article>
@@ -10828,7 +11025,7 @@ index 0000000000000000000000000000000000000000..46ef4af640c35eb017008598ab33f18a
 +          <button type="button" class="rf-control" :disabled="!view.canCreateReverse" @click="createReverseSeal">역상 인장 생성</button>
 +        </div>
 +        <div class="rf-hexmap" :data-hard="String(view.hard)" aria-label="검증 시험판">
-+          <button type="button" class="rf-hex rf-hex-run" :disabled="!view.canRun" @click="enter">
++          <button type="button" class="rf-hex rf-hex-run" :disabled="!view.canRun" :data-armed="armKey === 'enter' ? 'true' : null" @click="arm('enter', enter)">
 +            <span class="rf-hex-cell">
 +              <b>{{ view.running ? "검증 시험 다시 시작" : "검증 시험 시작" }}</b>
 +              <em>연산 배율·EX·EP·변형된 시간 생산이 제곱근으로 줄고, 복제 간격은 제곱됩니다.</em>
@@ -11738,11 +11935,12 @@ index 0000000000000000000000000000000000000000..7888aa58f151119f3955d747ad360518
 +</style>
 diff --git a/src/components/own-game/SealPanels.vue b/src/components/own-game/SealPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..fab6487b868bcfad3af7a08d17ffc405752c4325
+index 0000000000000000000000000000000000000000..011b2576d1dc21d9d0563b3ff7849452b1312622
 --- /dev/null
 +++ b/src/components/own-game/SealPanels.vue
-@@ -0,0 +1,958 @@
+@@ -0,0 +1,960 @@
 +<script>
++import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import ProtocolMark from "./ProtocolMark";
 +import PerkCircuit from "./PerkCircuit";
 +import AlchemyCircuit from "./AlchemyCircuit";
@@ -11765,6 +11963,7 @@ index 0000000000000000000000000000000000000000..fab6487b868bcfad3af7a08d17ffc405
 +    escaped: { type: Boolean, default: false },
 +  },
 +  data: () => ({
++    armKey: "",
 +    canView: false, status: "", selection: null, active: [], effects: [], inventory: [], presets: [], protectedSlots: 0,
 +    sealPage: "effects", sealManagement: "inventory", sacrifices: [], consoleState: {}, filter: "all", filterType: "all",
 +    reversedInventory: false, showSealHelp: false, showDisplayOptions: false, count: "", currencyLabel: "",
@@ -12293,7 +12492,7 @@ index 0000000000000000000000000000000000000000..fab6487b868bcfad3af7a08d17ffc405
 +          <small v-if="active.some(Boolean)" class="sp-reset-note">장착된 칸에 끌어 교체하면 EX·EP 초기화</small>
 +        </div>
 +        <div class="sp-console">
-+          <button type="button" :disabled="!consoleState.started" @click="consoleAction('restart')">
++          <button type="button" :disabled="!consoleState.started" :data-armed="armKey === 'restart' ? 'true' : null" @click="arm('restart', () => consoleAction('restart'))">
 +            {{ consoleState.doomed ? '현재 붕괴 다시 시작' : '현재 상위 현실 다시 시작' }}
 +            <small v-if="consoleState.started" class="sp-reset-note">EX·EP 초기화 · 보상 없음</small>
 +          </button>
@@ -13070,10 +13269,10 @@ index 0000000000000000000000000000000000000000..0aafdf26ff89660f5bf4b0fec4831fbb
 +</style>
 diff --git a/src/components/own-game/UtilityPanels.vue b/src/components/own-game/UtilityPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..a92dcbb222d6eb293f8a8a3ad3de64f6aa072ebc
+index 0000000000000000000000000000000000000000..fee14f7ca083b7ef1908ccd533a416bc493ed4a7
 --- /dev/null
 +++ b/src/components/own-game/UtilityPanels.vue
-@@ -0,0 +1,830 @@
+@@ -0,0 +1,832 @@
 +<script>
 +import { DC } from "@/core/constants";
 +import { gameProductionPause } from "@/own-game/production-status.mjs";
@@ -13259,7 +13458,7 @@ index 0000000000000000000000000000000000000000..a92dcbb222d6eb293f8a8a3ad3de64f6
 +    colorFields() { return COLOR_FIELDS; },
 +    activeNotation() {
 +      return this.flags.prefs.notation || Object.keys(VISUAL_NOTATIONS)
-+        .find(id => Notation[id].name === Notations.current.name) || "mixedScientific";
++        .find(id => Notation[id].name === Notations.current.name) || "scientific";
 +    },
 +    key() { return `${this.scope}:utility:v1`; },
 +    available() {
@@ -13327,6 +13526,7 @@ index 0000000000000000000000000000000000000000..a92dcbb222d6eb293f8a8a3ad3de64f6
 +  },
 +  methods: {
 +    compact: compactLiveValue,
++    axisFit(label) { return String(label ?? "").length > 9 ? 58 : null; },
 +    update() { if (this.ready) this.refresh(); },
 +    load() {
 +      this.ready = true;
@@ -13717,8 +13917,9 @@ index 0000000000000000000000000000000000000000..a92dcbb222d6eb293f8a8a3ad3de64f6
 +          <svg viewBox="0 0 352 172" role="img" :aria-label="timeLabel[metric] + ' 그래프, 관측 ' + chart.count + '개'">
 +            <title>{{ timeLabel[metric] }} 기록</title>
 +            <path class="utils-gridlines" d="M66 21H342 M66 63H342 M66 106H342 M66 148H342 M66 21V148 M135 21V148 M204 21V148 M273 21V148 M342 21V148" />
-+            <text x="61" y="24" text-anchor="end">{{ chart.ticks[0] }}</text>
-+            <text x="61" y="151" text-anchor="end">{{ chart.ticks[1] }}</text>
++            <!-- Long exponents are squeezed into the axis margin instead of being shortened. -->
++            <text x="61" y="24" text-anchor="end" :textLength="axisFit(chart.ticks[0])" lengthAdjust="spacingAndGlyphs">{{ chart.ticks[0] }}</text>
++            <text x="61" y="151" text-anchor="end" :textLength="axisFit(chart.ticks[1])" lengthAdjust="spacingAndGlyphs">{{ chart.ticks[1] }}</text>
 +            <text x="66" y="165">{{ elapsedLabel }}</text>
 +            <text x="342" y="165" text-anchor="end">현재</text>
 +            <path v-if="chart.area" :d="chart.area" class="utils-area" />
@@ -17733,69 +17934,45 @@ index d2947b9ae2ef77158bb96c65fbd508d57d1b8de3..489945166e2c36aa5c6207962f59c23f
    </div>
 diff --git a/src/components/tabs/celestial-navigation/WorldEmblem.vue b/src/components/tabs/celestial-navigation/WorldEmblem.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..2d97b273b1ce2680b3c7800ff538467429e56ba7
+index 0000000000000000000000000000000000000000..2e75191869ab14895bd1c7e247dcc1193a4efa46
 --- /dev/null
 +++ b/src/components/tabs/celestial-navigation/WorldEmblem.vue
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,55 @@
 +<script>
-+// Cut from the same 64-unit mask as a chip stamp. Every mark remains legible
-+// in one ink, including locked/disabled states and the smallest in-line badge.
++import { WORLD_EMBLEMS } from "@/own-game/world-emblems.mjs";
++
++// Line art from the owner's concept art (own-game/world-emblems.mjs), one ink (currentColor), so locked and
++// disabled states and the smallest inline badge keep working as before.
 +export default {
 +  name: "WorldEmblem",
 +  props: { world: { type: String, required: true } },
++  computed: {
++    parts() { return WORLD_EMBLEMS[this.world]?.parts ?? []; },
++  },
 +};
 +</script>
 +
 +<template>
 +  <svg
 +    viewBox="0 0 64 64"
-+    fill="currentColor"
++    fill="none"
++    stroke="currentColor"
++    stroke-width="3.4"
++    stroke-linecap="round"
++    stroke-linejoin="round"
 +    class="c-bit-world-emblem"
 +    aria-hidden="true"
 +    focusable="false"
 +    :data-bit-world="world"
 +  >
-+    <!-- An aperture etched on two separated plates; the three pins are the sensor. -->
-+    <g v-if="world === 'teresa'">
-+      <path d="M4 29 18 12H46L60 29H50L42 19H22L14 29ZM4 35H14L22 45H42L50 35H60L46 52H18Z" />
-+      <path d="m23 32 9-10 9 10-9 10z" />
-+      <path d="M16 30h4v4h-4zm28 0h4v4h-4z" />
-+    </g>
-+    <!-- Three non-touching facets: a folded prism rather than a borrowed letter. -->
-+    <g v-else-if="world === 'effarig'">
-+      <path d="m30 4 26 14-11 6-15-9-14 8-9-5z" />
-+      <path d="m7 23 11 6v15l12 7v10L7 48z" />
-+      <path d="m55 24 2-1v25L35 61V48l12-7v-7l-12 7v-10z" />
-+      <path d="m23 25 7-4 11 6-11 6z" />
-+    </g>
-+    <!-- Along two time rails: independently readable start / stop terminals. -->
-+    <g v-else-if="world === 'enslaved'">
-+      <path d="M6 8h12v5h26v8H18v5H6zM58 56H46v-5H20v-8h26v-5h12z" />
-+      <path d="M46 12h9v15L36 45h-9v-5l20-18V12zM18 52H9V37l19-18h9v5L17 42v10z" />
-+    </g>
-+    <!-- Six solder pads, offset from three bridges, frame an empty routing cell. -->
-+    <g v-else-if="world === 'v'">
-+      <path d="M27 4h10v8H27zM48 13l8 5-4 7-8-5zM53 39l4 7-8 5-4-7zM27 52h10v8H27zM8 45l4-7 8 5-4 7zM8 19l8-5 4 7-8 5z" />
-+      <path fill-rule="evenodd" d="m32 15 15 8v18l-15 8-15-8V23zm0 8-8 4v10l8 4 8-4V27z" />
-+      <path d="M30 10h4v8h-4zm-17 29 6-4 2 4-6 4zm31-16 6-4 2 4-6 4z" />
-+    </g>
-+    <!-- A single branching address bus with isolated memory blocks. -->
-+    <g v-else-if="world === 'ra'">
-+      <path d="M28 55V38L16 26H8v-8h11l9 9V14h8v24l8-8v-8h8v12L36 50v5z" />
-+      <path d="M25 3h14v14H25zM4 13h13v13H4zm38 2h14v13H42zm-22 39h24v7H20z" />
-+    </g>
-+    <!-- The offset core and interruptions survive a one-colour silhouette. -->
-+    <g v-else-if="world === 'laitela'">
-+      <path d="M7 27A26 26 0 0 1 44 9l-5 6a18 18 0 0 0-24 12zM57 37a26 26 0 0 1-37 18l5-6a18 18 0 0 0 24-12z" />
-+      <path d="M20 26a13 13 0 0 1 17-6l-3 5a7 7 0 0 0-9 4zm24 12a13 13 0 0 1-17 6l3-5a7 7 0 0 0 9-4z" />
-+      <path d="m38 15-4 14 10-2-18 23 4-15-10 2z" />
-+    </g>
-+    <!-- A chip torn down its address line. Pins and die remain two separate pieces. -->
-+    <g v-else-if="world === 'pelle'">
-+      <path d="M13 11h22L25 25h-5v18l-7 8V40H6v-5h7v-7H6v-5h7zM21 5h5v8h-5z" />
-+      <path d="M50 52H28l10-14h5V21l7-9v11h7v5h-7v7h7v5h-7zM38 51h5v8h-5z" />
-+      <path d="m39 12-5 16 7-1-17 24 4-17-7 2z" />
-+    </g>
++    <path
++      v-for="(part, i) in parts"
++      :key="i"
++      :d="part.d"
++      :transform="part.t"
++      :fill="part.dot ? 'currentColor' : null"
++      :stroke="part.dot ? 'none' : null"
++    />
 +  </svg>
 +</template>
 +
@@ -17807,6 +17984,7 @@ index 0000000000000000000000000000000000000000..2d97b273b1ce2680b3c7800ff5384674
 +  flex: 0 0 auto;
 +  vertical-align: middle;
 +  pointer-events: none;
++  overflow: visible;
 +}
 +.c-bit-world-emblem--inline {
 +  width: 1.55em;
@@ -26041,10 +26219,10 @@ index 0e47f27c69168198954d5a318b5add0794322263..4a1f72797ce82ef1a12ab24aa89545f2
  </style>
 diff --git a/src/continuation.js b/src/continuation.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..2496a35f56c68ce1cc5a293f4a93bdce0a3f2e95
+index 0000000000000000000000000000000000000000..95456d26277b9bdd74d4b5ea62c5991c638cb6fb
 --- /dev/null
 +++ b/src/continuation.js
-@@ -0,0 +1,20 @@
+@@ -0,0 +1,23 @@
 +import { isDemoShop } from "./continuation/supporter-store.mjs";
 +import { readOwnerAccess } from "./own-game/owner-gate.mjs";
 +
@@ -26055,14 +26233,17 @@ index 0000000000000000000000000000000000000000..2496a35f56c68ce1cc5a293f4a93bdce
 +const review = query.get("review") === "escape" || query.get("showcase") === "1" || query.get("showcase") === "pelle";
 +const completed = query.get("review") === "complete";
 +const atlas = query.get("review") === "atlas";
++// Milestone snapshots from the auto-player load into their own lane, never into the normal save.
++const snapshot = query.get("snapshot") === "1";
 +export const isDemoShopLane = isOwnerDevice && isDemoShop(location.search);
-+export const lane = isDemoShopLane ? "shop-review" :
++export const lane = isDemoShopLane ? "shop-review" : snapshot ? "snapshot" :
 +  atlas && query.get("phase") === "collapse" ? "atlas-collapse-review" : atlas ? "atlas-review" : completed ? "complete-review" : review ? "escape-review" : query.get("fast") === "3600" ? "hyper" : "normal";
 +export const isAtlasCollapseReview = lane === "atlas-collapse-review";
 +export const isAtlasReview = lane === "atlas-review" || isAtlasCollapseReview;
 +export const isCompleteReview = lane === "complete-review";
 +export const isEscapeReview = lane === "escape-review" || lane === "shop-review" || isCompleteReview;
 +export const isHyperMode = lane === "hyper";
++export const isSnapshotLane = lane === "snapshot";
 +export const laneSpeed = isHyperMode ? 3600 : 1;
 +export const laneKey = `infinite-simulation-original:v1:${lane}`;
 diff --git a/src/continuation/supporter-store.mjs b/src/continuation/supporter-store.mjs
@@ -27650,7 +27831,7 @@ index 877acf111432b3adfa53fbce6b0aa81b63cadc37..b78e63892ec47ffc5166fa935fb42e70
 +});
  export default Payments;
 diff --git a/src/core/player.js b/src/core/player.js
-index eac84b0214c08c718adf46baf132606c3ed40a0f..7b81ed9b47af26ed888eb86a6f492513a0036430 100644
+index eac84b0214c08c718adf46baf132606c3ed40a0f..8f90d51621d0fbeba1c779d065c31ca962b91fa7 100644
 --- a/src/core/player.js
 +++ b/src/core/player.js
 @@ -4,6 +4,7 @@ import { GlyphInfo } from "@/components/modals/options/SelectGlyphInfoDropdown";
@@ -27661,7 +27842,43 @@ index eac84b0214c08c718adf46baf132606c3ed40a0f..7b81ed9b47af26ed888eb86a6f492513
  import { GlyphTypes } from "./glyph-effects";
  
  // This is actually reassigned when importing saves
-@@ -947,7 +948,7 @@ export const Player = {
+@@ -772,11 +773,15 @@ window.player = {
+       speed: 1,
+       includeAnimated: true,
+     },
+-    notation: "Mixed scientific",
++    notation: "Scientific",
+     notationDigits: {
+       comma: 5,
+-      notation: 9
++      notation: 16
+     },
++    // Set once by the scientific-notation migration in GameStorage.loadPlayerObject (false = not migrated yet).
++    scientificNotationV1: false,
++    // Set once by the quiet-reset migration in GameStorage.loadPlayerObject (false = not migrated yet).
++    quietResetsV1: false,
+     sidebarResourceID: 0,
+     retryChallenge: false,
+     retryCelestial: false,
+@@ -833,12 +838,13 @@ window.player = {
+       glyphInfoType: GlyphInfo.types.NONE,
+       showGlyphInfoByDefault: false,
+     },
++    // The shell updates numbers in place: the engine's full-screen reset animations (screen flash) are off.
+     animations: {
+-      bigCrunch: true,
+-      eternity: true,
+-      dilation: true,
++      bigCrunch: false,
++      eternity: false,
++      dilation: false,
+       tachyonParticles: true,
+-      reality: true,
++      reality: false,
+       background: true,
+       blobSnowflakes: 16,
+       blobHole: false
+@@ -947,7 +953,7 @@ export const Player = {
    },
  
    get canEternity() {
@@ -27670,7 +27887,7 @@ index eac84b0214c08c718adf46baf132606c3ed40a0f..7b81ed9b47af26ed888eb86a6f492513
    },
  
    get bestRunIPPM() {
-@@ -983,7 +984,8 @@ export const Player = {
+@@ -983,7 +989,8 @@ export const Player = {
    },
  
    get automatorUnlocked() {
@@ -32989,7 +33206,7 @@ index 53a404044ee49e44aa32f8bbaa770214c6c07ab6..dd10917ec51dd5ba1499e474a498fd14
 -};
 +shop.purchaseLongerTimeSkip = () => false;
 diff --git a/src/core/storage/storage.js b/src/core/storage/storage.js
-index c2a32a946c6ff5af8705940ca46f897230905082..896cc1eef3779ac47ed6c1253266699d5717ce62 100644
+index c2a32a946c6ff5af8705940ca46f897230905082..679b24445a23127281a8ece8eb67cfdea6902944 100644
 --- a/src/core/storage/storage.js
 +++ b/src/core/storage/storage.js
 @@ -1,6 +1,10 @@
@@ -33055,6 +33272,25 @@ index c2a32a946c6ff5af8705940ca46f897230905082..896cc1eef3779ac47ed6c1253266699d
        player.records.gameCreatedTime = Date.now();
        player.lastUpdate = Date.now();
        if (DEV) {
+@@ -482,6 +496,18 @@ export const GameStorage = {
+     Theme.set(Theme.currentName());
+     Glyphs.unseen = [];
+     Glyphs.unequipped = [];
++    // Owner decision: plain scientific numbers (no K/M/B), exponents always as digits with thousands separators.
++    // Applied once per save; a notation picked in the options afterwards is kept.
++    if (!player.options.scientificNotationV1) {
++      player.options.notation = "Scientific";
++      player.options.notationDigits.notation = Math.max(player.options.notationDigits.notation, 16);
++      player.options.scientificNotationV1 = true;
++    }
++    // No full-screen flash on resets in this shell (owner decision), applied once per save.
++    if (!player.options.quietResetsV1) {
++      for (const key of ["bigCrunch", "eternity", "dilation", "reality"]) player.options.animations[key] = false;
++      player.options.quietResetsV1 = true;
++    }
+     Notations.find(player.options.notation).setAsCurrent(true);
+     ADNotations.Settings.exponentCommas.min = 10 ** player.options.notationDigits.comma;
+     ADNotations.Settings.exponentCommas.max = 10 ** player.options.notationDigits.notation;
 diff --git a/src/core/ui.js b/src/core/ui.js
 index 61c1dfeb1de44261efc478662d8c093209ca130f..8e671303b842e27fc7332de7fb1a89149f87ff4a 100644
 --- a/src/core/ui.js
@@ -33556,6 +33792,29 @@ index 0000000000000000000000000000000000000000..74beb8be997e9516e7bbd64e64d2e360
 +    });
 +  }
 +}
+diff --git a/src/own-game/arm-confirm.mjs b/src/own-game/arm-confirm.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..b5673a1437155fd09c97329c6bca112aeae85219
+--- /dev/null
++++ b/src/own-game/arm-confirm.mjs
+@@ -0,0 +1,17 @@
++// Two-tap confirmation for rare, large resets (the shell has no engine pop-ups). The first tap arms the button
++// (own-game.css paints "한 번 더 눌러 확인" over it, same box, so nothing moves); a second tap within 5 s runs it.
++// Frequent resets (escape, reboot, network, transcend, replicate, max, purchases) never use this.
++export const ARM_MS = 5000;
++
++export function armOrRun(vm, key, action) {
++  if (vm.armKey !== key) {
++    vm.armKey = key;
++    window.clearTimeout(vm.armTimer);
++    vm.armTimer = window.setTimeout(() => { if (vm.armKey === key) vm.armKey = ""; }, ARM_MS);
++    return false;
++  }
++  vm.armKey = "";
++  window.clearTimeout(vm.armTimer);
++  action();
++  return true;
++}
 diff --git a/src/own-game/atlas-memory-health.mjs b/src/own-game/atlas-memory-health.mjs
 new file mode 100644
 index 0000000000000000000000000000000000000000..73cf1cc6e2d2503fcb96f7ae20ce912bd9868a2c
@@ -33806,21 +34065,70 @@ index 0000000000000000000000000000000000000000..31b34f04fd6515cb415c4f06291e48ed
 +  "시간 변형 강화 보존", "시간 입자 보존", "복제 은하 확장 시 초기화 없음",
 +];
 +export const unitProgress = value => (Number.isFinite(value) ? Math.max(0, Math.min(100, value * 100)) : 0);
+diff --git a/src/own-game/fit-numbers.mjs b/src/own-game/fit-numbers.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..eb8148bcda3dc2cd2d0c8ebd503e204037328b8e
+--- /dev/null
++++ b/src/own-game/fit-numbers.mjs
+@@ -0,0 +1,48 @@
++// Numbers are never cut off. A few times a second this shrinks the font of any number element that is wider
++// than its box (down to MIN of its own size); if it still does not fit, the element may wrap instead of clipping.
++// Elements marked data-fit-manual size themselves (the summary, whose reserved widths are in ch).
++const MIN = 0.55;
++const DIGIT = /\d/u;
++
++function candidates(root) {
++  const out = [];
++  for (const el of root.querySelectorAll("*")) {
++    if (el.childElementCount || el.closest("[data-fit-manual],svg")) continue;
++    const text = el.textContent;
++    if (text && DIGIT.test(text)) out.push(el);
++  }
++  return out;
++}
++
++function overflows(el) {
++  return el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0;
++}
++
++export function fitNumbers(root) {
++  if (!root || document.hidden) return;
++  for (const el of candidates(root)) {
++    const fitted = el.dataset.fitBase !== undefined;
++    if (!fitted && !overflows(el)) continue;
++    if (fitted) {
++      // Measure at the original size again: the value may have become shorter.
++      el.style.fontSize = "";
++      el.style.whiteSpace = "";
++      el.style.overflowWrap = "";
++      el.style.textOverflow = "";
++      if (!overflows(el)) {
++        delete el.dataset.fitBase;
++        continue;
++      }
++    }
++    const base = parseFloat(getComputedStyle(el).fontSize);
++    if (!base) continue;
++    el.dataset.fitBase = String(base);
++    const ratio = Math.max(MIN, (el.clientWidth / el.scrollWidth) * 0.98);
++    el.style.fontSize = `${(base * ratio).toFixed(2)}px`;
++    el.style.textOverflow = "clip";
++    if (overflows(el)) {
++      el.style.whiteSpace = "normal";
++      el.style.overflowWrap = "anywhere";
++    }
++  }
++}
 diff --git a/src/own-game/layout-number.mjs b/src/own-game/layout-number.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..730be4237ac66586c26682c25de29681c577fb83
+index 0000000000000000000000000000000000000000..26d4874f93ba0ce350973f6463f476dad7c28008
 --- /dev/null
 +++ b/src/own-game/layout-number.mjs
-@@ -0,0 +1,10 @@
-+// Keep growing scientific numbers readable without forcing a line-height change.
+@@ -0,0 +1,5 @@
++// Numbers are shown in plain scientific notation with the whole exponent (owner decision): no K/M/B and no
++// shortened exponent. Long values fit through the layout's reserved widths and font fitting, not by abbreviation.
 +export function compactLiveValue(label) {
-+  if (label.length <= 14) return label;
-+  const match = /^([+−-]?\d+(?:\.\d+)?)e([+-]?[0-9,]+)$/.exec(label);
-+  if (!match) return label;
-+  const exponent = Number(match[2].replace(/,/g, ""));
-+  if (Math.abs(exponent) >= 1e9) return `${match[1]}e${+(exponent / 1e9).toFixed(2)}B`;
-+  if (Math.abs(exponent) >= 1e6) return `${match[1]}e${+(exponent / 1e6).toFixed(2)}M`;
-+  return `${match[1]}e${match[2].replace(/,/g, "")}`;
++  return label;
 +}
 diff --git a/src/own-game/local-script.mjs b/src/own-game/local-script.mjs
 new file mode 100644
@@ -34519,12 +34827,84 @@ index 0000000000000000000000000000000000000000..1c5191a54e3d41b4b504a26ff2d36b46
 +    spCost: study.costsST() ? study.STCost : null,
 +  };
 +}
+diff --git a/src/own-game/upgrade-effect.mjs b/src/own-game/upgrade-effect.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a6aedf9db5829fba1a2e45f39cda4e94c4b60d06
+--- /dev/null
++++ b/src/own-game/upgrade-effect.mjs
+@@ -0,0 +1,66 @@
++// One short effect line per upgrade card, from the engine's own effect formula and formatter (the same value
++// the original engine shows). Rebuyables also show the value after one more purchase. Read-only: a rebuyable's
++// count is raised for one synchronous read and restored at once, so no game state changes.
++const clean = text => String(text ?? "")
++  .replace(/<[^>]*>/gu, "")
++  .replace(/\b(?:Currently|Next):?\s*/giu, "")
++  .replace(/(?:현재|다음):\s*/gu, "")
++  .replace(/\s*➜\s*/gu, " → ")
++  .replace(/\s*\|\s*/gu, " → 다음 ")
++  .replace(/^1 Infinity every (.+?) seconds?$/u, "$1초마다 탈출 1회")
++  .replace(/\/sec\b/gu, "/초")
++  .replace(/^No Infinity generation$/u, "탈출 횟수 생성 없음")
++  .replace(/\s+/gu, " ")
++  .trim();
++
++function countSetter(upgrade) {
++  for (let proto = upgrade; proto; proto = Object.getPrototypeOf(proto)) {
++    const desc = Object.getOwnPropertyDescriptor(proto, "boughtAmount");
++    if (desc) return desc.set ? desc : null;
++  }
++  return null;
++}
++
++function nextValue(upgrade) {
++  const desc = countSetter(upgrade);
++  if (!desc || typeof desc.get !== "function") return undefined;
++  const before = desc.get.call(upgrade);
++  if (typeof before !== "number") return undefined;
++  try {
++    desc.set.call(upgrade, before + 1);
++    const value = upgrade.effectValue;
++    return value?.copyFrom ? Decimal.fromDecimal(value) : value;
++  } finally {
++    desc.set.call(upgrade, before);
++  }
++}
++
++/**
++ * @param upgrade an engine upgrade state (GameMechanicState)
++ * @param unlock  a few words for upgrades without a numeric effect (an unlock)
++ * @param format  optional formatter (value) => string; defaults to the engine's config.formatEffect
++ */
++export function effectLine(upgrade, unlock = "", format) {
++  const config = upgrade?.config;
++  const formatter = format ?? config?.formatEffect;
++  if (!config || config.effect === undefined || typeof formatter !== "function") return unlock;
++  let current;
++  try {
++    current = clean(formatter(upgrade.effectValue));
++  } catch {
++    return unlock;
++  }
++  if (!current) return unlock;
++  // A formatter that already shows a before → after change (e.g. "×2.0 → ×2.2") is shown as it is.
++  let line = current.includes("→") && !current.includes("다음") ? current : `현재 ${current}`;
++  if (upgrade.isRebuyable && !current.includes("다음") && !upgrade.isCapped && !(config.reachedCap?.())) {
++    try {
++      const value = nextValue(upgrade);
++      const next = value === undefined ? "" : clean(formatter(value));
++      if (next && next !== current) line += ` → 다음 ${next}`;
++    } catch {
++      // No next value: show the current one only.
++    }
++  }
++  return line;
++}
 diff --git a/src/own-game/utility-state.mjs b/src/own-game/utility-state.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..12ca351685d1846ceea99fcb5762a1ab61b886c3
+index 0000000000000000000000000000000000000000..0b6a629c171313237ddefa0d0d38b4ff19b0db6b
 --- /dev/null
 +++ b/src/own-game/utility-state.mjs
-@@ -0,0 +1,391 @@
+@@ -0,0 +1,392 @@
 +export const SAMPLE_INTERVAL = 5000;
 +export const RETAIN_MS = 60 * 60 * 1000;
 +export const SAMPLE_LIMIT = 721;
@@ -34726,11 +35106,12 @@ index 0000000000000000000000000000000000000000..12ca351685d1846ceea99fcb5762a1ab
 +
 +const chartLabel = ([m, e]) => {
 +  if (m === 0) return "0";
-+  if (e >= -2 && e <= 3) return new Intl.NumberFormat("ko-KR", { maximumSignificantDigits: 3 }).format(m * 10 ** e);
-+  // Keep the chart axis short even for billion-digit exponents.
-+  const power = Math.abs(e) < 100000 ? e : e.toExponential(1).replace("+", "");
++  if (e >= -2 && e <= 2) return new Intl.NumberFormat("ko-KR", { maximumSignificantDigits: 3 }).format(m * 10 ** e);
++  // Scientific with the whole exponent; thousands separators from 100,000 on, as in the rest of the game.
 +  const rounded = Number(m.toPrecision(2));
-+  return rounded === 10 ? `1e${Math.abs(e) < 99999 ? e + 1 : power}` : `${rounded}e${power}`;
++  const exp = rounded === 10 ? e + 1 : e;
++  const power = Math.abs(exp) < 100000 ? String(exp) : exp.toLocaleString("en-US");
++  return `${rounded === 10 ? 1 : rounded}e${power}`;
 +};
 +
 +export function makePlot(rows, id, from, to, { scale, boundaries }) {
@@ -34916,6 +35297,70 @@ index 0000000000000000000000000000000000000000..12ca351685d1846ceea99fcb5762a1ab
 +  return { line, offline, area, markers, ticks: labels, largest, count,
 +    last: lastPoint ? { x: num(lastPoint.x), y: num(lastPoint.y) } : null, live: now - window.at(-1).time < 2000 };
 +}
+diff --git a/src/own-game/world-emblems.mjs b/src/own-game/world-emblems.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..2bb3a0dae17241e0f3ad090f2acef2f8aa55cc0a
+--- /dev/null
++++ b/src/own-game/world-emblems.mjs
+@@ -0,0 +1,58 @@
++// Line-art emblems of the seven worlds, drawn from the owner's own concept art. One stroke colour each, on a
++// 64-unit grid centred on 32,32, so the same marks serve the 근원 탐사 map and the inline world badges.
++// Each part is { d, t?, dot? }: d is an SVG path, t an optional transform, dot a filled node.
++const ring = (r, cx = 32, cy = 32) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
++const node = (cx, cy, r = 2.6) => ({ d: ring(r, cx, cy), dot: true });
++const turn = (count, part) => Array.from({ length: count }, (_, i) => ({ ...part, t: `rotate(${(360 / count) * i} 32 32)` }));
++const polar = (r, deg) => [32 + r * Math.cos(deg * Math.PI / 180), 32 + r * Math.sin(deg * Math.PI / 180)].map(v => +v.toFixed(2));
++
++const HEX = [0, 60, 120, 180, 240, 300].map(a => polar(26, a));
++const hexPath = pts => `M${pts.map(p => p.join(" ")).join("L")}Z`;
++
++export const WORLD_EMBLEMS = Object.freeze({
++  // 관측소: concentric spiral inside a ring.
++  teresa: { name: "관측소", color: "#2ccbf2", parts: [
++    { d: ring(27) },
++    { d: "M32 28a4 4 0 0 1 0 8a6 6 0 0 1 0-12a8 8 0 0 1 0 16a10 10 0 0 1 0-20a12 12 0 0 1 0 24" },
++  ] },
++  // 저장소: a closed loop of chain links.
++  enslaved: { name: "저장소", color: "#ffa42a", parts: Array.from({ length: 8 }, (_, i) => {
++    const ry = i % 2 ? 2.2 : 4.6;
++    return { d: `M23 32a9 ${ry} 0 1 0 18 0a9 ${ry} 0 1 0 -18 0`, t: `rotate(${45 * i} 32 32) translate(0 -19)` };
++  }) },
++  // 검증: three diamonds joined at their nodes.
++  v: { name: "검증", color: "#e9eef6", parts: [
++    { d: "M32 4 41 13.5 32 23 23 13.5Z" }, { d: "M32 23 41 32.5 32 42 23 32.5Z" }, { d: "M32 42 41 51.5 32 61 23 51.5Z" },
++    node(32, 4), node(32, 23), node(32, 42), node(32, 61), node(23, 13.5), node(41, 32.5), node(23, 51.5),
++  ] },
++  // 기억: a spoked web wheel.
++  ra: { name: "기억", color: "#a066f5", parts: [
++    { d: ring(25) }, { d: ring(15) }, { d: ring(5) },
++    ...turn(8, { d: "M32 27V7" }),
++    ...[0, 45, 90, 135, 180, 225, 270, 315].map(a => node(...polar(25, a - 90), 2.4)),
++  ] },
++  // 변형: a hexagon lattice, lines from the centre and between the vertices.
++  effarig: { name: "변형", color: "#ffd23f", parts: [
++    { d: hexPath(HEX) },
++    { d: HEX.map(p => `M32 32L${p.join(" ")}`).join("") },
++    { d: hexPath([HEX[0], HEX[2], HEX[4]]) }, { d: hexPath([HEX[1], HEX[3], HEX[5]]) },
++    node(32, 32, 3.2),
++  ] },
++  // 불안정: a vortex with curved arms.
++  laitela: { name: "불안정", color: "#5ee9e1", parts: [
++    ...turn(7, { d: "M34 29C42 24 52 27 57 38" }),
++    { d: ring(5) }, node(32, 32, 2),
++  ] },
++  // 붕괴: a geared crosshair target.
++  pelle: { name: "붕괴", color: "#ff5b2e", parts: [
++    { d: ring(21) }, { d: ring(11) }, node(32, 32, 3),
++    ...turn(12, { d: "M32 11V5" }),
++    { d: "M32 16V25M32 39V48M16 32H25M39 32H48" },
++  ] },
++});
++
++// Region ids of the 근원 탐사 menu and map, mapped to the engine's world ids.
++export const REGION_WORLD = Object.freeze({
++  observatory: "teresa", archive: "enslaved", verification: "v", memory: "ra",
++  mutation: "effarig", unstable: "laitela", instability: "laitela", collapse: "pelle",
++});
 diff --git a/src/own-game/world-rules.mjs b/src/own-game/world-rules.mjs
 new file mode 100644
 index 0000000000000000000000000000000000000000..746ae32d7cf49000ee80f07eb8d7bce4a3c9866d

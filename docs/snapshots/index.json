@@ -1,0 +1,17 @@
+[
+ {
+  "file": "01-escape.txt",
+  "label": "첫 탈출",
+  "time": "게임 8.42시간"
+ },
+ {
+  "file": "02-break.txt",
+  "label": "한계 돌파",
+  "time": "게임 8.89일"
+ },
+ {
+  "file": "03-last.txt",
+  "label": "마지막 도달 지점",
+  "time": "게임 27.19일"
+ }
+]

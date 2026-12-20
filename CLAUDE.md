@@ -59,3 +59,13 @@ git -C engine diff --cached --binary --full-index --output=../source.patch
 ## 인장 아이콘과 세계 이름
 - 인장 종류 아이콘은 `engine/src/components/SealNeonMark.vue` 한 곳에서 그린다: 색 원 테두리, 은은한 빛, 검은 바탕, 흰 수학 기호. 기호 윤곽선은 `recode-glyph-art.mjs`의 `mark`에 있고 Noto Serif KR(굵기 400, SIL OFL 1.1)에서 뽑았다. 고지는 `public/LICENSE.txt`에 있다. 종류별 색은 `own-game/seal-panel-labels.mjs`의 `SEAL_COLORS` 하나만 쓴다.
 - 화면 글자에는 원작 캐릭터 이름을 쓰지 않는다: 관측소, 변형, 저장소, 검증, 기억, 불안정, 붕괴. 내부 id(teresa, effarig 등)는 그대로 둔다.
+
+## 숫자 표기, 초기화, 확인, 업그레이드 효과 (2026-12-20)
+- 숫자: 1000 미만은 그대로, 그 위는 과학적 표기(2.24e4). 지수는 100,000부터 천 단위 쉼표(3.47e1,515,000,000), 접미사·중첩 e 없음. 기본값 "Scientific", 기존 저장은 `player.options.scientificNotationV1` 플래그로 한 번만 바꾸고 이후 설정 선택은 유지(`core/storage/storage.js`). 셸의 `compactLiveValue`는 더 이상 줄이지 않음.
+- 숫자는 잘리지 않음: `own-game/fit-numbers.mjs`가 칸보다 긴 숫자의 글자 크기를 줄이고(최소 55%), 요약 4줄은 `fit()`과 `is-stacked`(값이 길면 /s를 아래 줄로, 줄 높이 고정)로 처리.
+- 자원 /s: 공식이 0이거나 실제 변화보다 작으면 최근 2-4초의 관측 변화(Decimal)를 씀. 상한 값은 "상한".
+- 초기화 화면 깜빡임 없음: 엔진 전체 화면 초기화 애니메이션(탈출·초월·시간 변형·상위 현실)은 기본 꺼짐, 기존 저장은 `quietResetsV1` 플래그로 한 번만 끔. 초기화 타일은 칸 번호로 키를 줘서 종류가 바뀌어도 다시 만들지 않음.
+- 확인: 드물고 큰 초기화만 두 번 누르기(`own-game/arm-confirm.mjs`): 붕괴, 붕괴 재시작, 붕괴 진입, 현재 상위 현실 다시 시작, 기억·불안정 현실 시작, 암흑 연산기 소멸, 하위 세계 현실 진입. 탈출·재부팅·연산망·초월·복제망·최대·구매는 한 번에 실행, 자동화는 확인을 거치지 않음.
+- 업그레이드 카드 효과 줄: `own-game/upgrade-effect.mjs`가 엔진 자신의 효과 공식과 formatEffect로 현재 값(반복 구매는 다음 값도)을 보여줌. 수치가 없는 해금형은 짧은 문구.
+- 구간 저장: 소유자 메뉴 "구간 저장 불러오기"는 `?snapshot=1` 별도 레인을 열고 `public/snapshots/index.json`의 저장을 그 레인의 키에만 씀(오프라인 진행 없이 저장 당시 그대로). 일반 저장은 건드리지 않음.
+- 세계 엠블럼과 근원 탐사 지도: 소유자 원화 기반의 선 그림 엠블럼은 `engine/src/own-game/world-emblems.mjs` 한 곳(64 격자, 세계별 색)에 있고 `WorldEmblem.vue`(currentColor 한 색)와 `RegionExplorerMap.vue`가 같이 쓴다. 지도는 붉은 이중 궤도, 옅은 청록 궤도 호, 별과 성운(SVG 필터, 이미지 파일 없음), 세계 색의 연결선(잠긴 쪽이 있으면 점선)으로 그린다. 잠긴 세계는 점선 테두리와 흐림.
