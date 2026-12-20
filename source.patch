@@ -2136,7 +2136,7 @@ index 0000000000000000000000000000000000000000..3ac7938ce80f369fcd3c520c365d7558
 +}
 diff --git a/public/own-game.css b/public/own-game.css
 new file mode 100644
-index 0000000000000000000000000000000000000000..c94fa71a10949a86a311ec46e93349d6763d10a1
+index 0000000000000000000000000000000000000000..6e35b1e70954ed1177b17f30ee57f8c3fa9ee019
 --- /dev/null
 +++ b/public/own-game.css
 @@ -0,0 +1,583 @@
@@ -2717,7 +2717,7 @@ index 0000000000000000000000000000000000000000..c94fa71a10949a86a311ec46e93349d6
 +.own-shell .own-summary .own-summary__rate{grid-column:3;font-size:11px;font-weight:500;line-height:23px;color:var(--muted)}
 +.own-shell .own-summary .own-summary__rate[data-trend="up"]{color:#86dfac}
 +.own-shell .own-summary .own-summary__rate[data-trend="down"]{color:#f1a5b6}
-+.own-shell .own-summary.is-stacked{grid-template-columns:minmax(var(--sum-c1,0px),max-content) minmax(0,max-content);grid-auto-rows:20px 14px;align-items:center}
++.own-shell .own-summary.is-stacked{grid-template-columns:minmax(var(--sum-c1,0px),max-content) minmax(min(max(var(--sum-c2,0px),var(--sum-c3,0px)),calc(100% - var(--sum-c1,0px) - 8px)),max-content);grid-auto-rows:20px 14px;align-items:center}
 +.own-shell .own-summary.is-stacked dt{grid-row:span 2;align-self:center;line-height:16px}
 +.own-shell .own-summary.is-stacked .own-summary__value{grid-column:2;line-height:20px;white-space:normal;overflow-wrap:anywhere}
 +.own-shell .own-summary.is-stacked .own-summary__rate{grid-column:2;line-height:14px;white-space:normal;overflow-wrap:anywhere}
@@ -7191,19 +7191,21 @@ index 4117d227416b1a1865ad3b9fb6071ff4b0ef3070..7625464ce1c2de1c65b867c8d4c20a35
  </template>
 diff --git a/src/components/own-game/AchievementTierSheet.vue b/src/components/own-game/AchievementTierSheet.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..867078ea654a1b713b0397106d72d068b8ce1c3d
+index 0000000000000000000000000000000000000000..7b248aaf241c6b2aafdff4ada43cddc988c3068b
 --- /dev/null
 +++ b/src/components/own-game/AchievementTierSheet.vue
-@@ -0,0 +1,221 @@
+@@ -0,0 +1,200 @@
 +<script>
-+import { TIER_COLORS, maxTier, reachedTier, tierProgress, tierSpec, tierValue, timeText } from "@/own-game/achievement-tiers.mjs";
++import { TIER_COLORS, maxTier, reachedTier, tierSpec, tierValue, timeText } from "@/own-game/achievement-tiers.mjs";
 +import { readTierStats, storedTiers } from "@/own-game/achievement-tiers-run.mjs";
 +
 +const REFRESH_MS = 500;
 +
 +// Achievement stamp sheet with tiers: tile colour = highest tier reached (1 green, 2 yellow, 3 red, 4 purple),
-+// pips = tiers reached out of the tiers it has, a thin bar = progress to the next tier. Conditions and the
-+// next tier's progress are in the detail card above the sheet.
++// pips = tiers reached out of the tiers it has. Conditions, with a check on reached tiers and the counted value for
++// the next tier, are in the detail card above the sheet. No progress bars or percentages (owner, 2026-12-21).
++// The card has one fixed height (the largest case: 4 tiers with the longest names at 360 px) so the tile grid
++// never moves when another tile is selected.
 +export default {
 +  name: "AchievementTierSheet",
 +  props: {
@@ -7212,7 +7214,7 @@ index 0000000000000000000000000000000000000000..867078ea654a1b713b0397106d72d068
 +    stamp: { type: Function, required: true },
 +    selectedId: { type: String, default: "" },
 +  },
-+  data: () => ({ tiers: {}, shares: {}, values: {}, colors: TIER_COLORS }),
++  data: () => ({ tiers: {}, values: {}, colors: TIER_COLORS }),
 +  computed: {
 +    selected() { return this.list.find(item => item.id === this.selectedId) || null; },
 +    hidden() { return Boolean(this.selected?.secret && !this.isEarned(this.selected)); },
@@ -7232,13 +7234,8 @@ index 0000000000000000000000000000000000000000..867078ea654a1b713b0397106d72d068
 +      const reached = this.tiers[item.id] || 0;
 +      const spec = reached >= 1 ? tierSpec(item.id, reached + 1) : null;
 +      if (!spec) return null;
-+      const value = this.values[item.id];
-+      const share = this.shares[item.id] || 0;
-+      return {
-+        tier: reached + 1, share,
-+        line: spec.kind === "flag" ? "미완료" : `${this.valueText(spec, value)} / ${this.targetText(spec)}`,
-+        percent: `${Math.floor(share * 1000) / 10}%`,
-+      };
++      if (spec.kind === "flag") return null;
++      return { tier: reached + 1, line: `${this.valueText(spec, this.values[item.id])} / ${this.targetText(spec)}` };
 +    },
 +    totals() {
 +      let won = 0;
@@ -7269,19 +7266,14 @@ index 0000000000000000000000000000000000000000..867078ea654a1b713b0397106d72d068
 +        // Shows tier 1 only.
 +      }
 +      const tiers = {};
-+      const shares = {};
 +      const values = {};
 +      for (const item of this.list) {
 +        const tier = reachedTier(item.id, stored[item.id], this.isEarned(item), stats);
 +        tiers[item.id] = tier;
 +        const spec = tier >= 1 ? tierSpec(item.id, tier + 1) : null;
-+        if (spec) {
-+          values[item.id] = tierValue(spec, stats);
-+          shares[item.id] = tierProgress(spec, values[item.id]);
-+        }
++        if (spec) values[item.id] = tierValue(spec, stats);
 +      }
 +      this.tiers = tiers;
-+      this.shares = shares;
 +      this.values = values;
 +    },
 +    maxTier,
@@ -7304,12 +7296,7 @@ index 0000000000000000000000000000000000000000..867078ea654a1b713b0397106d72d068
 +    },
 +    tileStyle(item) {
 +      const tier = this.tiers[item.id] || 0;
-+      const next = TIER_COLORS[tier + 1];
-+      return {
-+        ...(tier ? { "--tier": TIER_COLORS[tier] } : {}),
-+        ...(next ? { "--next": next } : {}),
-+        "--share": `${Math.round((this.shares[item.id] || 0) * 100)}%`,
-+      };
++      return tier ? { "--tier": TIER_COLORS[tier] } : {};
 +    },
 +  },
 +};
@@ -7331,13 +7318,9 @@ index 0000000000000000000000000000000000000000..867078ea654a1b713b0397106d72d068
 +            <b>{{ row.tier }}</b><span>{{ row.text }}</span><small>{{ row.done ? "✓" : "" }}</small>
 +          </li>
 +        </ol>
-+        <div v-if="next" class="tier-next" :style="{ '--pip': colors[next.tier] }">
-+          <div class="tier-bar" role="progressbar" :aria-label="next.tier + '단계 진행도'" aria-valuemin="0"
-+               aria-valuemax="100" :aria-valuenow="Math.floor(next.share * 100)">
-+            <span :style="{ width: (next.share * 100) + '%' }" />
-+          </div>
-+          <p><span>{{ next.line }}</span><strong>{{ next.percent }}</strong></p>
-+        </div>
++        <p v-if="next" class="tier-next" :style="{ '--pip': colors[next.tier] }">
++          <span>{{ next.tier }}단계 현재</span><strong>{{ next.line }}</strong>
++        </p>
 +      </template>
 +      <template v-else-if="selected"><h3>미발견 업적</h3><p>조건 미공개</p></template>
 +      <template v-else>
@@ -7360,7 +7343,6 @@ index 0000000000000000000000000000000000000000..867078ea654a1b713b0397106d72d068
 +            <span class="tier-mark__pips" aria-hidden="true">
 +              <i v-for="n in maxTier(item.id)" :key="n" :class="{ on: n <= (tiers[item.id] || 0) }" />
 +            </span>
-+            <span v-if="tiers[item.id] && tiers[item.id] < maxTier(item.id)" class="tier-mark__bar" aria-hidden="true" />
 +          </template>
 +        </button>
 +      </li>
@@ -7370,7 +7352,7 @@ index 0000000000000000000000000000000000000000..867078ea654a1b713b0397106d72d068
 +
 +<style scoped>
 +.tier-sheet { display: grid; gap: 6px; min-width: 0; }
-+.tier-detail { min-height: 75px; padding: 7px 9px; margin: 4px 0 2px; border: 1px solid #453741;
++.tier-detail { box-sizing: border-box; height: var(--tier-card-height, 152px); overflow-y: auto; padding: 7px 9px; margin: 4px 0 2px; border: 1px solid #453741;
 +  border-inline-start: 3px solid #cf8c9c; border-radius: 4px; background: #211c22; min-width: 0; }
 +.tier-detail h3, .tier-detail p { margin: 1px 0; font-size: 12px; overflow-wrap: anywhere; }
 +.tier-detail__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -7387,19 +7369,18 @@ index 0000000000000000000000000000000000000000..867078ea654a1b713b0397106d72d068
 +.tier-ladder li.done b { background: var(--pip); color: #17131a; }
 +.tier-ladder li span { overflow-wrap: anywhere; }
 +.tier-ladder li small { color: var(--pip); font-weight: 800; }
-+.tier-next { margin-top: 5px; display: grid; gap: 3px; }
-+.tier-bar { height: 6px; border-radius: 4px; background: #33293a; overflow: hidden; }
-+.tier-bar span { display: block; height: 100%; background: var(--pip); border-radius: 4px; }
-+.tier-next p { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: #ded3df; }
-+.tier-next p span { min-width: 0; overflow-wrap: anywhere; }
-+.tier-next strong { color: var(--pip); font-variant-numeric: tabular-nums; flex: none; }
++.tier-detail p.tier-next { margin-top: 5px; display: flex; justify-content: space-between; gap: 8px; font-size: 11px;
++  color: #ded3df; }
++.tier-next span { flex: none; }
++.tier-next strong { min-width: 0; color: var(--pip); font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
++  text-align: end; }
 +.tier-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 +.tier-legend span { display: inline-flex; align-items: center; gap: 4px; }
 +
 +.tier-marks { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; width: 100%;
 +  max-width: 720px; margin: 0 auto; padding: 0; list-style: none; }
 +.tier-marks > li { min-width: 0; }
-+.tier-mark { --share: 0%; position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1;
++.tier-mark { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1;
 +  min-width: 0; height: auto; min-height: 0; padding: 2px; border: 1px solid #61545f; border-radius: 2px;
 +  background: #252129; color: #b9adb9; touch-action: manipulation; overflow: hidden; }
 +.tier-mark[data-tier="1"], .tier-mark[data-tier="2"], .tier-mark[data-tier="3"], .tier-mark[data-tier="4"] {
@@ -7411,8 +7392,6 @@ index 0000000000000000000000000000000000000000..867078ea654a1b713b0397106d72d068
 +.tier-mark__pips i { display: block; width: 4px; height: 4px; border-radius: 1px; background: #00000066;
 +  box-shadow: inset 0 0 0 1px #ffffff55; }
 +.tier-mark__pips i.on { background: var(--tier, #fff); box-shadow: 0 0 0 1px #00000088; }
-+.tier-mark__bar { position: absolute; left: 2px; right: 2px; bottom: 1px; height: 2px; background: #00000070; }
-+.tier-mark__bar::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--share); background: var(--next, #fff); }
 +.tier-mark[aria-pressed="true"], .tier-mark:focus-visible { outline: 2px solid #fff0b5; outline-offset: -3px; }
 +html.own-contrast .tier-mark { border-width: 2px; }
 +</style>
@@ -7984,10 +7963,10 @@ index 0000000000000000000000000000000000000000..1d3f2a7616ce6371ad9a0de5132419db
 +</style>
 diff --git a/src/components/own-game/ControlPanels.vue b/src/components/own-game/ControlPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..7d1132907e84a0f5a1f02b2eb250a833a946dcc6
+index 0000000000000000000000000000000000000000..cefb86941ecb03bedeaff5396742e25f87556ff2
 --- /dev/null
 +++ b/src/components/own-game/ControlPanels.vue
-@@ -0,0 +1,621 @@
+@@ -0,0 +1,647 @@
 +<script>
 +import AutobuyerValue from "./AutobuyerValue";
 +
@@ -8197,8 +8176,16 @@ index 0000000000000000000000000000000000000000..7d1132907e84a0f5a1f02b2eb250a833
 +        const access = Autobuyer[g.key];
 +        const rows = access.zeroIndexed.map((b, index) =>
 +          autoRow(g.key, b, g.names?.[index] || (g.key === "antimatterDimension" ? `B${index + 1} ${LANE_NAMES[index]}` : `${index + 1}번`), index + 1));
-+        return { ...g, rows, groupOn: access.isActive,
-+          groupWorks: g.key !== "antimatterDimension" || access.collapseDisplay };
++        // The engine runs a buyer of a group only while the group switch is on as well (antimatter dimensions only
++        // when collapsed), so a row shows checked only when it would run. The header checkbox is a master toggle
++        // over the rows that can be switched: checked = all on, empty = all off, a dash = some on.
++        const groupWorks = g.key !== "antimatterDimension" || access.collapseDisplay;
++        const runs = r => r.active && (!groupWorks || access.isActive);
++        const shownRows = rows.map(r => ({ ...r, active: runs(r) }));
++        const switchable = shownRows.filter(r => r.unlocked && !r.targetLocked);
++        const on = switchable.filter(r => r.active).length;
++        return { ...g, rows: shownRows, groupOn: access.isActive, groupWorks, switchable: switchable.length,
++          allOn: switchable.length > 0 && on === switchable.length, mixed: on > 0 && on < switchable.length };
 +      }).filter(g => g.key === "antimatterDimension" || g.rows.some(r => r.unlocked) ||
 +        (this.review && ["infinityDimension", "timeDimension"].includes(g.key)));
 +    },
@@ -8265,7 +8252,7 @@ index 0000000000000000000000000000000000000000..7d1132907e84a0f5a1f02b2eb250a833
 +          GameCache.cheapestAntimatterAutobuyer.invalidate();
 +        }
 +      } else if (access.owned && !(row.key === "timeDimension" && !TimeDimension(row.tier).isUnlocked)) {
-+        if (action === "active") b.isActive = Boolean(arg);
++        if (action === "active") this.setRowActive(row, b, Boolean(arg));
 +        if (action === "mode" && access.modeUnlocked) b.toggleMode();
 +        if (action === "set-mode" && row.modes?.[arg]) b.mode = arg;
 +        if (action === "interval" && row.upgrade === "interval") b.upgradeInterval(false);
@@ -8313,10 +8300,28 @@ index 0000000000000000000000000000000000000000..7d1132907e84a0f5a1f02b2eb250a833
 +      buyers.forEach(b => { b.mode = mode; });
 +      this.update();
 +    },
++    // Buyers of a group the user can switch: unlocked and, for time dimensions, with the dimension open. Locked
++    // ones are never changed.
++    switchableBuyers(key) {
++      return Autobuyer[key].zeroIndexed.filter((b, index) => slowBuyerState(key, b).owned &&
++        !(key === "timeDimension" && !TimeDimension(index + 1).isUnlocked));
++    },
++    groupSwitchWorks(key) {
++      return key !== "antimatterDimension" || Autobuyer[key].collapseDisplay;
++    },
++    setRowActive(row, b, enabled) {
++      const group = GROUPS.some(g => g.key === row.key);
++      if (group && enabled && this.groupSwitchWorks(row.key) && !Autobuyer[row.key].isActive) {
++        // The group switch was off, so no row ran: turning one row on turns the switch on and only that row.
++        this.switchableBuyers(row.key).forEach(x => { x.isActive = false; });
++        Autobuyer[row.key].isActive = true;
++      }
++      b.isActive = enabled;
++    },
 +    toggleGroup(g, enabled) {
-+      if (GameEnd.creditsEverClosed || !g.rows.some(r => r.unlocked)) return;
++      if (GameEnd.creditsEverClosed || !g.switchable) return;
++      this.switchableBuyers(g.key).forEach(b => { b.isActive = enabled; });
 +      if (g.groupWorks) Autobuyer[g.key].isActive = enabled;
-+      else Autobuyer[g.key].zeroIndexed.filter(b => b.isUnlocked).forEach(b => { b.isActive = enabled; });
 +      this.update();
 +    },
 +    researchChallenge(id) {
@@ -8400,8 +8405,8 @@ index 0000000000000000000000000000000000000000..7d1132907e84a0f5a1f02b2eb250a833
 +    </article>
 +
 +    <article v-for="g in groups" :key="g.key" class="control-box control-group">
-+      <h3><label><input type="checkbox" :checked="g.groupWorks ? g.groupOn : g.rows.some(r => r.unlocked && !r.targetLocked && r.active)"
-+                       :disabled="!g.rows.some(r => r.unlocked && !r.targetLocked)" @change="toggleGroup(g,$event.target.checked)"> {{ g.title }}</label></h3>
++      <h3><label><input type="checkbox" :checked="g.allOn" :indeterminate.prop="g.mixed" :aria-checked="g.mixed ? 'mixed' : String(g.allOn)"
++                       :disabled="!g.switchable" @change="toggleGroup(g,!g.allOn)"> {{ g.title }}</label></h3>
 +      <p v-if="g.key === 'timeDimension'" class="control-time-note">5~8번 · 시간 연구 필요</p>
 +      <div class="control-modules" :data-group="g.key">
 +        <div v-for="r in g.rows" :key="r.tier" class="control-module">
@@ -9933,10 +9938,10 @@ index 0000000000000000000000000000000000000000..1352d5a3bacb12fa44da6aa4d33d6419
 +</style>
 diff --git a/src/components/own-game/OperationsPanel.vue b/src/components/own-game/OperationsPanel.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..06b03b7451b3f76e791e57a4d1bbcfc6a81b9938
+index 0000000000000000000000000000000000000000..8cbe0ffd05d78f978100d8223ab9ddd8c9b882b0
 --- /dev/null
 +++ b/src/components/own-game/OperationsPanel.vue
-@@ -0,0 +1,649 @@
+@@ -0,0 +1,666 @@
 +<script>
 +import { DC } from "@/core/constants";
 +import { eternity } from "@/core/eternity";
@@ -10006,7 +10011,7 @@ index 0000000000000000000000000000000000000000..06b03b7451b3f76e791e57a4d1bbcfc6
 +    return {
 +      rows: [], actions: [],
 +      quickId: null, compression: null, buyMultiplier: "", clock: null, tickRate: "–",
-+      continuum: false, boundary: [], next: null, boundaryStats: null, boundaryVisible: false, canMax: false, starterAvailable: false,
++      continuum: false, boundary: [], next: null, boundaryStats: null, boundaryVisible: false, boundaryOpened: false, boundaryAutoSeen: false, canMax: false, starterAvailable: false,
 +    };
 +  },
 +  computed: {
@@ -10027,6 +10032,8 @@ index 0000000000000000000000000000000000000000..06b03b7451b3f76e791e57a4d1bbcfc6
 +      this.boundary = [];
 +      this.boundaryStats = null;
 +      this.boundaryVisible = false;
++      this.boundaryOpened = false;
++      this.boundaryAutoSeen = false;
 +      this.next = null;
 +      this.steady = createSteady();
 +      this.actions = [];
@@ -10102,13 +10109,22 @@ index 0000000000000000000000000000000000000000..06b03b7451b3f76e791e57a4d1bbcfc6
 +        .filter(Boolean);
 +      this.refreshBoundary(closed);
 +    },
-+    // Keep the eight boundary rows mounted through automated resets.
++    // Nothing here mounts or unmounts on automated resets (owner flicker report, 2026-12-21): the eight boundary rows
++    // are always listed, the first-boundary box in the basic view goes away for good once a boundary tier was open
++    // (until another save loads), the next-unlock box keeps its last content, and every "can buy" state shown uses
++    // the steady hold (on at once, off only after 0.8 s). Clicks re-check the real state.
 +    refreshBoundary(closed) {
 +      if (this.mode === "boundary" || player.break || InfinityDimension(1).isUnlocked) this.boundaryVisible = true;
 +      if (!this.boundaryVisible) return;
++      if (InfinityDimension(1).isUnlocked) this.boundaryOpened = true;
 +      const next = (player.break || PlayerProgress.eternityUnlocked()) && !InfinityDimension(8).isUnlocked
 +        ? InfinityDimensions.next() : null;
-+      this.next = next ? { tier: next.tier, requirement: this.boundaryRequirement(next), active: !closed && next.canUnlock } : null;
++      if (next) {
++        this.next = { tier: next.tier, requirement: this.boundaryRequirement(next),
++          active: this.steady("next", !closed && next.canUnlock) };
++      } else if (this.next) {
++        this.next = { ...this.next, active: this.steady("next", false) };
++      }
 +      if (this.mode !== "boundary") return;
 +      const blocked = closed || ImaginaryUpgrade(15).isLockingMechanics;
 +      const power = Currency.infinityPower.value;
@@ -10119,25 +10135,31 @@ index 0000000000000000000000000000000000000000..06b03b7451b3f76e791e57a4d1bbcfc6
 +      this.boundary = InfinityDimensions.all.map(d => {
 +        const auto = Autobuyer.infinityDimension(d.tier);
 +        const canUnlock = d === next && next.canUnlock && !closed;
++        const active = this.steady(`boundary${d.tier}`, d.isUnlocked ? !blocked && d.isAvailableForPurchase : canUnlock);
++        // Automated eternities lock and reopen the tiers several times a second: "open" shows at once and "locked"
++        // only after the same hold, so a row does not switch between its price and its lock text.
++        const open = this.steady(`boundaryOpen${d.tier}`, d.isUnlocked);
 +        return {
 +          tier: d.tier, count: display(d.amount), mult: display(d.multiplier), price: display(d.cost),
-+          open: d.isUnlocked, capped: d.isCapped, auto: auto.isActive, autoOpen: auto.isUnlocked,
-+          active: this.steady(`boundary${d.tier}`, d.isUnlocked ? !blocked && d.isAvailableForPurchase : canUnlock),
-+          requirement: d.isUnlocked ? "" : this.boundaryRequirement(d),
-+          lockLabel: canUnlock ? "경계 열기" : "해금 조건 필요",
++          open, capped: d.isCapped, auto: auto.isActive, autoOpen: auto.isUnlocked,
++          active,
++          requirement: open ? "" : this.boundaryRequirement(d),
++          lockLabel: !open && active ? "경계 열기" : "해금 조건 필요",
 +        };
 +      });
 +      const autos = this.boundary.filter(d => d.autoOpen);
++      if (autos.length) this.boundaryAutoSeen = true;
 +      this.boundaryStats = {
 +        power: display(power), exponent: display(exponent), ec9,
 +        effect: display(ec9 ? Decimal.pow(Math.max(power.log2(), 1), 4).max(1) : power.pow(exponent).max(1)),
 +        output: display(output), target: EternityChallenge(7).isRunning ? "7번 기본 연산기" : "무한 파괴력",
 +        cap: formatInt(InfinityDimensions.totalDimCap),
-+        max: !blocked && (Boolean(next?.canUnlock) || this.boundary.some(d => d.open && d.active)),
-+        hasAuto: autos.length > 0, autoOn: autos.length > 0 && autos.every(d => d.auto),
++        max: this.steady("boundaryMax", !blocked && (Boolean(next?.canUnlock) ||
++          InfinityDimensions.all.some(d => d.isUnlocked && d.isAvailableForPurchase))),
++        hasAuto: this.boundaryAutoSeen, autoOn: autos.length > 0 && autos.every(d => d.auto),
 +        tesseract: Enslaved.isCompleted ? {
 +          bought: formatInt(Tesseracts.bought), gain: display(Tesseracts.nextTesseractIncrease),
-+          cost: display(Tesseracts.nextCost), canBuy: !closed && Tesseracts.canBuyTesseract,
++          cost: display(Tesseracts.nextCost), canBuy: this.steady("tesseract", !closed && Tesseracts.canBuyTesseract),
 +        } : null,
 +      };
 +    },
@@ -10398,7 +10420,7 @@ index 0000000000000000000000000000000000000000..06b03b7451b3f76e791e57a4d1bbcfc6
 +                             :can-max="boundaryStats.max" :has-auto="boundaryStats.hasAuto" :auto-on="boundaryStats.autoOn"
 +                             @max="maxBoundary" @buy="buyBoundary" @auto="autoBoundary" />
 +    </section>
-+    <div v-else-if="mode === 'basic' && next && next.tier === 1" class="ops-clock">
++    <div v-else-if="mode === 'basic' && next && next.tier === 1 && !boundaryOpened" class="ops-clock">
 +      <div><b>첫 경계 연산기</b><small>{{ next.requirement }}</small></div>
 +      <button type="button" :disabled="!next.active" @click="openBoundary">경계 열기</button>
 +    </div>
@@ -15095,12 +15117,13 @@ index 0000000000000000000000000000000000000000..7888aa58f151119f3955d747ad360518
 +</style>
 diff --git a/src/components/own-game/SealPanels.vue b/src/components/own-game/SealPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..d011ab6a8be855c6a7fbba8efea8527c2e7837dd
+index 0000000000000000000000000000000000000000..05511b74bd61833e3926f960e5587f07fe14b02d
 --- /dev/null
 +++ b/src/components/own-game/SealPanels.vue
-@@ -0,0 +1,1124 @@
+@@ -0,0 +1,1131 @@
 +<script>
 +import { armOrRun } from "@/own-game/arm-confirm.mjs";
++import { createSteady } from "@/own-game/steady.mjs";
 +import ProtocolMark from "./ProtocolMark";
 +import PerkCircuit from "./PerkCircuit";
 +import { perkEffect } from "@/own-game/perk-effects.mjs";
@@ -15138,6 +15161,11 @@ index 0000000000000000000000000000000000000000..d011ab6a8be855c6a7fbba8efea8527c
 +export default {
 +  name: "SealPanels",
 +  components: { ProtocolMark, RealityUpgradeDeck, PerkCircuit, AlchemyCircuit, SealNeonMark },
++  beforeCreate() {
++    // Black hole "can buy" states use the steady hold (on at once, off after 0.8 s; owner flicker report,
++    // 2026-12-21). bufferAction re-checks the real state.
++    this.steady = createSteady();
++  },
 +  props: {
 +    panel: { type: String, default: "seals" },
 +    scope: { type: String, default: "" },
@@ -15319,10 +15347,10 @@ index 0000000000000000000000000000000000000000..d011ab6a8be855c6a7fbba8efea8527c
 +      const pauseModes = this.bufferPauseModes(devices);
 +      const pauseMode = pauseModes.find(mode => mode.id === player.blackHoleAutoPauseMode) ?? pauseModes[0];
 +      this.buffer = {
-+        doomed: Pelle.isDoomed, locked: !BlackHoles.areUnlocked, unlock: BlackHoles.canBeUnlocked && available,
++        doomed: Pelle.isDoomed, locked: !BlackHoles.areUnlocked, unlock: this.steady("bh-unlock", BlackHoles.canBeUnlocked && available),
 +        available, paused: BlackHoles.arePaused, storage: Enslaved.isUnlocked,
 +        pauseMode: pauseMode.label, autoPause: pauseModes.length > 1,
-+        canMax: available && devices.some(b => BUFFER_PARTS.some(([key]) => canBuyBufferPart(b, key))),
++        canMax: this.steady("bh-max", available && devices.some(b => BUFFER_PARTS.some(([key]) => canBuyBufferPart(b, key)))),
 +        game: holding(es.stored), real: holding(es.storedReal), realCap: holding(Enslaved.storedRealTimeCap),
 +        gameStore: Enslaved.isStoringGameTime, realStore: Enslaved.isStoringRealTime,
 +        canAdjustGame: Enslaved.canModifyGameTimeStorage, canAdjustReal: Enslaved.canModifyRealTimeStorage,
@@ -15362,7 +15390,8 @@ index 0000000000000000000000000000000000000000..d011ab6a8be855c6a7fbba8efea8527c
 +        bufferDuration(b.duration),
 +      ];
 +      return BUFFER_PARTS.map(([key, name], i) => ({
-+        key, name, value: values[i], cost: this.formatted(b[key].cost), available: canBuyBufferPart(b, key),
++        key, name, value: values[i], cost: this.formatted(b[key].cost),
++        available: this.steady(`bh${b.id}-${key}`, canBuyBufferPart(b, key)),
 +      }));
 +    },
 +    refreshSynthesis() {
@@ -16567,21 +16596,27 @@ index 0000000000000000000000000000000000000000..09c495d9385b47fdcc38e6377ba38225
 +</style>
 diff --git a/src/components/own-game/TimeOperations.vue b/src/components/own-game/TimeOperations.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..686c2a9a3530d77c612839246e7c66ff949cc8a6
+index 0000000000000000000000000000000000000000..d82bb4e893c2a711fe0097100767c4d7120c2bd8
 --- /dev/null
 +++ b/src/components/own-game/TimeOperations.vue
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,110 @@
 +<script>
 +import { DC } from "@/core/constants";
 +import { buySingleTimeDimension, maxAllTimeDimensions, tryUnlockTimeDimensions } from "@/core/dimensions/time-dimension";
 +import { gameProductionPause, formatWallet } from "@/own-game/production-status.mjs";
 +import { compactLiveValue } from "@/own-game/layout-number.mjs";
 +import DimensionPurchaseList from "./DimensionPurchaseList";
++import { createSteady } from "@/own-game/steady.mjs";
 +
 +const f = x => formatWallet(x, 2, 0);
 +export default {
 +  name: "TimeOperations",
 +  components: { DimensionPurchaseList },
++  beforeCreate() {
++    // Shown "can buy" states use the steady hold (on at once, off after 0.8 s) so fast automated resets do not make
++    // the rows and the max button flicker (owner report, 2026-12-21). Clicks use the real state.
++    this.steady = createSteady();
++  },
 +  data() {
 +    return { rows: [], shards: "", rate: "", target: "", gained: "", scaling: "", softcap: "", priceSteps: "",
 +      canMax: false, autoOpen: false, autoOn: false, redirected: false };
@@ -16614,26 +16649,27 @@ index 0000000000000000000000000000000000000000..686c2a9a3530d77c612839246e7c66ff
 +          !(Enslaved.isRunning && d.bought > 0);
 +        const unlockPrice = study ? f(study.cost) : "";
 +        return {
-+          tier: d.tier, count: f(d.amount), mult: f(d.multiplier), price: f(d.cost), open, canUnlock,
-+          active: canBuy || canUnlock, auto: auto.isActive, autoOpen: auto.isUnlocked,
++          tier: d.tier, count: f(d.amount), mult: f(d.multiplier), price: f(d.cost), canUnlock, canBuy,
++          open: this.steady(`open${d.tier}`, open),
++          active: this.steady(`row${d.tier}`, canBuy || canUnlock), auto: auto.isActive, autoOpen: auto.isUnlocked,
 +          requirement: study ? "시간 연구 · " + unlockPrice + " RP" : "",
-+          lockLabel: canUnlock ? "해금 " + this.compact(unlockPrice) + " RP" : "시간 연구 필요",
++          lockLabel: this.steady(`unlock${d.tier}`, canUnlock) ? "해금 " + this.compact(unlockPrice) + " RP" : "시간 연구 필요",
 +        };
 +      });
-+      this.autoOpen = this.rows.some(d => d.autoOpen);
-+      this.autoOn = this.autoOpen && this.rows.filter(d => d.autoOpen).every(d => d.auto);
-+      this.canMax = this.rows.some(d => d.active);
++      this.autoOpen = this.autoOpen || this.rows.some(d => d.autoOpen);
++      this.autoOn = this.rows.some(d => d.autoOpen) && this.rows.filter(d => d.autoOpen).every(d => d.auto);
++      this.canMax = this.steady("max", this.rows.some(d => d.canBuy || d.canUnlock));
 +    },
 +    buy(tier) {
 +      this.update();
 +      const row = this.rows.find(d => d.tier === tier);
 +      if (row?.canUnlock) TimeDimension(tier).tryUnlock();
-+      else if (row?.active) buySingleTimeDimension(tier, true);
++      else if (row?.canBuy) buySingleTimeDimension(tier, true);
 +      this.update();
 +    },
 +    buyMax() {
 +      this.update();
-+      if (this.canMax) { tryUnlockTimeDimensions(); maxAllTimeDimensions(); }
++      if (this.rows.some(d => d.canBuy || d.canUnlock)) { tryUnlockTimeDimensions(); maxAllTimeDimensions(); }
 +      this.update();
 +    },
 +    toggleAuto(tier) {
