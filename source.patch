@@ -6823,7 +6823,7 @@ index 488b2afacf09ad0cc124e03c257951b6c0fdac25..145fbc8493058876fce173c335d6a0d9
  </template>
 diff --git a/src/components/modals/help-ko.js b/src/components/modals/help-ko.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..b3353d9376838a225d57a8300561e710b4fcd7b3
+index 0000000000000000000000000000000000000000..4fddbc732619f2237635264e57c2203a61383798
 --- /dev/null
 +++ b/src/components/modals/help-ko.js
 @@ -0,0 +1,51 @@
@@ -6834,7 +6834,7 @@ index 0000000000000000000000000000000000000000..b3353d9376838a225d57a8300561e710
 +  Customization: ["화면 설정", "설정의 화면 탭에서 테마, 숫자 표기, 애니메이션과 확인창을 바꿀 수 있어요. 폰에서는 하단 메뉴를 사용하세요."],
 +  "Offline Progress": ["오프라인 진행", "게임을 닫았던 시간의 진행을 근사 계산해요. 계산 횟수가 많으면 정밀해지지만 로딩이 길어질 수 있어요. 자동 구매는 실제 시간 간격을 따르므로 온라인과 결과가 다를 수 있어요."],
 +  "Effect Stacking": ["효과 중첩", "효과는 더하기, 곱하기, 지수 순서로 적용해요. 같은 종류의 배율은 곱하고, 명시적으로 기존 효과를 대체하는 강화는 중첩하지 않아요."],
-+  "Common Abbreviations": ["기호와 단위", "bₙ은 n단 연산기, EX는 폭발 포인트, BP는 대폭발 포인트, RM은 초신성 핵이에요. 가상 파괴력(iM)은 초신성 핵 줄에 'RM + iMi'처럼 함께 표시돼요. TT는 시간 정리예요. C·IC·EC는 일반·무한·대폭발 도전 번호예요."],
++  "Common Abbreviations": ["기호와 단위", "bₙ은 n단 연산기, EX는 폭발 포인트, BP는 대폭발 포인트, RM은 초신성 핵이에요. 가상 파괴력(iM)은 초신성 핵 줄에 'RM + iMi'처럼 함께 표시돼요. TT는 시간 정리예요. 지수가 100,000 이상이면 쉼표로 끊고, 1e9 이상이면 e1.87e10처럼 지수도 다시 e로 줄여요. 설정 > 화면에서 두 기준을 바꿀 수 있어요. C·IC·EC는 일반·무한·대폭발 도전 번호예요."],
 +  "Antimatter Dimensions": ["연산기", "b₁은 파괴력을, 그보다 높은 단계는 바로 아래 단계의 연산기를 생산해요. 한 단계에서 10개를 구매할 때마다 생산 배율과 가격이 올라요."],
 +  Tickspeed: ["틱스피드", "틱스피드 구매는 연산기의 생산 속도를 높여요. 연쇄를 확장하면 틱스피드 강화 효과가 달라져요."],
 +  "Dimension Boosts": ["재점화", "재점화는 기본 연산을 초기화하는 대신 생산 배율을 올리고, 초기 재점화는 더 높은 단계의 연산기를 해금해요. 보유한 강화에 따라 일부 항목이 유지돼요."],
@@ -17102,11 +17102,12 @@ index 0000000000000000000000000000000000000000..d82bb4e893c2a711fe0097100767c4d7
 +</style>
 diff --git a/src/components/own-game/UtilityPanels.vue b/src/components/own-game/UtilityPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..c5626be237588722cf94325376a8b103c4ea5ffa
+index 0000000000000000000000000000000000000000..04612cb66ff7cef6f1521ee4bb5601ad803e92d1
 --- /dev/null
 +++ b/src/components/own-game/UtilityPanels.vue
-@@ -0,0 +1,718 @@
+@@ -0,0 +1,753 @@
 +<script>
++import * as ADNotations from "@antimatter-dimensions/notations";
 +import { DC } from "@/core/constants";
 +import { gameProductionPause } from "@/own-game/production-status.mjs";
 +import { ACHIEVEMENTS, SECRETS, decimalPair,
@@ -17283,7 +17284,7 @@ index 0000000000000000000000000000000000000000..c5626be237588722cf94325376a8b103
 +      story: STORY,
 +      flags: normalizeUtility(null), internal: {}, flash: "", storageIssue: false,
 +      stat: {}, nativeRuns: [], trials: [], factors: null, sectionMetric: "AM", breakdownTargets: [],
-+      nativeAchieved: [], selectedMarkId: "", settings: opts,
++      nativeAchieved: [], selectedMarkId: "", settings: opts, digits: { comma: 5, notation: 9 },
 +      // Rows in the graph's visible window (ResourceGraph reports it; the "emptyplot" mark reads it).
 +      chart: { count: 0 },
 +    };
@@ -17386,6 +17387,10 @@ index 0000000000000000000000000000000000000000..c5626be237588722cf94325376a8b103
 +    },
 +    refresh(force = false) {
 +      const now = Date.now();
++      const nd = player.options.notationDigits;
++      if (this.digits.comma !== nd.comma || this.digits.notation !== nd.notation) {
++        this.digits = { comma: nd.comma, notation: nd.notation };
++      }
 +      if (!force && now - this.refreshTime < (this.page === "multiplier" ? 180 : 750)) return;
 +      this.refreshTime = now;
 +      const rate = actualRate();
@@ -17436,6 +17441,24 @@ index 0000000000000000000000000000000000000000..c5626be237588722cf94325376a8b103
 +    setPref(name, value) {
 +      this.persist({ ...this.flags, prefs: { ...this.flags.prefs, [name]: !!value } });
 +      this.applyAppearance();
++    },
++    // The engine's exponent thresholds (its NotationModal sliders, 3-15 digits): commas from `comma` digits,
++    // nested e ("e1.87e10") from `notation` digits; the notation threshold never sits below the comma one.
++    setDigits(kind, raw) {
++      const value = Math.round(Number(raw));
++      if (!Number.isFinite(value) || value < 3 || value > 15) return;
++      const nd = player.options.notationDigits;
++      nd[kind] = value;
++      if (kind === "comma" && nd.notation < value) nd.notation = value;
++      if (kind === "notation" && nd.comma > value) nd.comma = value;
++      ADNotations.Settings.exponentCommas.min = 10 ** nd.comma;
++      ADNotations.Settings.exponentCommas.max = 10 ** nd.notation;
++      this.digits = { comma: nd.comma, notation: nd.notation };
++      this.refresh(true);
++    },
++    // The first value each threshold applies to (exponent 10^digits).
++    digitSample(digits) {
++      return format(Decimal.pow10(10 ** digits), 2, 2);
 +    },
 +    setVisual(id, value) {
 +      const prefs = normalizePrefs({ ...this.flags.prefs, [id]: value });
@@ -17575,6 +17598,17 @@ index 0000000000000000000000000000000000000000..c5626be237588722cf94325376a8b103
 +              <option v-for="(label,key) in visualNotations" :key="key" :value="key">{{ label }}</option>
 +            </select>
 +          </label>
++          <label for="own-digits-comma"><b>지수 쉼표 시작</b>
++            <select id="own-digits-comma" :value="digits.comma" @change="setDigits('comma', $event.target.value)">
++              <option v-for="n in 13" :key="n" :value="n + 2">지수 1e{{ n + 2 }} 이상</option>
++            </select>
++          </label>
++          <label for="own-digits-notation"><b>지수를 e로 줄이기 시작</b>
++            <select id="own-digits-notation" :value="digits.notation" @change="setDigits('notation', $event.target.value)">
++              <option v-for="n in 13" :key="n" :value="n + 2">지수 1e{{ n + 2 }} 이상</option>
++            </select>
++          </label>
++          <small class="utils-digit-sample">예: {{ digitSample(digits.comma) }} · {{ digitSample(digits.notation) }}</small>
 +          <div v-for="[id, label, property] in colorFields" :key="id">
 +            <label :for="'own-hue-' + id"><b>{{ label }} 색상</b>
 +              <select :id="'own-hue-' + id" :value="flags.prefs[id]" @change="setVisual(id, $event.target.value)">
@@ -17720,6 +17754,7 @@ index 0000000000000000000000000000000000000000..c5626be237588722cf94325376a8b103
 +.utils-file { position:relative; display:inline-grid; place-items:center; min-height:44px; padding:6px 9px; border:1px solid var(--utils-line); background:#213733; border-radius:3px; }
 +.utils-file:focus-within { outline:3px solid #fff0bf; outline-offset:2px; }
 +.utils-file input { position:absolute; cursor:pointer; inset:0; opacity:0; width:100%; }
++.utils-digit-sample { color:var(--muted,#c5d7cd); font-size:12px; overflow-wrap:anywhere; }
 +.utils-visual-options { display:grid; min-width:0; gap:7px; padding:8px; border:1px solid var(--utils-line); }
 +.utils-visual-options > div { display:grid; gap:5px; }
 +.utils-visual-options label { display:flex; flex-wrap:wrap; align-items:center; gap:5px 10px; }
@@ -31702,7 +31737,7 @@ index 877acf111432b3adfa53fbce6b0aa81b63cadc37..b78e63892ec47ffc5166fa935fb42e70
 +});
  export default Payments;
 diff --git a/src/core/player.js b/src/core/player.js
-index eac84b0214c08c718adf46baf132606c3ed40a0f..8f90d51621d0fbeba1c779d065c31ca962b91fa7 100644
+index eac84b0214c08c718adf46baf132606c3ed40a0f..3ab749fb70482597225da0584dda52e0024a45cf 100644
 --- a/src/core/player.js
 +++ b/src/core/player.js
 @@ -4,6 +4,7 @@ import { GlyphInfo } from "@/components/modals/options/SelectGlyphInfoDropdown";
@@ -31713,25 +31748,27 @@ index eac84b0214c08c718adf46baf132606c3ed40a0f..8f90d51621d0fbeba1c779d065c31ca9
  import { GlyphTypes } from "./glyph-effects";
  
  // This is actually reassigned when importing saves
-@@ -772,11 +773,15 @@ window.player = {
+@@ -772,11 +773,18 @@ window.player = {
        speed: 1,
        includeAnimated: true,
      },
 -    notation: "Mixed scientific",
 +    notation: "Scientific",
++    // Exponents with 9 or more digits are written as nested e ("e1.87e10"), commas from 5 digits (owner, 2026-12-21).
      notationDigits: {
        comma: 5,
--      notation: 9
-+      notation: 16
+       notation: 9
      },
 +    // Set once by the scientific-notation migration in GameStorage.loadPlayerObject (false = not migrated yet).
 +    scientificNotationV1: false,
++    // Set once by the nested-exponent migration (old default 16 -> 9; a value the player chose stays).
++    nestedExponentV1: false,
 +    // Set once by the quiet-reset migration in GameStorage.loadPlayerObject (false = not migrated yet).
 +    quietResetsV1: false,
      sidebarResourceID: 0,
      retryChallenge: false,
      retryCelestial: false,
-@@ -833,12 +838,13 @@ window.player = {
+@@ -833,12 +841,13 @@ window.player = {
        glyphInfoType: GlyphInfo.types.NONE,
        showGlyphInfoByDefault: false,
      },
@@ -31749,7 +31786,7 @@ index eac84b0214c08c718adf46baf132606c3ed40a0f..8f90d51621d0fbeba1c779d065c31ca9
        background: true,
        blobSnowflakes: 16,
        blobHole: false
-@@ -947,7 +953,7 @@ export const Player = {
+@@ -947,7 +956,7 @@ export const Player = {
    },
  
    get canEternity() {
@@ -31758,7 +31795,7 @@ index eac84b0214c08c718adf46baf132606c3ed40a0f..8f90d51621d0fbeba1c779d065c31ca9
    },
  
    get bestRunIPPM() {
-@@ -983,7 +989,8 @@ export const Player = {
+@@ -983,7 +992,8 @@ export const Player = {
    },
  
    get automatorUnlocked() {
@@ -37072,7 +37109,7 @@ index 53a404044ee49e44aa32f8bbaa770214c6c07ab6..dd10917ec51dd5ba1499e474a498fd14
 -};
 +shop.purchaseLongerTimeSkip = () => false;
 diff --git a/src/core/storage/storage.js b/src/core/storage/storage.js
-index c2a32a946c6ff5af8705940ca46f897230905082..16792505a70b26258a6a6285f7882750e5d13bc2 100644
+index c2a32a946c6ff5af8705940ca46f897230905082..66ffd977301328d610b38c4dc820f2b43d5db63b 100644
 --- a/src/core/storage/storage.js
 +++ b/src/core/storage/storage.js
 @@ -1,6 +1,10 @@
@@ -37139,7 +37176,7 @@ index c2a32a946c6ff5af8705940ca46f897230905082..16792505a70b26258a6a6285f7882750
        player.records.gameCreatedTime = Date.now();
        player.lastUpdate = Date.now();
        if (DEV) {
-@@ -482,6 +497,18 @@ export const GameStorage = {
+@@ -482,6 +497,26 @@ export const GameStorage = {
      Theme.set(Theme.currentName());
      Glyphs.unseen = [];
      Glyphs.unequipped = [];
@@ -37149,6 +37186,14 @@ index c2a32a946c6ff5af8705940ca46f897230905082..16792505a70b26258a6a6285f7882750
 +      player.options.notation = "Scientific";
 +      player.options.notationDigits.notation = Math.max(player.options.notationDigits.notation, 16);
 +      player.options.scientificNotationV1 = true;
++    }
++    // Owner decision (2026-12-21): exponents of 1e9 and above as nested e. Saves still on the old default 16 move
++    // to 9 once; any other value was chosen by the player and stays.
++    if (!player.options.nestedExponentV1) {
++      if (player.options.notationDigits.notation === 16) player.options.notationDigits.notation = 9;
++      player.options.notationDigits.comma = Math.min(player.options.notationDigits.comma,
++        player.options.notationDigits.notation);
++      player.options.nestedExponentV1 = true;
 +    }
 +    // No full-screen flash on resets in this shell (owner decision), applied once per save.
 +    if (!player.options.quietResetsV1) {
