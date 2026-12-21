@@ -18249,10 +18249,10 @@ index 0000000000000000000000000000000000000000..f389f84ec00f095aad7c1771eb7de573
 +</style>
 diff --git a/src/components/own-game/YggdrasilCircuit.vue b/src/components/own-game/YggdrasilCircuit.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..64bf3b42e4976ac9ddcdf0cb430c88dd6e5695ca
+index 0000000000000000000000000000000000000000..e03caa510abfec41ea5b39512bac5e9f615e5933
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilCircuit.vue
-@@ -0,0 +1,922 @@
+@@ -0,0 +1,1011 @@
 +<script>
 +import { YGGDRASIL_CIRCUIT, YGGDRASIL_RESEARCH } from "@/own-game/ygg/data.mjs";
 +import { circuitLimits, linkCap, planCircuit } from "@/own-game/ygg/circuit.mjs";
@@ -18265,7 +18265,7 @@ index 0000000000000000000000000000000000000000..64bf3b42e4976ac9ddcdf0cb430c88dd
 +  lockFragment, markJustFired, movePreview, placementTick, placementView, previewFor, requestWild, ruleDeltas, startHint,
 +  takeDiscoveries, wildPending, wildUnlocked, ambientPlan, FACTOR_LABEL,
 +} from "@/own-game/ygg/placement.mjs";
-+import wordShift from "@/core/word-shift";
++import { burstFrac, crossWords, seededRandom } from "@/own-game/ygg/glitch-text.mjs";
 +import YggdrasilPlacement from "./YggdrasilPlacement";
 +import YggdrasilCircuitGuide from "./YggdrasilCircuitGuide";
 +
@@ -18294,6 +18294,9 @@ index 0000000000000000000000000000000000000000..64bf3b42e4976ac9ddcdf0cb430c88dd
 +const FACINGS = ["N", "E", "S", "W"];
 +const HINT_CHUNK = 50;
 +const BURST_MS = 3000;
++// The glitch itself (both kinds) is a short burst; the hint's values stay for BURST_MS.
++const FX_MS = 1200;
++const FX_COLORS = ["#ff2bd6", "#00f0ff", "#ffe600", "#39ff7a", "#ffffff", "#ff2bd6", "#00f0ff", "#ffe600"];
 +const reducedMotion = () => document.documentElement.classList.contains("own-motion-off") ||
 +  (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
 +const facingToCentre = (column, row, side) => {
@@ -18327,7 +18330,7 @@ index 0000000000000000000000000000000000000000..64bf3b42e4976ac9ddcdf0cb430c88dd
 +    // Placement (circuit-placement-design.md 7-10).
 +    pv: null, pkey: "", overlay: "all", preview: [], previewSig: "", explain: null, focusChannel: "",
 +    wild: { unlocked: false, on: false, pending: false }, wait: 0, presets: [null, null, null], loops: 0,
-+    burst: null, glitch: null, glitchTick: 0, searching: false,
++    burst: null, fx: null, glitchTick: 0, searching: false, fxColors: FX_COLORS,
 +    wildText: { on: PLACEMENT_TEXT.wildConfirmOn, off: PLACEMENT_TEXT.wildConfirmOff },
 +  }),
 +  beforeCreate() {
@@ -18512,8 +18515,8 @@ index 0000000000000000000000000000000000000000..64bf3b42e4976ac9ddcdf0cb430c88dd
 +      for (const text of takeDiscoveries()) this.feedback = text;
 +      this.updatePreview();
 +      this.updateAmbient();
-+      if (this.glitch) {
-+        if (performance.now() > this.glitch.until) this.glitch = null;
++      if (this.fx) {
++        if (performance.now() > this.fx.until) this.fx = null;
 +        else this.glitchTick++;
 +      }
 +    },
@@ -18550,7 +18553,7 @@ index 0000000000000000000000000000000000000000..64bf3b42e4976ac9ddcdf0cb430c88dd
 +      if (!cell.preview || (!this.previewAll && !cell.previewRank)) return "";
 +      const pp = 100 * cell.preview.delta;
 +      if (Math.abs(pp) < 0.05) return "";
-+      return `${pp > 0 ? "+" : "−"}${Math.abs(pp).toFixed(1)}%`;
++      return this.scramble(`${pp > 0 ? "+" : "−"}${Math.abs(pp).toFixed(1)}%`, this.boardFrac(), 1000 + cell.row * 97 + cell.column);
 +    },
 +    explainCell(cell) {
 +      if (!this.pv || cell.block || this.mode !== "place" || this.selectedBlock) { this.explain = null; return; }
@@ -18570,18 +18573,49 @@ index 0000000000000000000000000000000000000000..64bf3b42e4976ac9ddcdf0cb430c88dd
 +      }
 +      return cell.pb.score.toFixed(1);
 +    },
-+    // Display name: hint burst (transitionText to the efficiency) or an ambient glitch (randomCrossWords). Display only.
-+    displayName(cell) {
-+      const name = cell.type.name;
++    // ---- glitch (10.1 hint burst, 10.2 ambient): display only. The text scramble is the engine's randomCrossWords
++    // (glitch-text.mjs); the picture is CSS (stepped transforms, clip-path slices, RGB split; .yc-board[data-fx]). ----
++    // frac of one block cell: the hint sweeps the board row by row, the ambient glitch hits its cells at once.
++    cellFrac(cell) {
++      const fx = this.fx;
 +      // eslint-disable-next-line no-unused-expressions
 +      this.glitchTick;
-+      if (this.glitch?.ids.has(cell.block.id) && !this.glitch.reduced) return wordShift.randomCrossWords(name, 0.6);
-+      if (this.burst?.phase === "show" && !this.burst.wild && !this.burst.reduced && this.burst.result.efficiency[cell.block.id] !== undefined) {
-+        const eff = `${Math.round(100 * this.burst.result.efficiency[cell.block.id])}%`;
-+        const stage = Math.min(1, (performance.now() - this.burst.start) / 600);
-+        return globalThis.Pelle?.transitionText ? globalThis.Pelle.transitionText(name, eff, stage) : eff;
-+      }
-+      return name;
++      if (!fx || fx.reduced || !cell.block || !fx.ids.has(cell.block.id)) return 0;
++      const now = performance.now();
++      if (fx.kind === "hint") return burstFrac((now - fx.start - cell.row * fx.step) / (3 * fx.step));
++      return burstFrac((now - fx.start) / (fx.until - fx.start));
++    },
++    boardFrac() {
++      // eslint-disable-next-line no-unused-expressions
++      this.glitchTick;
++      if (!this.fx || this.fx.reduced) return 0;
++      return burstFrac((performance.now() - this.fx.start) / (this.fx.until - this.fx.start));
++    },
++    // seed: one per text and screen refresh, so a name and its RGB copies scramble alike.
++    scramble(text, frac, seed = 0) {
++      return frac > 0 ? crossWords(text, frac, Date.now(), seededRandom(this.glitchTick * 7919 + seed)) : text;
++    },
++    // Block name, scrambled while the glitch passes its cell (same length, so the chip keeps its size).
++    displayName(cell) { return this.scramble(cell.type.name, this.cellFrac(cell), cell.block.id); },
++    cellFx(cell) {
++      const fx = this.fx;
++      if (!fx || !cell.block || !fx.ids.has(cell.block.id)) return null;
++      return fx.reduced ? "pulse" : "glitch";
++    },
++    // Per cell: when the sweep reaches its row (hint) and the efficiency tint carried by its RGB split.
++    cellFxStyle(cell) {
++      const style = { "--pv": this.previewColor(cell) };
++      const fx = this.fx;
++      if (!fx || !cell.block || !fx.ids.has(cell.block.id)) return style;
++      style["--fx-delay"] = `${fx.kind === "hint" ? Math.round(cell.row * fx.step) : 0}ms`;
++      const eff = fx.tint?.[cell.block.id];
++      if (eff !== undefined) style["--fx-tint"] = eff >= 0.66 ? "#39ff7a" : eff >= 0.33 ? "#ffe600" : "#ff2bd6";
++      return style;
++    },
++    startFx(kind, ids, extra = {}) {
++      if (!glitchEnabled() || !ids.size) return;
++      const start = performance.now();
++      this.fx = { kind, ids, start, until: start + FX_MS, reduced: reducedMotion(), step: FX_MS / (this.rows + 2), ...extra };
 +    },
 +    cellAria(cell) {
 +      const base = this.cellLabel(cell);
@@ -18618,6 +18652,9 @@ index 0000000000000000000000000000000000000000..64bf3b42e4976ac9ddcdf0cb430c88dd
 +    showBurst(job, result) {
 +      const fragment = lockFragment(job.loops);
 +      this.burst = { phase: "show", wild: job.wild, result, start: performance.now(), reduced: reducedMotion(), fragment };
++      // The glitch sweeps the board once; cells are tinted by their efficiency through the RGB split.
++      this.startFx("hint", new Set(this.circuit.blocks.map(block => block.id)),
++        { tint: job.wild ? null : result.efficiency, row: 0 });
 +      if (job.wild && result.worst) {
 +        const block = this.blockById.get(result.worst.id);
 +        this.feedback = `분석: ${block ? typeById.get(block.type)?.name : "블록"} · ${FACTOR_LABEL[result.worst.rule] ?? "규칙"}`;
@@ -18658,7 +18695,9 @@ index 0000000000000000000000000000000000000000..64bf3b42e4976ac9ddcdf0cb430c88dd
 +      const others = this.circuit.blocks.map(block => block.id).filter(id => !stressed.includes(id))
 +        .sort((a, b) => seeded(this.loops, `amb${k}:${a}`) - seeded(this.loops, `amb${k}:${b}`));
 +      const ids = new Set([...stressed, ...others].slice(0, plan.cells));
-+      this.glitch = { ids, until: performance.now() + plan.duration * 1000, reduced: reducedMotion() };
++      const first = this.circuit.blocks.find(block => ids.has(block.id));
++      this.startFx("ambient", ids, { row: first ? first.row : 0 });
++      if (this.fx) this.fx.until = this.fx.start + Math.min(FX_MS, plan.duration * 1000);
 +    },
 +    commit(next) {
 +      const state = saved();
@@ -18920,7 +18959,11 @@ index 0000000000000000000000000000000000000000..64bf3b42e4976ac9ddcdf0cb430c88dd
 +      </button>
 +    </div>
 +    <p class="yc-guidance">{{ modeHint }}</p>
-+    <div ref="board" class="yc-board" :style="{ '--columns': columns, '--rows': rows }" role="group" aria-label="회로판">
++    <div ref="board" class="yc-board" :style="{ '--columns': columns, '--rows': rows, '--fx-row': fx ? fx.row : 0,
++                                                  '--fx-ms': (fx ? Math.round(fx.until - fx.start) : 1200) + 'ms' }"
++         :data-fx="fx ? (fx.reduced ? 'pulse' : fx.kind) : null" role="group" aria-label="회로판">
++      <!-- Glitch band (always in the page, shown only while data-fx is set): noise lines, colour bars, scanlines. -->
++      <div class="yc-glitch" aria-hidden="true"><i v-for="(color, n) in fxColors" :key="n" :style="{ '--c': color }" /></div>
 +      <svg class="yc-lines" :viewBox="'0 0 ' + columns * size + ' ' + rows * size" aria-hidden="true">
 +        <defs>
 +          <marker id="yc-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
@@ -18948,9 +18991,7 @@ index 0000000000000000000000000000000000000000..64bf3b42e4976ac9ddcdf0cb430c88dd
 +              :data-unlit="cell.pb && cell.pb.unlit && layer('order') ? 'true' : null"
 +              :data-focus="focusIds ? String(Boolean(cell.block && focusIds.has(cell.block.id))) : null"
 +              :data-hint-red="isHintRed(cell) ? 'true' : null" :data-hint-target="isHintTarget(cell) ? 'true' : null"
-+              :data-burst="burst ? (burst.reduced ? 'fade' : 'flash') : null"
-+              :data-glitch="glitch && cell.block && glitch.ids.has(cell.block.id) ? (glitch.reduced ? 'pulse' : 'scramble') : null"
-+              :style="{ '--pv': previewColor(cell) }"
++              :data-glitch="cellFx(cell)" :style="cellFxStyle(cell)"
 +              @click="pick(cell, $event)" @pointerdown="startDrag($event, cell.type, cell.block)"
 +              @pointerenter="explainCell(cell)" @focus="explainCell(cell)">
 +        <span v-if="cell.resonance && layer('zones')" class="yc-res" aria-hidden="true">◆</span>
@@ -18959,7 +19000,7 @@ index 0000000000000000000000000000000000000000..64bf3b42e4976ac9ddcdf0cb430c88dd
 +              aria-hidden="true">{{ previewText(cell) }}</span>
 +        <template v-if="cell.block">
 +          <span class="yc-chip">
-+            <b>{{ displayName(cell) }}</b>
++            <b :data-text="cellFx(cell) === 'glitch' ? displayName(cell) : null">{{ displayName(cell) }}</b>
 +            <small v-if="!unlocked(cell.type)">잠김</small>
 +            <small v-else-if="cellValue(cell)">{{ cellValue(cell) }}</small>
 +          </span>
@@ -19005,7 +19046,8 @@ index 0000000000000000000000000000000000000000..64bf3b42e4976ac9ddcdf0cb430c88dd
 +      </div>
 +    </article>
 +    <p class="ygg-feedback" role="status">{{ feedback }}</p>
-+    <YggdrasilPlacement :pv="pv" :presets="presets" :wild-on="wild.on" @changed="update" @focus-channel="focusChannel = $event" />
++    <YggdrasilPlacement :pv="pv" :presets="presets" :wild-on="wild.on" :scramble-frac="boardFrac()" @changed="update"
++                        @focus-channel="focusChannel = $event" />
 +    <section class="yc-palette" aria-label="회로 블록 목록">
 +      <div class="yc-palette-head">
 +        <h3>블록 목록</h3>
@@ -19076,13 +19118,60 @@ index 0000000000000000000000000000000000000000..64bf3b42e4976ac9ddcdf0cb430c88dd
 +.yc-cell[data-focus="false"] .yc-chip { opacity:0.35; }
 +.yc-cell[data-hint-red="true"] .yc-chip { box-shadow:0 0 0 2px #e58a8a; }
 +.yc-cell[data-hint-target="true"] { box-shadow:inset 0 0 0 2px #7fd1a8; }
-+.yc-cell[data-burst="flash"]::after { content:""; position:absolute; inset:0; z-index:4; pointer-events:none;
-+  background:rgb(158 210 227 / 10%); animation:yc-flash 0.5s steps(2) 3; }
-+.yc-cell[data-burst="fade"]::after { content:""; position:absolute; inset:0; z-index:4; pointer-events:none;
-+  background:rgb(158 210 227 / 10%); animation:yc-fade 3s ease both; }
 +.yc-cell[data-glitch="pulse"] .yc-chip { animation:yc-pulse 0.6s ease 1; }
-+@keyframes yc-flash { 50% { background:transparent; } }
-+@keyframes yc-fade { 0% { opacity:0; } 10% { opacity:1; } 90% { opacity:1; } 100% { opacity:0; } }
++/* Glitch (hint burst and ambient 광폭 glitch): a band of the board with noise lines, colour bars and scanlines, and the
++   cells it passes jolt sideways in thin slices with a red / cyan split. Stepped, under 1.5 s, transform / clip-path /
++   opacity / filter only (no layout change). The board clips it while it runs, so nothing leaves the board. */
++.yc-board[data-fx] { overflow:clip; }
++.yc-glitch { position:absolute; left:0; right:0; top:0; z-index:6; height:calc(100% / var(--rows)); overflow:hidden;
++  pointer-events:none; visibility:hidden; transform:translateY(calc(var(--fx-row) * 100%)); }
++.yc-board[data-fx="hint"] .yc-glitch,.yc-board[data-fx="ambient"] .yc-glitch { visibility:visible; }
++.yc-board[data-fx="hint"] .yc-glitch { animation:yc-sweep var(--fx-ms) steps(var(--rows)) both; }
++.yc-glitch::before { content:""; position:absolute; inset:0; animation:yc-flicker 0.16s steps(1) infinite;
++  background:repeating-linear-gradient(0deg, rgb(255 255 255 / 9%) 0 1px, transparent 1px 3px); }
++.yc-glitch::after { content:""; position:absolute; inset:0; mix-blend-mode:screen; animation:yc-band 0.24s steps(1) infinite;
++  background:linear-gradient(90deg, rgb(255 0 80 / 22%), rgb(0 240 255 / 22%)); }
++.yc-glitch i { position:absolute; display:block; height:2px; background:var(--c); opacity:0; mix-blend-mode:screen;
++  animation:yc-bar 0.3s steps(1) infinite; }
++.yc-glitch i:nth-child(1) { top:10%; left:4%; width:38%; height:1px; animation-duration:0.22s; }
++.yc-glitch i:nth-child(2) { top:28%; left:55%; width:30%; height:3px; animation-delay:-0.1s; }
++.yc-glitch i:nth-child(3) { top:46%; left:18%; width:16%; height:4px; animation-duration:0.26s; }
++.yc-glitch i:nth-child(4) { top:60%; left:68%; width:24%; animation-delay:-0.17s; }
++.yc-glitch i:nth-child(5) { top:76%; left:6%; width:72%; height:1px; animation-duration:0.18s; }
++.yc-glitch i:nth-child(6) { top:86%; left:40%; width:12%; height:3px; animation-delay:-0.05s; }
++.yc-glitch i:nth-child(7) { top:18%; left:78%; width:16%; animation-duration:0.34s; }
++.yc-glitch i:nth-child(8) { top:68%; left:30%; width:28%; height:1px; animation-delay:-0.21s; }
++.yc-cell[data-glitch="glitch"] .yc-chip { animation:yc-jolt var(--fx-ms) steps(1) var(--fx-delay, 0ms) 1 both; }
++.yc-board[data-fx="hint"] .yc-cell[data-glitch="glitch"] .yc-chip,
++.yc-board[data-fx="hint"] .yc-chip b[data-text]::before,.yc-board[data-fx="hint"] .yc-chip b[data-text]::after {
++  animation-duration:calc(var(--fx-ms) * 3 / (var(--rows) + 2)); }
++.yc-chip b[data-text] { position:relative; }
++.yc-chip b[data-text]::before,.yc-chip b[data-text]::after { content:attr(data-text); position:absolute; inset:0;
++  overflow:hidden; opacity:0; pointer-events:none; mix-blend-mode:screen; }
++.yc-chip b[data-text]::before { color:var(--fx-tint, #ff0050); animation:yc-split-a var(--fx-ms) steps(1) var(--fx-delay, 0ms) 1 both; }
++.yc-chip b[data-text]::after { color:#00f0ff; animation:yc-split-b var(--fx-ms) steps(1) var(--fx-delay, 0ms) 1 both; }
++@keyframes yc-sweep { from { transform:translateY(0); } to { transform:translateY(calc(var(--rows) * 100%)); } }
++@keyframes yc-flicker { 0% { opacity:1; } 50% { opacity:0.35; } }
++@keyframes yc-band { 0% { clip-path:inset(15% 0 60% 0); transform:translateX(-6px); }
++  33% { clip-path:inset(55% 0 20% 0); transform:translateX(8px); } 66% { clip-path:inset(35% 0 45% 0); transform:translateX(-3px); } }
++@keyframes yc-bar { 0% { opacity:1; transform:translateX(0); } 25% { opacity:0; } 50% { opacity:1; transform:translateX(-18px); }
++  75% { opacity:0.8; transform:translateX(14px); } }
++@keyframes yc-jolt { 0% { transform:none; filter:none; clip-path:inset(0); }
++  10% { transform:translateX(-3px); clip-path:inset(0 0 38% 0); filter:drop-shadow(-2px 0 #ff0050) drop-shadow(2px 0 #00f0ff); }
++  25% { transform:translateX(3px); clip-path:inset(42% 0 0 0); filter:drop-shadow(-2px 0 var(--fx-tint, #ff0050)) drop-shadow(2px 0 #00f0ff); }
++  40% { transform:translateX(-1px); clip-path:inset(0); }
++  55% { transform:translateX(4px); clip-path:inset(18% 0 50% 0); filter:drop-shadow(-3px 0 #ff0050) drop-shadow(3px 0 #00f0ff); }
++  70% { transform:translateX(-2px); clip-path:inset(0); }
++  85% { transform:none; filter:drop-shadow(-1px 0 var(--fx-tint, #ff0050)) drop-shadow(1px 0 #00f0ff); }
++  100% { transform:none; filter:none; clip-path:inset(0); } }
++@keyframes yc-split-a { 0% { opacity:0; } 10% { opacity:0.9; transform:translateX(-3px); clip-path:inset(8% 0 58% 0); }
++  30% { transform:translateX(4px); clip-path:inset(62% 0 6% 0); } 50% { transform:translateX(-5px); clip-path:inset(30% 0 40% 0); }
++  70% { transform:translateX(2px); clip-path:inset(0 0 78% 0); } 90% { transform:translateX(-2px); clip-path:inset(76% 0 0 0); }
++  100% { opacity:0; } }
++@keyframes yc-split-b { 0% { opacity:0; } 10% { opacity:0.9; transform:translateX(3px); clip-path:inset(55% 0 12% 0); }
++  30% { transform:translateX(-4px); clip-path:inset(4% 0 70% 0); } 50% { transform:translateX(5px); clip-path:inset(44% 0 30% 0); }
++  70% { transform:translateX(-3px); clip-path:inset(70% 0 0 0); } 90% { transform:translateX(2px); clip-path:inset(0 0 66% 0); }
++  100% { opacity:0; } }
 +@keyframes yc-pulse { 50% { box-shadow:0 0 0 2px #f0a35e; } }
 +.yc-res,.yc-mixed { position:absolute; z-index:1; font-size:9px; line-height:1; pointer-events:none; }
 +.yc-res { top:2px; left:3px; color:#9ed2e3; }
@@ -20361,10 +20450,10 @@ index 0000000000000000000000000000000000000000..6a222e3a22decc1dbad5eddf64350234
 +</style>
 diff --git a/src/components/own-game/YggdrasilPlacement.vue b/src/components/own-game/YggdrasilPlacement.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..127a65d2996a5fc13ab2d119bd97ab93674f57a6
+index 0000000000000000000000000000000000000000..c2e9ca8a7f26436446408a84e56cbc2850ba162c
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilPlacement.vue
-@@ -0,0 +1,207 @@
+@@ -0,0 +1,216 @@
 +<script>
 +// Root circuit placement: presets (3 slots, export / import), the effects summary and the discovery list
 +// (circuit-placement-design.md 7.3-7.5). The board overlays live in YggdrasilCircuit.vue.
@@ -20372,6 +20461,7 @@ index 0000000000000000000000000000000000000000..127a65d2996a5fc13ab2d119bd97ab93
 +import {
 +  SHAPE_LABEL, exportPreset, importPreset, loadPreset, pairLabel, savePreset,
 +} from "@/own-game/ygg/placement.mjs";
++import { crossWords, seededRandom } from "@/own-game/ygg/glitch-text.mjs";
 +
 +const MUTATION_TEXT = {
 +  diagBreath: "숨 칸 대각선 반값", looseCrowd: "붐빔 기준 +2", longChain: "사슬 감쇠 0.95", flipZones: "가장자리↔가운데",
@@ -20387,11 +20477,15 @@ index 0000000000000000000000000000000000000000..127a65d2996a5fc13ab2d119bd97ab93
 +    pv: { type: Object, default: null },
 +    presets: { type: Array, required: true },
 +    wildOn: { type: Boolean, default: false },
++    // The circuit glitch's scramble fraction (glitch-text.mjs burstFrac; 0 = none): the summary values scramble with it.
++    scrambleFrac: { type: Number, default: 0 },
 +  },
 +  data: () => ({ slot: 0, open: false, more: false, transfer: "", note: "" }),
 +  computed: {
 +    ratioText() { return this.pv ? `${Math.round(100 * this.pv.ratio)}%` : "-"; },
 +    eelText() { return this.pv ? `${this.pv.eel.toFixed(3)} / ${this.pv.cap.toFixed(3)}` : "-"; },
++    ratioShown() { return this.scrambled(this.ratioText, 11); },
++    eelShown() { return this.scrambled(this.eelText, 13); },
 +    barMax() { return this.pv?.wild ? this.pv.ceiling : 1; },
 +    rows() {
 +      const list = this.pv?.channels ?? [];
@@ -20430,6 +20524,10 @@ index 0000000000000000000000000000000000000000..127a65d2996a5fc13ab2d119bd97ab93
 +    slotLabel() { return index => this.presets[index]?.name || `배치 ${index + 1}`; },
 +  },
 +  methods: {
++    scrambled(text, seed) {
++      return this.scrambleFrac > 0
++        ? crossWords(text, this.scrambleFrac, Date.now(), seededRandom(Math.round(this.scrambleFrac * 1000) * 31 + seed)) : text;
++    },
 +    pick(index) {
 +      this.slot = index;
 +      this.note = "";
@@ -20493,8 +20591,8 @@ index 0000000000000000000000000000000000000000..127a65d2996a5fc13ab2d119bd97ab93
 +    <section class="yp-summary" aria-label="배치 효과" data-placement-summary>
 +      <button type="button" class="yp-head" :aria-expanded="String(open)" @click="open = !open">
 +        <span>배치 효과</span>
-+        <b>상한 대비 {{ ratioText }}</b>
-+        <small>지수 환산 {{ eelText }}</small>
++        <b>상한 대비 {{ ratioShown }}</b>
++        <small>지수 환산 {{ eelShown }}</small>
 +      </button>
 +      <div class="yp-bar" aria-hidden="true">
 +        <i :style="{ width: Math.max(0, Math.min(1, (pv ? pv.ratio : 0) / barMax)) * 100 + '%' }" />
@@ -45831,7 +45929,7 @@ index 0000000000000000000000000000000000000000..4b668fbbf99800c52e07a491b22cd6f1
 +];
 diff --git a/src/own-game/ygg/circuit-guide.mjs b/src/own-game/ygg/circuit-guide.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..60d13e06eca39b5fc3d5b87e8f117b9c9bf9b2cf
+index 0000000000000000000000000000000000000000..d4fbe3f28be3c3f7e9a27bfdff26b2f2342b3ae4
 --- /dev/null
 +++ b/src/own-game/ygg/circuit-guide.mjs
 @@ -0,0 +1,807 @@
@@ -46242,17 +46340,17 @@ index 0000000000000000000000000000000000000000..60d13e06eca39b5fc3d5b87e8f117b9c
 +  hint: [
 +    "힌트 글리치(보통·광폭 모두): N바퀴마다 이그드라실 초기화 직후에 한 번 옵니다. N은 Cinis 1, Germen 2, Radix 3, Ramus 6, Arbor Mundi 12. 배치가 그 패널 천장의 50% 밑이면 N이 반으로 줄어듭니다(올림).",
 +    "머리줄의 '분석' 단추로도 부를 수 있습니다. 보통 10분, 광폭 30분에 한 번.",
-+    "3초 동안 블록 이름이 효율 %(지금 점수 ÷ 그 블록에 알려진 최고값)로 바뀌고, 점수를 낭비하는 규칙이 빨갛게 표시되고, 가장 좋은 한 칸 이동 하나를 보여 줍니다(블록 종류와 도착 칸만).",
++    "글리치가 판을 위에서 아래로 한 줄씩 훑고(1초 남짓), 3초 동안 블록 점수 자리에 효율 %(지금 점수 ÷ 그 블록에 알려진 최고값)가 나오고, 점수를 낭비하는 규칙이 빨갛게 표시되고, 가장 좋은 한 칸 이동 하나를 보여 줍니다(블록 종류와 도착 칸만). 글리치가 지나갈 때 블록의 색 번짐이 효율을 띱니다(초록 높음, 노랑 중간, 분홍 낮음).",
 +    "광폭에서는 효율이 가장 낮은 한 칸만 빨간 테두리로, 그 칸을 깎는 규칙 이름 하나만 나옵니다.",
 +  ],
 +  ambient: [
-+    "앰비언트 글리치(광폭만): 블록 이름, 칸 글자, 숫자 일부가 잠깐 흐트러지고 칸 몇 개가 깜박입니다.",
++    "앰비언트 글리치(광폭만): 판의 한 줄에 잡음 선과 색 막대가 지나가고, 블록 몇 개가 가로로 찢기듯 흔들리며 이름과 숫자 일부가 잠깐 다른 글자로 바뀝니다.",
 +    "화면에만 나타납니다. 실제 효과는 그대로입니다.",
 +    "판이 뜨겁거나 전력이 모자랄수록 자주 옵니다(평소 약 3분에 한 번, 가장 심하면 25초에 한 번, 길이 0.6~1.2초).",
 +    "광폭 단추, 확인 창, 입력 중인 칸은 흐트러지지 않습니다.",
 +    "설정 > 화면의 '회로 글리치 효과'로 끌 수 있습니다. 끄면 앰비언트 글리치만 꺼지고 힌트 글리치는 그대로입니다.",
 +  ],
-+  motion: "'화면 움직임 줄이기'를 켜면 깜박임 대신 서서히 나타나고 사라집니다.",
++  motion: "'화면 움직임 줄이기'를 켜면 흔들림과 글자 바뀜 없이 블록 테두리 색만 한 번 번집니다. 설정의 '회로 글리치 효과'를 끄면 글리치가 나오지 않습니다(분석 결과는 그대로 나옴).",
 +};
 +
 +// ---------------------------------------------------------------------------------------------------------------
@@ -49868,6 +49966,77 @@ index 0000000000000000000000000000000000000000..512531c189e54d49ec758e1cede23d42
 +// player.yggdrasil.unlocked is set. Before the ending nothing here changes the game. The ?review=yggdrasil lane stays
 +// as a separate save with its review-only tools.
 +export const yggLive = true;
+diff --git a/src/own-game/ygg/glitch-text.mjs b/src/own-game/ygg/glitch-text.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..b686cbc0f7c26d26c63861b2b1e0466778a78518
+--- /dev/null
++++ b/src/own-game/ygg/glitch-text.mjs
+@@ -0,0 +1,65 @@
++// Text scramble of the root circuit glitch, the mechanism of the engine's core/word-shift.js: randomCrossWords
++// replaces a fraction of the characters at seeded positions (predictableRandom of the 500 ms time step + 1.618 i)
++// with random symbols. The engine's randomSymbol is a Latin-1 letter (codes 192-241); here the symbol follows the
++// replaced character so every string keeps its length and its width: a Hangul syllable becomes a random syllable
++// (U+AC00 + random x 11172), a Latin letter a Latin-1 letter of the same case, a digit a digit. Spaces, signs and
++// punctuation stay. Display only: nothing reads the scrambled text back.
++
++// The engine's predictableRandom (core/word-shift.js, not exported there).
++function predictableRandom(x) {
++  let start = Math.pow(x % 97, 4.3) * 232344573;
++  const a = 15485863;
++  const b = 521791;
++  start = (start * a) % b;
++  for (let i = 0; i < (x * x) % 90 + 90; i++) {
++    start = (start * a) % b;
++  }
++  return start / b;
++}
++
++const HANGUL_FIRST = 0xac00;
++const HANGUL_COUNT = 11172;
++const isHangul = code => code >= HANGUL_FIRST && code < HANGUL_FIRST + HANGUL_COUNT;
++
++export function randomSymbolFor(char, random = Math.random) {
++  const code = char.charCodeAt(0);
++  if (isHangul(code)) return String.fromCharCode(HANGUL_FIRST + Math.floor(random() * HANGUL_COUNT));
++  // Latin-1 capitals 192-221 and small letters 224-253 without the two signs (215, 247), as the engine's set.
++  if (/[A-Z]/u.test(char)) return String.fromCharCode([192, 193, 194, 195, 196, 197, 199, 200, 201, 202, 203, 204,
++    205, 206, 207, 209, 210, 211, 212, 213, 214, 217, 218, 219, 220, 221][Math.floor(random() * 26)]);
++  if (/[a-z]/u.test(char)) return String.fromCharCode([224, 225, 226, 227, 228, 229, 231, 232, 233, 234, 235, 236,
++    237, 238, 239, 241, 242, 243, 244, 245, 246, 249, 250, 251, 252, 253][Math.floor(random() * 26)]);
++  if (/[0-9]/u.test(char)) return String(Math.floor(random() * 10));
++  return char;
++}
++
++// randomCrossWords(str, frac) of the engine, with randomSymbolFor. now: ms clock (Date.now()).
++export function crossWords(str, frac, now = Date.now(), random = Math.random) {
++  if (!(frac > 0) || !str) return str;
++  const x = Array.from(str);
++  for (let i = 0; i < x.length * frac; i++) {
++    const index = Math.floor(predictableRandom(Math.floor(now / 500) % 964372 + 1.618 * i) * x.length);
++    x[index] = randomSymbolFor(x[index], random);
++  }
++  return x.join("");
++}
++
++// A seeded generator (mulberry32), so the same text scrambles the same way within one screen refresh (the RGB copies
++// of a block name then show the same letters as the name).
++export function seededRandom(seed) {
++  let a = seed >>> 0;
++  return () => {
++    a = (a + 0x6d2b79f5) >>> 0;
++    let t = a;
++    t = Math.imul(t ^ (t >>> 15), t | 1);
++    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
++    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
++  };
++}
++
++// The engine's wordCycle easing (0.1 (m - 2.5)^4 - 0.6 over a 5-step cycle), turned around for a burst: clean at the
++// start and the end, fully scrambled in the middle. progress 0..1 through the burst -> frac (<= 0 = unchanged).
++export function burstFrac(progress) {
++  if (!(progress > 0 && progress < 1)) return 0;
++  return 2.7 - 0.1 * Math.pow(5 * progress - 2.5, 4);
++}
 diff --git a/src/own-game/ygg/hooks.mjs b/src/own-game/ygg/hooks.mjs
 new file mode 100644
 index 0000000000000000000000000000000000000000..abc1081da87fb0d0f476c1c9e2273d66fcbc7c29
@@ -50170,7 +50339,7 @@ index 0000000000000000000000000000000000000000..caddd0b7a05ce6e4ceb6945ccde16135
 +}
 diff --git a/src/own-game/ygg/placement-data.mjs b/src/own-game/ygg/placement-data.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..8d6c4f03427e08f883bdca975d55f60b62c83209
+index 0000000000000000000000000000000000000000..974367b25d503312460ba0d209c420933c0b983c
 --- /dev/null
 +++ b/src/own-game/ygg/placement-data.mjs
 @@ -0,0 +1,1254 @@
@@ -51418,7 +51587,7 @@ index 0000000000000000000000000000000000000000..8d6c4f03427e08f883bdca975d55f60b
 +  { id: 212, name: "식은 회로", condition: "광폭 배치 효과 120% 이상, 과열 블록 0개", reward: "광폭 블록 '거울' 해금" },
 +  { id: 213, name: "다섯 자물쇠", condition: "조합 자물쇠 5개를 모두 찾기", reward: "YG 획득 ×1.1" },
 +];
-+export const PLACEMENT_SETTINGS = [["circuitGlitch", "회로 글리치 효과", "광폭 모드에서 회로판 글자가 잠깐 흐트러지는 효과를 켭니다. 실제 효과는 바뀌지 않습니다."]];
++export const PLACEMENT_SETTINGS = [["circuitGlitch", "회로 글리치 효과", "회로판 글리치(분석 힌트가 판을 훑는 효과와 광폭 모드의 흔들림·글자 흐트러짐)를 켭니다. 실제 효과는 바뀌지 않습니다."]];
 +export const PLACEMENT_TEXT = {
 +  overlay: { off: "끔", all: "전체", breath: "숨 칸", pairs: "짝·다툼", shapes: "모양", chain: "사슬", zones: "칸",
 +    firing: "실행", heat: "열", power: "전력", facing: "방향", order: "순서", obstacles: "장애물" },

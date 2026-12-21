@@ -393,6 +393,20 @@ for (const [type, settings, ok] of actCases) {
     .filter(b => ["resource", "cycle-time", "yggdrasil-gain", "offline"].includes(b.id))
     .every(b => b.parameters.find(p => p.id === "amount").max === null));
 }
+{
+  // Glitch text scramble (glitch-text.mjs): same length, Hangul stays Hangul, Latin stays Latin, signs stay.
+  const G = await ygg("glitch-text.mjs");
+  const text = "이그드라실 초기화 Armageddon +12.5%";
+  const out = G.crossWords(text, 2.7, 123456789, G.seededRandom(7));
+  const same = (a, z, re) => [...a].every((ch, i) => re.test(ch) === re.test([...z][i]));
+  check("glitch text: same length and kind of letter", out.length === text.length && out !== text &&
+    same(text, out, /[\uac00-\ud7a3]/u) && same(text, out, /[A-Za-z\u00c0-\u00fd]/u) && same(text, out, /[0-9]/u) &&
+    [...text].every((ch, i) => !/[ +.%]/u.test(ch) || out[i] === ch));
+  check("glitch text: seeded, frac <= 0 unchanged", G.crossWords(text, 2.7, 5e8, G.seededRandom(3)) ===
+    G.crossWords(text, 2.7, 5e8, G.seededRandom(3)) && G.crossWords(text, 0) === text && G.crossWords(text, -1) === text);
+  check("glitch text: burst clean at both ends, scrambled in the middle", G.burstFrac(0) === 0 && G.burstFrac(1) === 0 &&
+    G.burstFrac(0.02) <= 0 && G.burstFrac(0.98) <= 0 && G.burstFrac(0.5) > 2);
+}
 check("43 block types in 6 kinds", YGGDRASIL_CIRCUIT.categories.map(c => c.blocks.length).join() === "11,5,6,10,7,4");
 
 finish();
