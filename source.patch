@@ -17975,7 +17975,7 @@ index 0000000000000000000000000000000000000000..4a259fa50e17dd8fd31c92141434e6cd
 +</style>
 diff --git a/src/components/own-game/YggdrasilPanel.vue b/src/components/own-game/YggdrasilPanel.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..2ae78634956a03ee08116b7b2177e0788dc77f0a
+index 0000000000000000000000000000000000000000..7cb370510e0e953c5578729947f55f8af1718b1e
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilPanel.vue
 @@ -0,0 +1,386 @@
@@ -18058,10 +18058,10 @@ index 0000000000000000000000000000000000000000..2ae78634956a03ee08116b7b2177e078
 +      <template v-if="section.id === 'cinis'">
 +        <div class="yg-furnace">
 +          <div class="yg-furnace-readout">
-+            <span>잔불 충전율</span><b>{{ emberFill.toFixed(1) }}%</b><span>바퀴 {{ fmt(play.cycles) }}회</span>
++            <span>키니스 파편 충전율</span><b>{{ emberFill.toFixed(1) }}%</b><span>바퀴 {{ fmt(play.cycles) }}회</span>
 +          </div>
 +          <div class="yg-furnace-meter">
-+            <progress :value="balance" :max="cap" aria-label="잔불 상한 진행도" />
++            <progress :value="balance" :max="cap" aria-label="키니스 파편 상한 진행도" />
 +          </div>
 +          <div class="yg-furnace-scale" aria-hidden="true"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
 +        </div>
@@ -18075,8 +18075,8 @@ index 0000000000000000000000000000000000000000..2ae78634956a03ee08116b7b2177e078
 +        <div class="yg-time-device">
 +          <div class="yg-time-readout">
 +            <div><small>누적 시간</small><strong>{{ time(play.elapsed) }}</strong></div>
-+            <div><small>수액 생산</small><strong>×{{ fmt(timeMultiplier) }}</strong></div>
-+            <p>초기화 없이 보낸 시간이 수액 생산에 적용됩니다.</p>
++            <div><small>게르멘 입자 생산</small><strong>×{{ fmt(timeMultiplier) }}</strong></div>
++            <p>초기화 없이 보낸 시간이 게르멘 입자 생산에 적용됩니다.</p>
 +          </div>
 +          <div class="yg-reservoir">
 +            <progress :value="play.elapsed" :max="clockLimit" aria-label="자라는 시간" />
@@ -18668,10 +18668,10 @@ index 0000000000000000000000000000000000000000..ac6a34d9648607804aa5cd111e4b8a2d
 +</style>
 diff --git a/src/components/own-game/YggdrasilReview.vue b/src/components/own-game/YggdrasilReview.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..f31aa56d248ee007e100d8400b35d0100ec59057
+index 0000000000000000000000000000000000000000..470f578cb31cfeae4b6941cff301b681aec18715
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilReview.vue
-@@ -0,0 +1,207 @@
+@@ -0,0 +1,206 @@
 +<script>
 +import { YGGDRASIL_CIRCUIT, YGGDRASIL_CODES, YGGDRASIL_DEVICE, YGGDRASIL_RESEARCH, YGGDRASIL_SECTIONS } from "@/own-game/yggdrasil-mock.mjs";
 +import { advanceYggdrasil, createYggdrasilState, isYggdrasilOpen, previewRate, upgradeQuote,
@@ -18861,13 +18861,12 @@ index 0000000000000000000000000000000000000000..f31aa56d248ee007e100d8400b35d010
 +.ygg-review .ygg-feedback { min-height:18px; margin:0; color:#caaff0; font-size:11px; line-height:1.4; }
 +.own-shell[data-menu="yggdrasil"] .own-main { padding-bottom:calc(var(--own-nav-height) + 75px); }
 +.own-shell[data-menu="yggdrasil"] .ops .ops-quick .ops-yggdrasil-reset { color:#c5f3e3; border:1px solid #4b826f; font-size:10px; }
-+.ygg-review .yg-wallet { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 6px;
-+  margin:0 0 6px; padding:4px 3px; border-block:1px solid #37333c; text-align:center; }
-+/* Fixed columns: name right-aligned, value and rate left-aligned in reserved widths, so a value that grows every
-+   second never moves its neighbours (same rule as the summary grid). */
-+.yg-wallet div { min-width:0; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:baseline;
-+  column-gap:4px; height:19px; line-height:19px; font-size:12px; }
-+.yg-wallet div[data-rate] { grid-template-columns:minmax(0,1fr) 9.5ch 7ch; }
++.ygg-review .yg-wallet { display:grid; grid-template-columns:minmax(0,1fr); gap:0;
++  margin:0 0 6px; padding:4px 3px; border-block:1px solid #37333c; }
++/* One row per resource, as the summary grid: name right-aligned | value | /초, the same fixed columns on every row,
++   so a value that grows every second never moves its neighbours and the longer names never get cut. */
++.yg-wallet div { min-width:0; display:grid; grid-template-columns:minmax(0,1fr) 10ch minmax(0,1fr); align-items:baseline;
++  column-gap:6px; height:19px; line-height:19px; font-size:12px; }
 +.yg-wallet :is(dt,dd) { margin:0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 +.yg-wallet dt { font-size:11px; color:#d1cbd4; text-align:right; }
 +.yg-wallet dd { text-align:left; }
@@ -41661,19 +41660,19 @@ index 0000000000000000000000000000000000000000..f26de0feb38d70228d84dad806b93cd6
 +});
 diff --git a/src/own-game/yggdrasil-mock.mjs b/src/own-game/yggdrasil-mock.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..22538f2943346aee79a11284f8eeb052dbe2fd9b
+index 0000000000000000000000000000000000000000..b85504ccf87338f951c31fff99fc3ea03abf6681
 --- /dev/null
 +++ b/src/own-game/yggdrasil-mock.mjs
 @@ -0,0 +1,269 @@
 +// The review screens consume these records only. The main game never reads the preview state.
 +
 +// Two-letter codes shown next to each new resource, as the summary shows "폭발 포인트 EX" (owner, 2026-12-21).
-+// Checked against the engine and shell codes (AM, IP/EX, EP/BP, RM, iM, TP, DT, TT, ST, PP, DM, DE, RS): no clash.
++// Owner names (2026-12-21). Checked against the engine and shell codes (AM, IP/EX, EP/BP, RM, iM, TP, DT, TT, ST, PP, DM, DE, RS): no clash.
 +export const YGGDRASIL_CODES = Object.freeze({
-+  world: "YG", cinis: "EM", germen: "SP", radix: "NU", ramus: "TR", arbor: "SD", leaf: "LF",
++  world: "YG", cinis: "CN", germen: "GM", radix: "RX", ramus: "RU", arbor: "MD", leaf: "AT",
 +});
-+// The research tree's currency (잎, Leaf).
-+export const YGGDRASIL_LEAF = Object.freeze({ name: "잎", code: YGGDRASIL_CODES.leaf });
++// The research tree's currency (아르보르 정리, Arbor theorem).
++export const YGGDRASIL_LEAF = Object.freeze({ name: "아르보르 정리", code: YGGDRASIL_CODES.leaf });
 +const researchRows = [
 +  ["기초 연구"],
 +  ["출력 특화", "속도 특화", "보상 특화"],
@@ -41780,11 +41779,11 @@ index 0000000000000000000000000000000000000000..22538f2943346aee79a11284f8eeb052
 +    ["pause", "회로 일시 정지", "이 회로를 일시 정지하도록 지정합니다.", [1, 2]],
 +  ] },
 +  { id: "boost", name: "증폭", blocks: [
-+    ["ember", "잔불", "옆에 붙은 블록의 동작을 빠르게 합니다.", null, [], "adjacent"],
-+    ["sap", "수액", "옆에 붙은 블록의 대기 시간을 줄입니다.", [1, 1], [], "adjacent"],
-+    ["nutrient", "양분", "옆에 붙은 블록의 연결 길이를 늘립니다.", [2, 0], [], "adjacent"],
-+    ["growth-ring", "나이테", "옆에 붙은 블록의 반복 횟수를 늘립니다.", [5, 3], [], "adjacent"],
-+    ["seed", "씨앗", "회로 전체를 강화합니다.", [10, 2], [], "all"],
++    ["ember", "키니스 파편", "옆에 붙은 블록의 동작을 빠르게 합니다.", null, [], "adjacent"],
++    ["sap", "게르멘 입자", "옆에 붙은 블록의 대기 시간을 줄입니다.", [1, 1], [], "adjacent"],
++    ["nutrient", "라딕스 물질", "옆에 붙은 블록의 연결 길이를 늘립니다.", [2, 0], [], "adjacent"],
++    ["growth-ring", "라무스 포인트", "옆에 붙은 블록의 반복 횟수를 늘립니다.", [5, 3], [], "adjacent"],
++    ["seed", "문디 핵", "회로 전체를 강화합니다.", [10, 2], [], "all"],
 +    ["diagonal", "대각선 증폭", "상하좌우와 대각선으로 맞닿은 블록을 강화합니다.", [7, 2], [], "diagonal"],
 +    ["combine", "합치기", "옆에 붙은 두 증폭 블록의 효과를 합칩니다.", [9, 2], [], "adjacent"],
 +  ] },
@@ -41840,33 +41839,33 @@ index 0000000000000000000000000000000000000000..22538f2943346aee79a11284f8eeb052
 +    ],
 +  },
 +  {
-+    id: "cinis", title: "Cinis", resource: "잔불", color: "#ff7a45", open: true, stock: 1850, total: 7680, rate: 18.4,
++    id: "cinis", title: "Cinis", resource: "키니스 파편", color: "#ff7a45", open: true, stock: 1850, total: 7680, rate: 18.4,
 +    basePrice: 100, repeat: 3, cap: 12, milestones: 8, step: 100, device: "불씨",
-+    names: ["잔불 생산", "불씨 증폭", "열 전달", "지속 연소", "출력 보정", "보유량 보존", "클록 재가동", "초기 불씨", "오프라인 연소", "고온 변환"],
++    names: ["키니스 파편 생산", "불씨 증폭", "열 전달", "지속 연소", "출력 보정", "보유량 보존", "클록 재가동", "초기 불씨", "오프라인 연소", "고온 변환"],
 +    quote: "사라진 생산도 다시 점화할 수 있다.",
 +  },
 +  {
-+    id: "germen", title: "Germen", resource: "수액", color: "#a5e36b", open: true, stock: 3240, total: 21600, rate: 23.6,
++    id: "germen", title: "Germen", resource: "게르멘 입자", color: "#a5e36b", open: true, stock: 3240, total: 21600, rate: 23.6,
 +    basePrice: 180, repeat: 4, cap: 18, milestones: 11, step: 250, device: "자라는 시간",
-+    names: ["수액 생산", "시간 축적", "축적 배율", "속도 보정", "효율 변환", "흐름 보존", "대기 단축", "연속 생산", "고정 생산", "초기 시간", "순환 가속", "최대 축적"],
++    names: ["게르멘 입자 생산", "시간 축적", "축적 배율", "속도 보정", "효율 변환", "흐름 보존", "대기 단축", "연속 생산", "고정 생산", "초기 시간", "순환 가속", "최대 축적"],
 +    quote: "초기화를 미룬 시간만큼 흐름은 강해진다.",
 +  },
 +  {
-+    id: "radix", title: "Radix", resource: "양분", color: "#d4a259", open: true, stock: 5420, total: 45800, rate: 46.8,
++    id: "radix", title: "Radix", resource: "라딕스 물질", color: "#d4a259", open: true, stock: 5420, total: 45800, rate: 46.8,
 +    basePrice: 260, repeat: 4, cap: 24, milestones: 14, step: 450, device: "묻기",
-+    names: ["양분 생산", "EX 변환", "BP 변환", "RM 변환", "보관 효율", "자원 연결", "환급량 강화", "신호 저장", "기본 보유량", "잔해 변환", "비용 감소", "균열 보완", "환산 보존", "고급 변환"],
++    names: ["라딕스 물질 생산", "EX 변환", "BP 변환", "RM 변환", "보관 효율", "자원 연결", "환급량 강화", "신호 저장", "기본 보유량", "잔해 변환", "비용 감소", "균열 보완", "환산 보존", "고급 변환"],
 +    quote: "지금 쓰지 않은 자원은 다음 바퀴의 힘이 된다.",
 +  },
 +  {
-+    id: "ramus", title: "Ramus", resource: "나이테", color: "#e0b878", open: true, stock: 7900, total: 85000, rate: 92.5,
++    id: "ramus", title: "Ramus", resource: "라무스 포인트", color: "#e0b878", open: true, stock: 7900, total: 85000, rate: 92.5,
 +    basePrice: 540, repeat: 5, milestones: 18, step: 800, device: "갈래 선택",
-+    names: ["나이테 생산", "EX 경로", "BP 경로", "RM 경로", "기록 연동", "경로 교체", "복구 가속", "자원 대응", "축적 보정", "초기 배율", "장치 연결", "실행 효과", "회로 확장", "도전 기록", "초기화 유지", "연결 강화"],
++    names: ["라무스 포인트 생산", "EX 경로", "BP 경로", "RM 경로", "기록 연동", "경로 교체", "복구 가속", "자원 대응", "축적 보정", "초기 배율", "장치 연결", "실행 효과", "회로 확장", "도전 기록", "초기화 유지", "연결 강화"],
 +    quote: "갈래는 하나다. 기록은 어느 쪽도 잃지 않는다.",
 +  },
 +  {
-+    id: "arbor", title: "Arbor Mundi", resource: "씨앗", color: "#ffe082", open: false, stock: 12650, total: 168000, rate: 145.7,
++    id: "arbor", title: "Arbor Mundi", resource: "문디 핵", color: "#ffe082", open: false, stock: 12650, total: 168000, rate: 145.7,
 +    basePrice: 770, repeat: 6, milestones: 22, step: 1400, device: "시련",
-+    names: ["씨앗 생산", "시련 효율", "기본 배율", "획득 보정", "누적 배율", "보상 증폭", "자원 보존", "회로 속도", "설비 효율", "초기 씨앗", "기록 전환", "도전 보존", "최고 배율", "환산 복구", "특성 연동", "연구 보상", "초기화 증폭", "새로운 시작"],
++    names: ["문디 핵 생산", "시련 효율", "기본 배율", "획득 보정", "누적 배율", "보상 증폭", "자원 보존", "회로 속도", "설비 효율", "초기 문디 핵", "기록 전환", "도전 보존", "최고 배율", "환산 복구", "특성 연동", "연구 보상", "초기화 증폭", "새로운 시작"],
 +    quote: "다섯 제약을 넘어선 뒤에야 다시 시작할 수 있다.",
 +  },
 +];
@@ -41913,8 +41912,8 @@ index 0000000000000000000000000000000000000000..22538f2943346aee79a11284f8eeb052
 +  ],
 +  branchPrice: 1600,
 +  trials: [
-+    { id: "trial-1", name: "출력 제한", condition: "기본 연산기 배율이 1로 고정됩니다.", amount: 2000, reward: "씨앗 생산 +10%" },
-+    { id: "trial-2", name: "시간 제한", condition: "시간 가속 없이 진행합니다.", amount: 8000, reward: "씨앗 생산 +15%" },
++    { id: "trial-1", name: "출력 제한", condition: "기본 연산기 배율이 1로 고정됩니다.", amount: 2000, reward: "문디 핵 생산 +10%" },
++    { id: "trial-2", name: "시간 제한", condition: "시간 가속 없이 진행합니다.", amount: 8000, reward: "문디 핵 생산 +15%" },
 +    { id: "trial-3", name: "균열 제한", condition: "균열을 하나만 충전할 수 있습니다.", amount: 25000, reward: "균열 충전 속도 +15%" },
 +    { id: "trial-4", name: "자동화 제한", condition: "모든 자동 구매가 정지합니다.", amount: 80000, reward: "반복 강화 비용 −10%" },
 +    { id: "trial-5", name: "최종 제약", condition: "앞선 네 시련의 제약이 모두 적용됩니다.", amount: 250000, reward: "세계를 다시 심은 자" },

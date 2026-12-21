@@ -119,5 +119,5 @@ git -C engine diff --cached --binary --full-index --output=../source.patch
 
 ## 이그드라실 시안 (`?review=yggdrasil`, 2026-12-21)
 - 화면은 `YggdrasilReview.vue`(지갑, 초기화 확인), `YggdrasilPanel.vue`(세계수와 다섯 패널), `YggdrasilResearch.vue`(연구 60개, 갈림길 4개, 다시 고르기), `YggdrasilCircuit.vue`(뿌리 회로 6×6, 블록 43개 6종). 값은 모두 `own-game/yggdrasil-mock.mjs`의 시안 값이고 별도 저장(`infinite-simulation:yggdrasil-review:v1`, 레인 yggdrasil-review). 엔진 코드(src/core)와 일반 게임은 건드리지 않는다: 메뉴 묶음과 아래 버튼 줄의 "이그드라실"은 이 주소에서만 보인다.
-- 자원 코드(소유자 결정): 이그드라실 YG, 잔불 EM, 수액 SP, 양분 NU, 나이테 TR, 씨앗 SD, 연구 화폐 잎 LF. `YGGDRASIL_CODES` 한 곳에만 둔다. 지갑 이름, 패널 머리, 가격, 이정표·도전·시련 목표, 획득 계수, 연구 머리와 비용에 붙는다. 엔진·자체 코드(AM, IP/EX, EP/BP, RM, iM, TP, DT, TT, ST, PP, DM, DE, RS)와 겹치지 않음을 확인함(엔진 영문 변경 기록의 "EM40" 같은 대폭발 이정표 번호는 화면에 나오지 않음).
-- 깜빡임: 매초 늘어나는 잔고는 소수 둘째 자리 고정(`yggBalance`), 지갑은 이름(오른쪽 정렬) | 값 | /초 고정 칸. 360·390 px에서 8개 탭 레이아웃 이동 0.
+- 자원 이름과 코드(소유자 결정, 2026-12-21 개명): 이그드라실 YG, 키니스 파편 CN, 게르멘 입자 GM, 라딕스 물질 RX, 라무스 포인트 RU, 문디 핵 MD, 연구 화폐 아르보르 정리 AT. 코드는 `YGGDRASIL_CODES` 한 곳, 이름은 같은 파일의 패널 정의(`resource`)와 연구 화폐 `YGGDRASIL_LEAF`. 회로의 증폭 블록 5개도 자원 이름을 쓴다. 지갑 이름, 패널 머리, 가격, 이정표·도전·시련 목표, 획득 계수, 연구 머리와 비용에 코드가 붙는다. 엔진·자체 코드(AM, IP/EX, EP/BP, RM, iM, TP, DT, TT, ST, PP, DM, DE, RS)와 겹치지 않음을 확인함(엔진 영문 뉴스 문구의 "chess GM"은 자원 코드가 아님). 옛 이름(잔불·수액·양분·나이테·씨앗·잎, EM·SP·NU·TR·SD·LF)은 쓰지 않는다.
+- 깜빡임: 매초 늘어나는 잔고는 소수 둘째 자리 고정(`yggBalance`), 지갑은 한 줄에 자원 하나, 이름(오른쪽 정렬) | 값 | /초 고정 칸(긴 이름도 잘리지 않음). 360·390 px에서 8개 탭 레이아웃 이동 0.
