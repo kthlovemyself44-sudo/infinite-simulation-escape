@@ -183,3 +183,8 @@ git -C engine diff --cached --binary --full-index --output=../source.patch
 - 열린 규칙은 `getOpenRules(mode)` 하나가 정하고, 배치 모듈의 `openPlacementRules(mode)`를 부른다("광폭"은 세계수 회로 용량을 산 뒤 지금 패널까지의 광폭 규칙, 광폭이 꺼져 있어도). 평가기의 N9 무늬 두 부분(`N9.ring`, `N9.patternOfPatterns`)은 안내에서 `N9.patterns` 하나로 보인다. W10은 Radix(결정 5).
 - 처음 안내의 "배치 효과" 단계는 요약 칸 `[data-placement-summary]`을 비춘다. "예시 불러오기"는 배치 모듈의 `applyLayout`(프리셋 불러오기와 같은 길: 기억 정리, 실행 기록 새로 시작, 방금 실행함 표시)으로 판에 놓는다. 발견 목록은 `circuit.codex.pairs/shapes`와 `circuit.wild.locks`를 읽는다. 저장 `circuit.guideSeen`.
 - 광폭 숫자는 측정값(천장 1.5배, 최적 약 137~139%, 대충 놓은 배치 29/23/19%)이다.
+
+## 자동 구매 고침 (브랜치 fix-tick-maxbuy 병합, 2026-12-21, main에 이미 있음)
+- 자동 구매에 낱개/최대 구분이 없다: 연산 시계 자동은 늘 최대, 연산기 자동은 늘 10개 단위로 일괄 구매. 모드 토글은 우리 패널과 엔진 자동화 화면 모두에서 없앴고, 예전 저장은 불러올 때 한 번 이 모드로 옮긴다. 연산기 카드의 토글 자리에 "10개 단위 · 일괄 ×N".
+- "재점화"와 "연쇄 확장" 빠른 단추는 엔진의 일괄 해금이 적용되면 엔진처럼 한꺼번에 산다.
+- 일반 플레이가 바뀌므로 golden 기준값은 이 병합부터 새 값(main과 같은 빌드의 값)이다.
