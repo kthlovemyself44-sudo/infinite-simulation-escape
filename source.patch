@@ -33119,18 +33119,19 @@ index a39b587d9c463edae338dc1e78169dfb19f341a2..e8ca8a9a6ea8730d265596f000771023
  
    static get purchasedBoosts() {
 diff --git a/src/core/dimensions/antimatter-dimension.js b/src/core/dimensions/antimatter-dimension.js
-index a0ae3809855ae447cb7383a97628399df339434b..6132d38600e9d4a0fae86ee43c22c92bbd4e2072 100644
+index a0ae3809855ae447cb7383a97628399df339434b..4a07dc25fba7e2de7086d82cbed4f6dd98ee18e0 100644
 --- a/src/core/dimensions/antimatter-dimension.js
 +++ b/src/core/dimensions/antimatter-dimension.js
-@@ -1,4 +1,7 @@
+@@ -1,4 +1,8 @@
  import { DC } from "../constants";
 +import { yggPow, yggRestriction, yggTimes } from "@/own-game/ygg/effects.mjs";
++import { yggProductionSoftcap } from "@/own-game/ygg/hooks.mjs";
 +
 +import { decimalLimit } from "@/own-game/decimal-range.mjs";
  
  import { DimensionState } from "./dimension";
  
-@@ -84,6 +87,10 @@ export function getDimensionFinalMultiplierUncached(tier) {
+@@ -84,6 +88,10 @@ export function getDimensionFinalMultiplierUncached(tier) {
    if (AlchemyResource.inflation.isUnlocked && multiplier.gte(AlchemyResource.inflation.effectValue)) {
      multiplier = multiplier.pow(1.05);
    }
@@ -33141,7 +33142,7 @@ index a0ae3809855ae447cb7383a97628399df339434b..6132d38600e9d4a0fae86ee43c22c92b
  
    return multiplier;
  }
-@@ -573,7 +580,7 @@ class AntimatterDimensionState extends DimensionState {
+@@ -573,7 +581,7 @@ class AntimatterDimensionState extends DimensionState {
      const postBreak = (player.break && !NormalChallenge.isRunning) ||
        InfinityChallenge.isRunning ||
        Enslaved.isRunning;
@@ -33150,7 +33151,7 @@ index a0ae3809855ae447cb7383a97628399df339434b..6132d38600e9d4a0fae86ee43c22c92b
    }
  
    get productionPerSecond() {
-@@ -585,7 +592,10 @@ class AntimatterDimensionState extends DimensionState {
+@@ -585,7 +593,10 @@ class AntimatterDimensionState extends DimensionState {
        if (tier === 4) amount = amount.pow(1.4);
        if (tier === 6) amount = amount.pow(1.2);
      }
@@ -33162,6 +33163,14 @@ index a0ae3809855ae447cb7383a97628399df339434b..6132d38600e9d4a0fae86ee43c22c92b
      if (NormalChallenge(2).isRunning) {
        production = production.times(player.chall2Pow);
      }
+@@ -597,6 +608,7 @@ class AntimatterDimensionState extends DimensionState {
+         const log10 = production.log10();
+         production = Decimal.pow10(Math.pow(log10, getAdjustedGlyphEffect("effarigantimatter")));
+       }
++      production = yggProductionSoftcap(production);
+     }
+     production = production.min(this.cappedProductionInNormalChallenges);
+     return production;
 diff --git a/src/core/dimensions/dimension.js b/src/core/dimensions/dimension.js
 index e83829de8c347ab8e5aee2d5c830c718a55f2b91..3d2f5596af32fa96e6deb396c925d99628c537da 100644
 --- a/src/core/dimensions/dimension.js
@@ -43647,7 +43656,7 @@ index 0000000000000000000000000000000000000000..79832ecf3c56c3dec909433a4e08fa7a
 +export const YGG_ACHIEVEMENT_ROWS = Object.freeze([YGG_ACHIEVEMENTS.slice(0, 8), YGG_ACHIEVEMENTS.slice(8)]);
 diff --git a/src/own-game/ygg/actions.mjs b/src/own-game/ygg/actions.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..1c64ad987adee8f79ff714a8f70eca4fe08f3935
+index 0000000000000000000000000000000000000000..070c91ae2d5e9318780b681a9ccf2d07207aebcb
 --- /dev/null
 +++ b/src/own-game/ygg/actions.mjs
 @@ -0,0 +1,174 @@
@@ -43676,7 +43685,7 @@ index 0000000000000000000000000000000000000000..1c64ad987adee8f79ff714a8f70eca4f
 +
 +// ---- CORE functions (fallbacks read the shared state contract) ----
 +const fallback = {
-+  knobs: () => defaultKnobs(150),
++  knobs: () => defaultKnobs(),
 +  // Panel resource held (world = YG).
 +  panelAmount: id => D(id === "world" ? ygg()?.yg : ygg()?.panels?.[id]?.amount),
 +  setPanelAmount(id, value) {
@@ -44586,10 +44595,10 @@ index 0000000000000000000000000000000000000000..fb339464495fdaf51cb5ae2b7b941021
 +}
 diff --git a/src/own-game/ygg/core.mjs b/src/own-game/ygg/core.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..679b11ad39c7839cdd983d4350eda2dfbd6e4efb
+index 0000000000000000000000000000000000000000..2b20d4aced8b5f84e91dd763d1b7e60f97874f20
 --- /dev/null
 +++ b/src/own-game/ygg/core.mjs
-@@ -0,0 +1,773 @@
+@@ -0,0 +1,775 @@
 +// Core of the post-ending system: gain formulas, the reset, panel resources, devices, upgrades, milestones, panel
 +// challenges and trials. All numbers come from data.mjs (the design's data file, one source of truth).
 +//
@@ -44606,7 +44615,7 @@ index 0000000000000000000000000000000000000000..679b11ad39c7839cdd983d4350eda2df
 +import { YGG_PANELS } from "./core-state.mjs";
 +import { isYggUnlocked, registerYggEffect, setYggRestrictionReader, yggBonus, yggEffectLog } from "./effects.mjs";
 +
-+export const KNOBS = defaultKnobs(150);
++export const KNOBS = defaultKnobs();
 +export const SECTIONS = YGGDRASIL_SECTIONS;
 +export const SECTION = Object.fromEntries(SECTIONS.map(section => [section.id, section]));
 +const HOUR = 3600;
@@ -44617,8 +44626,9 @@ index 0000000000000000000000000000000000000000..679b11ad39c7839cdd983d4350eda2df
 +// log10(d + 1) of a Decimal or Number.
 +const log1p = value => (typeof value === "number" ? Math.log10(value + 1) : value.plus(1).log10());
 +
-+// Upgrade rows by id, with their price in log10: cost(level) = l0 + level x dl (from the data's costAt, so the
-+// knob and the per-row position stay in data.mjs; the log form never overflows at high levels).
++// Upgrade rows by id. Prices come from the data row's costLogAt (log10, never overflows at high levels; the knob,
++// the AD-based growth and the increasing scale of the exponent rows stay in data.mjs); l0 / dl are the first two
++// steps, kept for screens that show a growth factor.
 +export const UPGRADES = Object.fromEntries(SECTIONS.flatMap(section => section.upgrades.map(row => {
 +  const l0 = Math.log10(row.costAt(0, KNOBS));
 +  const dl = row.repeating ? Math.log10(row.costAt(1, KNOBS)) - l0 : 0;
@@ -44729,7 +44739,8 @@ index 0000000000000000000000000000000000000000..679b11ad39c7839cdd983d4350eda2df
 +    const best = s.bestLoopTime / 1000;
 +    return lv("world-1") * lg(1.5) +
 +      (has("world-20") ? 0.3 * lg(s.loops + 1) : 0) +
-+      (has("world-33") && best > 0 ? Math.min(1, 0.2 * lg(HOUR / best)) : 0) +
++      // world-33: x(1 h / best loop time)^0.2, at most x10 and never below x1 (a loop over an hour gives no bonus).
++      (has("world-33") && best > 0 ? Math.min(1, Math.max(0, 0.2 * lg(HOUR / best))) : 0) +
 +      (has("world-35") ? 0.1 * log1p(totalOf("arbor")) : 0) +
 +      (ms("world", 4) ? lg(1.5) : 0) + (ms("world", 9) ? lg(2) : 0) + (ms("world", 13) ? lg(3) : 0) +
 +      (ms("world", 15) ? lg(1 + trialCompletions() / 5) : 0) +
@@ -44922,10 +44933,10 @@ index 0000000000000000000000000000000000000000..679b11ad39c7839cdd983d4350eda2df
 +  return row.cap + YGGDRASIL_CAP_RAISES.reduce((sum, raise) => sum + (has(raise.by) ? raise[section] || 0 : 0), 0);
 +}
 +export function upgradeCostLog(id, level = lv(id)) {
-+  const { section, row, l0, dl } = UPGRADES[id];
++  const { section, row } = UPGRADES[id];
 +  const discount = row.repeating && ["cinis", "germen", "radix"].includes(section)
 +    ? effectLog("panelRepeatCost") + effectLog(`repeatPrice.${section}`) : 0;
-+  return l0 + level * dl + discount;
++  return row.costLogAt(level, KNOBS) + discount;
 +}
 +export const upgradeCost = (id, level) => pow10(upgradeCostLog(id, level));
 +export function upgradeEffect(id, level = lv(id)) {
@@ -45365,16 +45376,16 @@ index 0000000000000000000000000000000000000000..679b11ad39c7839cdd983d4350eda2df
 +}
 diff --git a/src/own-game/ygg/data.mjs b/src/own-game/ygg/data.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..33b438b03c5cdd392a03195f246061f9c6f982f8
+index 0000000000000000000000000000000000000000..de64e939de41ef3bb4f9e829d598547bb9260089
 --- /dev/null
 +++ b/src/own-game/ygg/data.mjs
-@@ -0,0 +1,1021 @@
+@@ -0,0 +1,1051 @@
 +// Copied from the final design (yggdrasil-data.mjs); circuit amount fields have no upper limit (research build). One source of truth for data.
 +// Yggdrasil design draft: data and formulas only (no Vue, no engine imports).
 +// Same exported names and record shapes as src/own-game/yggdrasil-mock.mjs (fd84f0b), so it can replace the mock.
 +// Extra fields and exports are additions; nothing the mock screens read was removed or renamed.
-+// Every amount comes from buildYggdrasil(knobs). The default exports use defaultKnobs(150): T = 150 days is a
-+// PLACEHOLDER (the 7-world time T has not been measured yet).
++// Every amount comes from buildYggdrasil(knobs). The default exports use defaultKnobs(): T = 50 days, from public
++// playthrough data (first Reality to IU25, about 50 real days over 37 runs; owner decision 2026-12-21).
 +
 +export const YGGDRASIL_CODES = Object.freeze({
 +  world: "YG", cinis: "CN", germen: "GM", radix: "RX", ramus: "RU", arbor: "MD", leaf: "AT",
@@ -45382,15 +45393,37 @@ index 0000000000000000000000000000000000000000..33b438b03c5cdd392a03195f246061f9
 +export const YGGDRASIL_LEAF = Object.freeze({ name: "아르보르 정리", code: YGGDRASIL_CODES.leaf });
 +
 +// ---------------------------------------------------------------------------------------------------------------
-+// Knobs. One knob per panel (kappa). kappa = 1 is the T = 150 day placeholder; kappa scales the log10 span of every
++// Knobs. One knob per panel (kappa). kappa = T / 150 (kappa = 1 is the old T = 150 day reference); kappa scales the log10 span of every
 +// goal and price of that panel, so with exponential income the time to reach them scales about linearly.
 +// ---------------------------------------------------------------------------------------------------------------
-+// Time shares of T, growing toward the end; they sum to 1.5 (total length = 1.5 x T).
-+export const YGGDRASIL_SHARES = Object.freeze({ cinis: 0.13, germen: 0.19, radix: 0.25, ramus: 0.37, arbor: 0.56 });
-+export function defaultKnobs(T = 150) {
++// Time shares of T; they sum to 1.5 (total length = 1.5 x T = 75 days). They follow AD's own celestial spacing
++// (owner, 2026-12-21): Cinis 5 d (Teresa to Nameless), Germen 4.5 d (V), Radix 19 d (Ra), Ramus 25.5 d (Lai'tela and the
++// imaginary upgrades), Arbor Mundi 21 d (Pelle, the 25 trial tiers inside it).
++export const YGGDRASIL_SHARES = Object.freeze({ cinis: 0.1, germen: 0.09, radix: 0.38, ramus: 0.51, arbor: 0.42 });
++export const DESIGN_T = 50;
++// Per-panel curve scale on top of T / 150 (pace-model tuned: tools/ygg-pace-model.mjs). It scales the log10 span of the
++// panel's goals and first prices.
++export const YGGDRASIL_CURVE = Object.freeze({ world: 1, cinis: 2.1, germen: 3.7, radix: 2.2, ramus: 5.5, arbor: 5.0 });
++export function defaultKnobs(T = DESIGN_T) {
 +  const k = T / 150;
-+  return { T, world: k, cinis: k, germen: k, radix: k, ramus: k, arbor: k, lowThreshold: 1 / 3 };
++  const knobs = { T, lowThreshold: 1 / 3 };
++  for (const [id, scale] of Object.entries(YGGDRASIL_CURVE)) knobs[id] = k * scale;
++  return knobs;
 +}
++// Repeatable price growth per level: the AD purchases of the world each panel mirrors, with the log of the growth
++// x1.5 (so a level takes about 1.5x as long at the same income growth; owner, 2026-12-21), times a pace-model tuning
++// factor on that log (YGGDRASIL_PRICE_TUNE, price growth only; effects are never tuned).
++//   world  EP multiplier            core/eternity.js:349-359          500 x 50^n (to e100)        -> 50^1.5
++//   cinis  Teresa perk shop         core/secret-formula/celestials/perk-shop.js:1-3  1 x 2^n     -> 2^1.5
++//   germen V goal reductions        core/celestials/V.js:40-48, 223-225  hard steps x1.15        -> 1.15^1.5
++//   radix  Ra memory upgrades       core/celestials/ra/ra.js:150-152  1000 x 5^n                 -> 5^1.5
++//   ramus  Lai'tela power DM        core/celestials/laitela/dark-matter-dimension.js:10,14  10 x 10^n -> 10^1.5
++//   arbor  Pelle rebuyables         core/secret-formula/celestials/pelle-upgrades.js:24-56  x1e3 per level -> 1e3^1.5
++export const AD_PRICE_GROWTH = Object.freeze({ world: 50, cinis: 2, germen: 1.15, radix: 5, ramus: 10, arbor: 1000 });
++export const PACE_SLOWDOWN = 1.5;
++export const YGGDRASIL_PRICE_TUNE = Object.freeze({ world: 1, cinis: 1, germen: 1, radix: 1, ramus: 1, arbor: 1 });
++export const EXPONENT_ROWS = Object.freeze({ "world-2": 0.0125, "arbor-5": 0.008 });
++export const priceGrowthLog = id => PACE_SLOWDOWN * Math.log10(AD_PRICE_GROWTH[id]) * YGGDRASIL_PRICE_TUNE[id];
 +// base: the first goal (kappa-free). span: log10 from the first to the last milestone at kappa = 1.
 +export const YGGDRASIL_SCALE = Object.freeze({
 +  world: { base: 1, span: 14 }, cinis: { base: 10, span: 7 }, germen: { base: 100, span: 10 },
@@ -45858,7 +45891,7 @@ index 0000000000000000000000000000000000000000..33b438b03c5cdd392a03195f246061f9
 +// ---------------------------------------------------------------------------------------------------------------
 +// Sections (main tree + 5 panels). Upgrade row: [name, repeating, price position, growth per level (span share),
 +// effect text, effect kind]. Price = base x 10^(kappa x span x position); repeatable cost = price x growth^level
-+// with growth = 10^(kappa x span x g).
++// with growth = 10^priceGrowthLog(panel) (AD_PRICE_GROWTH; the g column is kept for reference only).
 +// ---------------------------------------------------------------------------------------------------------------
 +const R = true, O = false;
 +const definitions = [
@@ -46066,7 +46099,7 @@ index 0000000000000000000000000000000000000000..33b438b03c5cdd392a03195f246061f9
 +      ["앞 패널 반복 상한 I", O, 0.1, 0, "Cinis·Germen·Radix 반복 업그레이드 상한 +5"],
 +      ["앞 패널 반복 상한 II", O, 0.3, 0, "Cinis·Germen·Radix 반복 업그레이드 상한 +10"],
 +      ["가지 교체 할인", O, 0.15, 0, "가지 교체 가격 ÷4"],
-+      ["가지 단계", O, 0.2, 0, "최고 바퀴 시간이 60초 미만이면 가지 단계를 올릴 수 있음 (최대 8)"],
++      ["가지 단계", O, 0.02, 0, "최고 바퀴 시간이 60초 미만이면 가지 단계를 올릴 수 있음 (최대 8)"],
 +      ["YG 배율 IV", O, 0.25, 0, "YG 획득 ×(RU 누적 + 1)^0.1"],
 +      ["RM 붓기 상한 I", O, 0.35, 0, "RM 붓기 상한 1e1000 → 1e1010 (붓기 배율 최대 ×250 → ×2,500)"],
 +      ["시간 정리 배율 II", O, 0.4, 0, "시간 정리 획득 ×(RU + 1)^0.2"],
@@ -46172,7 +46205,12 @@ index 0000000000000000000000000000000000000000..33b438b03c5cdd392a03195f246061f9
 +    const upgrades = section.upgrades.map(([name, repeating, position, g, effect, spec], number) => {
 +      const id = `${section.id}-${number + 1}`;
 +      const price = round3(amountAt(section.id, position, knobs));
-+      const growth = repeating ? round3(10 ** (kappa * span * g)) : 1;
++      // The antimatter-exponent repeatables (world-2, arbor-5) have an increasing price scale (AD's increasing cost
++      // scaling, as the EP multiplier and Pelle rebuyables): log10 price grows by q x level^2, so their levels stay
++      // near the exponent budget each panel end is built on (YGGDRASIL_EXPONENT_BUDGET) however large YG and MD get.
++      const quadratic = repeating ? EXPONENT_ROWS[id] ?? 0 : 0;
++      const growthLog = !repeating || quadratic ? 0 : priceGrowthLog(section.id);
++      const growth = repeating ? round3(10 ** growthLog) : 1;
 +      return {
 +        id, name, repeating,
 +        cap: repeating ? section.cap ?? null : 1,
@@ -46182,10 +46220,13 @@ index 0000000000000000000000000000000000000000..33b438b03c5cdd392a03195f246061f9
 +        step: spec ? Math.round((spec.kind === "mult" ? spec.per - 1 : spec.per) * 1000) / 1000 : 0,
 +        effect,
 +        effectAt: level => effectAt(spec, level),
++        // log10 of the price (never overflows at high levels).
++        costLogAt: (level, k = knobs) => Math.log10(YGGDRASIL_SCALE[section.id].base) +
++          k[section.id] * span * position + (repeating ? growthLog * level + quadratic * level * level : 0),
 +        costAt: (level, k = knobs) => YGGDRASIL_SCALE[section.id].base *
-+          10 ** (k[section.id] * span * (position + (repeating ? g * level : 0))),
++          10 ** (k[section.id] * span * position + (repeating ? growthLog * level + quadratic * level * level : 0)),
 +        formula: repeating ?
-+          `${YGGDRASIL_SCALE[section.id].base} × 10^(κ × ${span} × (${position} + ${g} × 레벨))` :
++          `${YGGDRASIL_SCALE[section.id].base} × 10^(κ × ${span} × ${position}) × ${round3(10 ** growthLog)}^레벨` :
 +          `${YGGDRASIL_SCALE[section.id].base} × 10^(κ × ${span} × ${position})`,
 +      };
 +    });
@@ -46264,7 +46305,7 @@ index 0000000000000000000000000000000000000000..33b438b03c5cdd392a03195f246061f9
 +  return { sections, device };
 +}
 +
-+const built = buildYggdrasil(defaultKnobs(150));
++const built = buildYggdrasil(defaultKnobs());
 +export const YGGDRASIL_SECTIONS = built.sections;
 +export const YGGDRASIL_DEVICE = built.device;
 +
@@ -46915,13 +46956,30 @@ index 0000000000000000000000000000000000000000..7298273a027f118ddf62eb37d5baf4fd
 +export const yggLive = isYggdrasilReview || devSetting();
 diff --git a/src/own-game/ygg/hooks.mjs b/src/own-game/ygg/hooks.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..e19f1cc94b456dd9624a29398beafb53e13af6ff
+index 0000000000000000000000000000000000000000..abc1081da87fb0d0f476c1c9e2273d66fcbc7c29
 --- /dev/null
 +++ b/src/own-game/ygg/hooks.mjs
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,64 @@
 +// Engine hook helpers for gains that combine a multiplier, a power and run restrictions. Each one returns the value it
 +// was given, untouched, while the post-ending system is locked (no arithmetic at all).
 +import { isYggUnlocked, yggEffectLog, yggPow, yggRestriction, yggTimes } from "./effects.mjs";
++import { ENDING_EXPONENT } from "./data.mjs";
++
++// Antimatter exponent softcap (AD shape: a power after a threshold, applied to the 1st antimatter dimension's
++// production like the Effarig antimatter glyph). The threshold is the doom end (e9e15) raised by the antimatter
++// exponent power the player owns, so the exponent each panel's content gives is reached and game speed or galaxy
++// generation past it shortens the loop instead of pushing the exponent on.
++export const PRODUCTION_SOFTCAP_POWER = 0.015;
++export function yggProductionSoftcapStart() {
++  return ENDING_EXPONENT * 10 ** yggEffectLog("antimatterExponent");
++}
++export function yggProductionSoftcap(production) {
++  if (!isYggUnlocked() || production.lte(10)) return production;
++  const log = production.log10();
++  const start = yggProductionSoftcapStart();
++  if (!(log > start)) return production;
++  return Decimal.pow10(start * (log / start) ** PRODUCTION_SOFTCAP_POWER);
++}
 +
 +// EX (IP) and BP (EP) gain: multiplier, exponent, then the trial restrictions (Omen ^0.55, Fames ^0.5, last ^0.75).
 +export function yggPrestigeGain(value, kind) {

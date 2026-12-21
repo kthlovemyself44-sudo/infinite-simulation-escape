@@ -27,6 +27,9 @@ const opt = (name, fallback) => {
 };
 const { boot, tick, wallNow } = await import("./headless/engine.mjs");
 const core = await import("@/own-game/ygg/core.mjs");
+const effects = await import("@/own-game/ygg/effects.mjs");
+const data = await import("@/own-game/ygg/data.mjs");
+const { applyPanelComplete, PANEL_TARGETS } = await import("./ygg-panel-states.mjs");
 
 const saveText = fs.readFileSync(opt("save"), "utf8").trim();
 const loops = Number(opt("loops", 4));
@@ -90,6 +93,33 @@ function play(label, mins) {
   check(bad.length === 0, `${label}: not finite past e9e15: ${bad.map(([k, v]) => `${k}=${v}`).join(", ")}`);
   check(stalls === 0, `${label}: the antimatter exponent stood still in ${stalls} game minute(s)`);
   return { marks, stalls, wallS: (wallNow() - t0) / 1000, values };
+}
+
+// --panel-states: panel-complete states k = 0..5 (tools/ygg-panel-states.mjs), each from the doomed end state for
+// --state-minutes (default 2) of game time; the reached exponent must stay within x10 of each panel's end target.
+if (args.includes("--panel-states")) {
+  const mins = Number(opt("state-minutes", 2));
+  const rows = [];
+  for (let k = 0; k <= 5; k++) {
+    startLoop();
+    applyPanelComplete(k, player.yggdrasil, core, data);
+    const run = play(`panel state ${k}`, mins);
+    const x = run.marks.at(-1);
+    const row = { k, x, target: PANEL_TARGETS[k], ratio: x / PANEL_TARGETS[k],
+      exponentLog: effects.yggEffectLog("antimatterExponent"), speedLog: effects.yggEffectLog("gameSpeed"),
+      galaxyGenLog: effects.yggEffectLog("galaxyGen"), tickLog: Tickspeed.perSecond.log10(),
+      multLog: AntimatterDimension(1).multiplier.log10(), revived: (player.yggdrasil.extras?.revived ?? []).length };
+    rows.push(row);
+    check(row.ratio <= 10 && row.ratio >= 0.1, `panel state ${k}: exponent ${x.toExponential(3)} not within x10 of ${row.target.toExponential(0)}`);
+    process.stdout.write(`PANELSTATE ${JSON.stringify(row)}\n`);
+  }
+  process.stdout.write(`\n| panels complete | x after ${mins} game min | target | ratio | exponent power | game speed | galaxy gen | revived |\n|---|---|---|---|---|---|---|---|\n`);
+  for (const r of rows) {
+    process.stdout.write(`| ${r.k} | ${r.x.toExponential(3)} | ${r.target.toExponential(0)} | ${r.ratio.toFixed(2)} | ` +
+      `x${(10 ** r.exponentLog).toPrecision(3)} | x${(10 ** r.speedLog).toPrecision(3)} | x${(10 ** r.galaxyGenLog).toPrecision(3)} | ${r.revived} |\n`);
+  }
+  process.stdout.write(failed ? "\nFAILED\n" : "\nall checks passed\n");
+  process.exit(failed ? 1 : 0);
 }
 
 // YG formula: x5 per x10 of the exponent (no multipliers: compare the formula's own log against the exponent).

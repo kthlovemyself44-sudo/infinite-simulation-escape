@@ -82,11 +82,17 @@ check("world-32: +1 AT per reset, at most 50", r.at === 150 && r.loopAt === 50);
 
 // 4. AT prices (kappa = 1): design section 12 table
 const price = (code, n) => Number(research.atPrice(code, n).toString());
-check("CN 1st 10, 10th 79.43, 30th 7943.28", near(price("CN", 0), 10) && near(price("CN", 9), 79.43, 1e-3) && near(price("CN", 29), 7943.28, 1e-3));
-check("GM 1st 100, 10th 1202.26, 30th 301995.17", near(price("GM", 0), 100) && near(price("GM", 9), 1202.26, 1e-3) && near(price("GM", 29), 301995.17, 1e-3));
-check("RX 10th 1202.26", near(price("RX", 9), 1202.26, 1e-3));
-check("RU 1st 10, 30th 30199.52", near(price("RU", 0), 10) && near(price("RU", 29), 30199.52, 1e-3));
-check("MD 1st 1, 10th 5.25, 30th 208.93", near(price("MD", 0), 1) && near(price("MD", 9), 5.25, 1e-3) && near(price("MD", 29), 208.93, 1e-3));
+// The n-th AT price of each track: base x 10^(kappa x step x n), kappa from the design length (data.mjs defaultKnobs).
+const data = await ygg("data.mjs");
+const knobs = data.defaultKnobs();
+const expected = (code, n) => {
+  const track = data.LEAF_TRACKS[code];
+  return track.base * 10 ** (knobs[track.panel] * track.step * n);
+};
+for (const code of ["CN", "GM", "RX", "RU", "MD"]) {
+  check(`${code} AT prices follow base x 10^(kappa x step x n) (1st ${expected(code, 0)}, 30th ${expected(code, 29).toPrecision(4)})`,
+    [0, 9, 29].every(n => near(price(code, n), expected(code, n), 1e-6)));
+}
 player = freshPlayer();
 state.migrateYggResearch(player);
 const rr = player.yggdrasil.research;
@@ -101,10 +107,11 @@ check("closed panel: no AT from RX", !research.canBuyAt("RX") && research.buyAt(
 check("open panel (germen.open): AT from GM", research.canBuyAt("GM"));
 rr.at = 200;
 const plain = price("GM", 3);
+const plainRx = price("RX", 3);
 for (const id of ["yr-2", "yr-7", "yr-13", "yr-18"]) research.buyNode(id);
 check("yr-18: all AT prices / 10", near(price("GM", 3), plain / 10) && near(price("MD", 0), 0.1));
 for (const id of ["yr-23", "yr-24", "yr-29"]) research.buyNode(id);
-check("yr-29: CN and GM prices / 2 more, RX not", near(price("GM", 3), plain / 20) && near(price("RX", 3), plain / 10));
+check("yr-29: CN and GM prices / 2 more, RX not", near(price("GM", 3), plain / 20) && near(price("RX", 3), plainRx / 10));
 
 // 5. Effects through yggEffect
 player = freshPlayer();

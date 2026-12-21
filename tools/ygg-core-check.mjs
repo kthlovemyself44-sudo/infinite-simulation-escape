@@ -194,6 +194,7 @@ setX(1e17); m.thisLoopTime = 5000e3; ok(core.yggReset().ru.eq(0), "no RU when th
 ok(core.chooseBranch("EX") && m.panels.ramus.device.switches === 0, "first branch choice is free");
 m.panels.ramus.amount = new Decimal(0);
 ok(!core.chooseBranch("BP"), "a switch needs RU");
+m.panels.ramus.total = new Decimal(core.SECTION.ramus.goals[1].amount); // Ramus milestone 2 (switch price / 2)
 const price = core.branchSwitchCost();
 near(price.toNumber(), data.amountAt("ramus", 0.2, core.KNOBS) / 2, 1e-9, "switch price = RU position 0.2, /2 at Ramus milestone 2");
 m.panels.ramus.amount = price.times(3);
@@ -209,7 +210,7 @@ setX(1e20);
 const md = core.mdGain(new Decimal(1000)).toNumber();
 near(md, Math.floor(5 ** (Math.log10(1e20 / 9e15) - 0.7) * Math.log10(1001) ** 1.5), 1e-9, "MD = 5^(log10(x/9e15) - 0.7) x log10(YG+1)^1.5");
 ok(!core.canStartRun("trial-1"), "trial 1 needs its MD total");
-a.panels.arbor.total = new Decimal(1e12);
+a.panels.arbor.total = new Decimal(Math.max(...Object.values(core.TRIALS).map(t => t.amount))); // every trial's MD total
 ok(core.canStartRun("trial-1") && core.startRun("trial-1") && a.active === "trial-1", "trial started");
 ok(core.restrictionActive("exBp055") && effects.yggRestriction("exBp055"), "trial restriction active");
 ok(globalThis.player.celestials.pelle.records.totalAntimatter.eq(0) && a.yg.eq(0), "trial start = reset without YG");
@@ -418,5 +419,29 @@ setX(9e15);
 const loopsBefore = w.loops;
 ending.openYggdrasil();
 ok(w.unlocked && w.extras.endingSeen && w.loops === loopsBefore + 1 && w.yg.gte(1), "opening runs the first reset (YG from the e9e15 loop)");
+
+// ---- balance: panel-complete states -----------------------------------------------------------------------------
+// State k = panels 1..k complete (tools/ygg-panel-states.mjs), played from the doomed end state for 2 game minutes in
+// the headless engine (tools/ygg-past-end-loops.mjs --panel-states). The reached antimatter exponent must stay within
+// x10 of each panel's end target (9e15, 1e17, 1e18, 1e19, 1e20, 1e25). Needs the end save (sim-jump-game-end.txt) in
+// YGG_SAVES or ../infinite-simulation-escape-saves next to the repository; skipped with a note when it is missing.
+{
+  const { existsSync } = await import("node:fs");
+  const { spawnSync } = await import("node:child_process");
+  const saves = process.env.YGG_SAVES || path.resolve(root, "..", "infinite-simulation-escape-saves");
+  const save = path.join(saves, "sim-jump-game-end.txt");
+  if (!existsSync(save)) {
+    console.log(`note: panel-state balance check skipped (no ${path.basename(save)} in ${saves})`);
+  } else {
+    const run = spawnSync(process.execPath, [path.join(root, "tools/ygg-past-end-loops.mjs"), "--save", save, "--panel-states"],
+      { encoding: "utf8", timeout: 600000 });
+    const rows = (run.stdout || "").split("\n").filter(line => line.startsWith("PANELSTATE ")).map(line => JSON.parse(line.slice(11)));
+    ok(rows.length === 6, `panel states 0..5 measured (${rows.length})`);
+    for (const row of rows) {
+      ok(row.ratio <= 10 && row.ratio >= 0.1,
+        `panels 1..${row.k} complete: exponent ${row.x.toExponential(3)} within x10 of ${row.target.toExponential(0)}`);
+    }
+  }
+}
 
 console.log(`ygg-core-check: ${checks} checks passed`);
