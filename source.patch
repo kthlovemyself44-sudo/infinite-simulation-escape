@@ -1,6 +1,6 @@
 diff --git a/build/mobile-files.cjs b/build/mobile-files.cjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..ec083589f2605ca33677393fc455152de6ad8aab
+index 0000000000000000000000000000000000000000..d5887850f2f5063d3b98a9b318a5feb9d8254a7f
 --- /dev/null
 +++ b/build/mobile-files.cjs
 @@ -0,0 +1,28 @@
@@ -8117,7 +8117,7 @@ index 0000000000000000000000000000000000000000..585f9b2c7281606f0f3899fc25196f0e
 +</style>
 diff --git a/src/components/own-game/ControlPanels.vue b/src/components/own-game/ControlPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..175b7cd049654b3a52f939d5b420ac984fe311b1
+index 0000000000000000000000000000000000000000..7d90347db194f4d7b441b0fe3010df83275cab0f
 --- /dev/null
 +++ b/src/components/own-game/ControlPanels.vue
 @@ -0,0 +1,647 @@
@@ -8554,7 +8554,7 @@ index 0000000000000000000000000000000000000000..175b7cd049654b3a52f939d5b420ac98
 +      </label>
 +      <button v-if="r.canOffer" type="button" :disabled="!r.purchase" @click="adjust(r,'purchase')">자동 구매기 해금</button>
 +      <small v-if="r.key === 'tickspeed' && r.unlocked && !r.modeUnlocked">기본 도전 9 · 모드 변경 해금</small>
-+      <button v-if="r.key === 'tickspeed' && r.modeUnlocked" type="button" @click="adjust(r,'mode')">{{ r.mode === 1 ? "낱개 구매" : "최대치 구매" }}</button>
++      <button v-if="r.key === 'tickspeed' && r.modeUnlocked" type="button" @click="adjust(r,'mode')">{{ r.mode === 1 ? "자동: 낱개" : "자동: 최대" }}</button>
 +      <button v-if="r.upgrade" type="button" :disabled="!r.affordable" @click="adjust(r,r.upgrade)">간격 단축 · {{ r.cost }} EX</button>
 +    </article>
 +
@@ -8568,7 +8568,7 @@ index 0000000000000000000000000000000000000000..175b7cd049654b3a52f939d5b420ac98
 +          <small v-if="r.targetLocked">미해금 · 시간 연구</small>
 +          <small>{{ r.unlocked ? (r.targetLocked ? '자동 구매기 해금됨' : r.interval ? '간격: ' + r.interval + '초' : '해금됨') : r.lockLabel }}</small>
 +          <button v-if="r.purchase" type="button" @click="adjust(r,'purchase')">자동 구매기 해금</button>
-+          <button v-if="r.unlocked && r.isBasic" type="button" @click="adjust(r,'mode')">{{ r.mode === 1 ? "낱개 구매" : "10개 단위" }}</button>
++          <button v-if="r.unlocked && r.isBasic" type="button" @click="adjust(r,'mode')">{{ r.mode === 1 ? "자동: 낱개" : "자동: 10개" }}</button>
 +          <button v-if="r.upgrade" type="button" :disabled="!r.affordable" @click="adjust(r,r.upgrade)">
 +            {{ r.upgrade === 'interval' ? '간격 단축' : '한 번에 더 구매' }} · {{ r.cost }} EX
 +          </button>
@@ -10154,7 +10154,7 @@ index 0000000000000000000000000000000000000000..1352d5a3bacb12fa44da6aa4d33d6419
 +</style>
 diff --git a/src/components/own-game/OperationsPanel.vue b/src/components/own-game/OperationsPanel.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..06d86e5048360ca4bb8ee0173575eed375299f30
+index 0000000000000000000000000000000000000000..31bc707f8c34e70127f0861ab909bb7000475427
 --- /dev/null
 +++ b/src/components/own-game/OperationsPanel.vue
 @@ -0,0 +1,676 @@
@@ -10461,8 +10461,8 @@ index 0000000000000000000000000000000000000000..06d86e5048360ca4bb8ee0173575eed3
 +    executeReset(id) {
 +      if (id === "replicate") replicantiGalaxy(true);
 +      if (id === "transcend") eternity(false, true);
-+      if (id === "boot") requestDimensionBoost(false);
-+      if (id === "network") requestGalaxyReset(false);
++      if (id === "boot") requestDimensionBoost(true);
++      if (id === "network") requestGalaxyReset(true);
 +      if (id === "escape") bigCrunchResetRequest(true);
 +      this.update();
 +    },
@@ -38217,7 +38217,7 @@ index 0000000000000000000000000000000000000000..73211a52e146f041c58efe3306de667f
 +export const unitProgress = value => (Number.isFinite(value) ? Math.max(0, Math.min(100, value * 100)) : 0);
 diff --git a/src/own-game/fit-numbers.mjs b/src/own-game/fit-numbers.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..2ba46d7296a2e48bb8baa12be2a2a0755d412db7
+index 0000000000000000000000000000000000000000..9523a81f63dbd03233267c95ab678be4a1c4ab63
 --- /dev/null
 +++ b/src/own-game/fit-numbers.mjs
 @@ -0,0 +1,72 @@
@@ -39870,7 +39870,7 @@ index 0000000000000000000000000000000000000000..0ef458c5f9a5c363a706bd58e7d2398b
 +}
 diff --git a/src/own-game/steady.mjs b/src/own-game/steady.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..b87e0d647bd7b51c4da542b79bc221dc22897738
+index 0000000000000000000000000000000000000000..d89869d1fe89dbc0a7b637a56d123265d72ac137
 --- /dev/null
 +++ b/src/own-game/steady.mjs
 @@ -0,0 +1,68 @@
