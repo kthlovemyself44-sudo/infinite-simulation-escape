@@ -42,7 +42,19 @@ const { yggCoreDefaults } = await load("engine/src/own-game/ygg/core-state.mjs")
 const effects = await load("engine/src/own-game/ygg/effects.mjs");
 const core = await load("engine/src/own-game/ygg/core.mjs");
 const data = await load("engine/src/own-game/ygg/data.mjs");
-const { PANEL_ORDER, PANEL_DAY_TARGETS } = await load("tools/ygg-panel-states.mjs");
+const { PANEL_ORDER, PANEL_DAY_TARGETS, MODEL_LAYOUT_RATIO } = await load("tools/ygg-panel-states.mjs");
+const placement = await load("engine/src/own-game/ygg/placement-data.mjs");
+// With the circuit the player keeps a normal-mode layout at 60% of the placement cap (circuit-placement-design.md
+// 2.5): its exponent-equivalent share is added to the antimatter exponent at the newest panel's progress.
+let layoutOn = false;
+effects.registerYggEffect("circuit-layout-model", name => {
+  if (!layoutOn || name !== "antimatterExponent") return undefined;
+  const s = globalThis.player.yggdrasil;
+  const stage = PANEL_ORDER.filter(id => s.panels[id].open).at(-1) ?? "cinis";
+  const goals = core.SECTION[stage].goals.length;
+  const progress = core.SECTION[stage].goals.filter((_, i) => core.milestoneReached(stage, i + 1, s)).length / goals;
+  return { log: MODEL_LAYOUT_RATIO * placement.stageValues(stage, progress).cap };
+});
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {
@@ -135,6 +147,7 @@ function ygBreakdown(s, x) {
 }
 
 function run(circuitOn) {
+  layoutOn = false;
   globalThis.player = freshPlayer();
   const s = globalThis.player.yggdrasil;
   let time = 0;
@@ -164,6 +177,7 @@ function run(circuitOn) {
   let stageSpeed = 1;
   while (loops < 200000 && time < 2000 * DAY) {
     const circuit = circuitOn && core.milestoneReached("world", 3, s);
+    layoutOn = circuit;
     const speed = 10 ** effects.yggEffectLog("gameSpeed");
     const stage = PANEL_ORDER.filter(id => s.panels[id].open).at(-1);
     if (stage !== stageId) {

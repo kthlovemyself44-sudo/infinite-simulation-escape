@@ -10,6 +10,15 @@ export const PANEL_TARGETS = [9e15, 1e17, 1e18, 1e19, 1e20, 1e25];
 // Real days per panel WITH the root circuit (owner, 2026-12-21; AD celestial spacing, total 75 d = 1.5 x T).
 export const PANEL_DAY_TARGETS = [5, 4.5, 19, 25.5, 21];
 
+// The pacing targets assume a normal-mode root circuit layout at 60% of its placement cap
+// (circuit-placement-design.md 2.5). Its exponent-equivalent share (EEL, log10 of the antimatter exponent factor) at
+// state k: the cap of panel k + 1 at its start (k = 5: Arbor at its end). placement = placement-data.mjs.
+export const MODEL_LAYOUT_RATIO = 0.6;
+export function layoutModelLog(k, placement) {
+  const { cap } = k >= 5 ? placement.stageValues("arbor", 1) : placement.stageValues(PANEL_ORDER[k], 0);
+  return MODEL_LAYOUT_RATIO * cap;
+}
+
 export function applyPanelComplete(k, s, core, data) {
   const D = v => new Decimal(v);
   const lastGoal = id => core.SECTION[id].goals.at(-1).amount;

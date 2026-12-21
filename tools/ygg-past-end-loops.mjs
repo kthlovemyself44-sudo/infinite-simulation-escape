@@ -29,7 +29,8 @@ const { boot, tick, wallNow } = await import("./headless/engine.mjs");
 const core = await import("@/own-game/ygg/core.mjs");
 const effects = await import("@/own-game/ygg/effects.mjs");
 const data = await import("@/own-game/ygg/data.mjs");
-const { applyPanelComplete, PANEL_TARGETS } = await import("./ygg-panel-states.mjs");
+const { applyPanelComplete, layoutModelLog, PANEL_TARGETS } = await import("./ygg-panel-states.mjs");
+const placement = await import("@/own-game/ygg/placement-data.mjs");
 
 const saveText = fs.readFileSync(opt("save"), "utf8").trim();
 const loops = Number(opt("loops", 4));
@@ -100,9 +101,13 @@ function play(label, mins) {
 if (args.includes("--panel-states")) {
   const mins = Number(opt("state-minutes", 2));
   const rows = [];
+  // The 60% layout the pacing assumes (the states have an empty board).
+  let layoutLog = 0;
+  effects.registerYggEffect("circuit-layout-model", name => (name === "antimatterExponent" && layoutLog ? { log: layoutLog } : undefined));
   for (let k = 0; k <= 5; k++) {
     startLoop();
     applyPanelComplete(k, player.yggdrasil, core, data);
+    layoutLog = layoutModelLog(k, placement);
     const run = play(`panel state ${k}`, mins);
     const x = run.marks.at(-1);
     const row = { k, x, target: PANEL_TARGETS[k], ratio: x / PANEL_TARGETS[k],
