@@ -202,6 +202,35 @@ ok(core.chooseBranch("BP") && m.panels.ramus.device.switches === 1, "switch paid
 near(core.branchSwitchCost().toNumber(), price.toNumber() * 2, 1e-9, "switch price x2 per switch");
 ok(m.panels.ramus.device.stageBest[0] === 3600e3, "switching keeps the best time");
 
+// ---- Ramus branch stages: a rising loop-time floor per stage ---------------------------------------------------------
+{
+  const F = data.YGGDRASIL_FORMULAS.stageFloorSeconds;
+  const rules = data.RAMUS_STAGE;
+  ok(rules.max > 8, "more than 8 branch stages");
+  ok(Array.from({ length: rules.max }, (_, i) => F(i + 1) > F(i)).every(Boolean), "stage floor rises every stage");
+  near(data.YGGDRASIL_FORMULAS.stageRestriction(rules.max), (1 - rules.exponentLossPerStage) ** rules.max, 1e-12,
+    "stage exponent cut compounds per stage");
+  ok(data.YGGDRASIL_FORMULAS.stageRestriction(rules.max) > 0.5, "the last stage keeps over half the exponent");
+  globalThis.player = freshPlayer({ x: 1e17 });
+  const r = globalThis.player.yggdrasil;
+  r.panels.ramus.open = true;
+  r.panels.ramus.upgrades = { ...r.panels.ramus.upgrades, "ramus-9": 1 };
+  r.panels.ramus.device.stage = 3;
+  const floorMs = F(3) * 1000;
+  r.thisLoopTime = floorMs * 4; core.yggReset();
+  setX(1e17); r.thisLoopTime = floorMs / 2; core.yggReset();
+  ok(r.panels.ramus.device.stageBest[3] === floorMs, "a loop under the floor is recorded as the floor");
+  near(r.panels.ramus.amount.toNumber() > 0 ? 1 : 0, 1, 0, "beating a record down to the floor still gives RU");
+  const before = r.panels.ramus.amount.toNumber();
+  setX(1e17); r.thisLoopTime = floorMs / 3; core.yggReset();
+  ok(r.panels.ramus.amount.toNumber() === before, "no RU below the floor once the floor is the record");
+  ok(core.canRaiseStage(r), "a stage whose record is the floor can be raised");
+  ok(core.raiseStage(r) && r.panels.ramus.device.stage === 4 && !core.canRaiseStage(r), "raising starts a new record");
+  r.panels.ramus.device.stage = rules.max;
+  r.panels.ramus.device.stageBest = { ...r.panels.ramus.device.stageBest, [rules.max]: 1000 };
+  ok(!core.canRaiseStage(r), "no raise past the last stage");
+}
+
 // ---- Arbor: MD gain and trials -------------------------------------------------------------------------------------
 globalThis.player = freshPlayer();
 const a = globalThis.player.yggdrasil;

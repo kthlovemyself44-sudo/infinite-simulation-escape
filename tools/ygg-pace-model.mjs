@@ -9,7 +9,8 @@
 //   records (e3.16e13 / e8.83e10) and the EX / BP exponent effects.
 // - Loop length (real): the design loop length of the newest open panel (Cinis 24 h, Germen 12 h, Radix 6 h, Ramus 2 h,
 //   Arbor Mundi 1 h; design doc section 4), divided by sqrt(game speed gained since that panel opened), at least 1 s.
-//   While Ramus is the newest panel the player tightens each loop to 3% under the stage's best time (record chasing).
+//   While Ramus is the newest panel the player tightens each loop to 3% under the stage's best time, down to the
+//   stage's loop-time floor (record chasing).
 // - Without the root circuit the player resets when back online (+4 h per loop on average) and buys at the reset.
 //   With the circuit (from world milestone 3) the loop resets itself at the best YG/min (no idle time), rift
 //   switching and auto Armageddon make the loop 20% shorter, and purchases are bought every 1/12 of the loop.
@@ -146,7 +147,7 @@ function run(circuitOn) {
     ends.push({ label, day: time / DAY, x, loops, lastYg: lastYg.toNumber(), ygTotal: s.ygTotal.toNumber(),
       ygLog: effects.yggEffectLog("yg"), parts: ygBreakdown(s, x), power: exponentPower(),
       world1: core.upgradeLevel("world-1", s), world2: core.upgradeLevel("world-2", s),
-      arbor5: core.upgradeLevel("arbor-5", s), mdTotal: s.panels.arbor.total.toString() });
+      arbor5: core.upgradeLevel("arbor-5", s), stage: s.panels.ramus.device.stage, mdTotal: s.panels.arbor.total.toString() });
   };
   s.panels.cinis.open = true;
   const buyAndNote = () => {
@@ -173,7 +174,8 @@ function run(circuitOn) {
     // Ramus newest: the player tightens the run by 3% under the stage's best loop time (record chasing, Iudicium shape).
     if (stage === "ramus") {
       const best = s.panels.ramus.device.stageBest[s.panels.ramus.device.stage];
-      if (best > 0) length = Math.max(1, Math.min(length, best / 1000 * 0.97));
+      const floor = data.YGGDRASIL_FORMULAS.stageFloorSeconds(s.panels.ramus.device.stage);
+      if (best > 0) length = Math.max(floor, Math.min(length, best / 1000 * 0.97));
     }
     const x = loopX();
     // A startable challenge or trial whose goal the loop reaches: this loop is that run (no YG).
@@ -206,6 +208,13 @@ function run(circuitOn) {
       break;
     }
   }
+  if (!ends.some(e => e.label === "second ending")) {
+    // Stuck: say which runs are left and how far the loop is from their goals.
+    const left = [...Object.keys(core.CHALLENGES), ...Object.keys(core.TRIALS)].filter(id => core.canStartRun(id, s))
+      .map(id => `${id} goal e${core.runGoal(id, s).toExponential(2)}`);
+    process.stderr.write(`stuck (circuit ${circuitOn ? "on" : "off"}) at day ${(time / DAY).toFixed(0)}: loop x e${loopX().toExponential(2)}, ` +
+      `trials ${core.trialCompletions(s)} / ${data.TRIAL_COMPLETIONS}, left: ${left.join(", ") || "none startable"}\n`);
+  }
   const days = PANEL_ORDER.map((id, index) => {
     const start = opened[id];
     const next = index < 4 ? opened[PANEL_ORDER[index + 1]] : ends.find(e => e.label === "second ending") && time;
@@ -230,10 +239,10 @@ PANEL_ORDER.forEach((id, i) => {
 });
 for (const [k, r] of Object.entries(results)) process.stdout.write(`total ${k} circuit: ${r.total.toFixed(1)} d, ${r.loops} loops\n`);
 const w = results.with ?? results.without;
-process.stdout.write("\n| point | day | loops | x of a loop | exponent power | YG last loop | YG total | YG multiplier | world-1 / world-2 / arbor-5 levels |\n|---|---|---|---|---|---|---|---|---|\n");
+process.stdout.write("\n| point | day | loops | x of a loop | exponent power | YG last loop | YG total | YG multiplier | world-1 / world-2 / arbor-5 levels | branch stage |\n|---|---|---|---|---|---|---|---|---|---|\n");
 for (const e of w.ends) {
   process.stdout.write(`| ${e.label} | ${e.day.toFixed(1)} | ${e.loops} | ${e.x.toExponential(2)} | x${e.power.toPrecision(3)} | ` +
-    `${e.lastYg.toPrecision(3)} | ${e.ygTotal.toPrecision(3)} | x${(10 ** e.ygLog).toPrecision(3)} | ${e.world1} / ${e.world2} / ${e.arbor5} |\n`);
+    `${e.lastYg.toPrecision(3)} | ${e.ygTotal.toPrecision(3)} | x${(10 ** e.ygLog).toPrecision(3)} | ${e.world1} / ${e.world2} / ${e.arbor5} | ${e.stage} / ${data.RAMUS_STAGE.max} |\n`);
 }
 process.stdout.write("\nYG multiplier by source (log10; base = 5^log10(x / 9e15)):\n");
 for (const e of w.ends) {
