@@ -37016,7 +37016,7 @@ index c2a32a946c6ff5af8705940ca46f897230905082..8805d2068004fa4a8734dec17d79c911
      ADNotations.Settings.exponentCommas.min = 10 ** player.options.notationDigits.comma;
      ADNotations.Settings.exponentCommas.max = 10 ** player.options.notationDigits.notation;
 diff --git a/src/core/ui.js b/src/core/ui.js
-index 61c1dfeb1de44261efc478662d8c093209ca130f..c12faf730c0549e8e5945289fc53517a5d626cc5 100644
+index 61c1dfeb1de44261efc478662d8c093209ca130f..678012f4cf3fb09beeb207d0f54cce8fefb5f07c 100644
 --- a/src/core/ui.js
 +++ b/src/core/ui.js
 @@ -1,5 +1,4 @@
@@ -37034,7 +37034,7 @@ index 61c1dfeb1de44261efc478662d8c093209ca130f..c12faf730c0549e8e5945289fc53517a
      if (DEV) {
        ReactivityComplainer.complain();
        if (PerformanceStats.isOn && PerformanceStats.currentBlocks.length > 0) {
-@@ -156,8 +155,28 @@ export const GameUI = {
+@@ -156,8 +155,46 @@ export const GameUI = {
    },
    update() {
      this.dispatch(GAME_EVENT.UPDATE);
@@ -37044,6 +37044,16 @@ index 61c1dfeb1de44261efc478662d8c093209ca130f..c12faf730c0549e8e5945289fc53517a
 +  // automatic resets and autobuyers flicker on phones (owner report, 2026-12-21).
 +  lastUpdateAt: 0,
 +  updateTimer: null,
++  // A player's own tap or key is shown at once (owner report, 2026-12-21): after its handlers ran, one refresh
++  // goes out right away instead of waiting for the next UPDATE_GAP_MS slot.
++  refreshAfterAction() {
++    if (this.updateTimer) {
++      clearTimeout(this.updateTimer);
++      this.updateTimer = null;
++    }
++    this.lastUpdateAt = Date.now();
++    EventHub.ui.dispatch(GAME_EVENT.UPDATE);
++  },
 +  dispatchUpdate() {
 +    const wait = UPDATE_GAP_MS - (Date.now() - this.lastUpdateAt);
 +    if (wait <= 0) {
@@ -37060,10 +37070,18 @@ index 61c1dfeb1de44261efc478662d8c093209ca130f..c12faf730c0549e8e5945289fc53517a
    }
  };
 +const UPDATE_GAP_MS = 100;
++// Bubble phase on window: runs after the element handlers of the same tap or key.
++if (typeof window !== "undefined") {
++  for (const type of ["click", "keydown"]) {
++    window.addEventListener(type, event => {
++      if (event.isTrusted) GameUI.refreshAfterAction();
++    });
++  }
++}
  
  export const UIID = (function() {
    let id = 0;
-@@ -187,9 +206,6 @@ Vue.use(VTooltip);
+@@ -187,9 +224,6 @@ Vue.use(VTooltip);
  
  useLongPress(Vue);
  useRepeatingClick(Vue);
@@ -39979,18 +39997,34 @@ index 0000000000000000000000000000000000000000..0ef458c5f9a5c363a706bd58e7d2398b
 +}
 diff --git a/src/own-game/steady.mjs b/src/own-game/steady.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..d89869d1fe89dbc0a7b637a56d123265d72ac137
+index 0000000000000000000000000000000000000000..3a2ab6b120eba363a4170810c46f2afce7e81ede
 --- /dev/null
 +++ b/src/own-game/steady.mjs
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,89 @@
 +// Visual steadiness for values that flip many times a second under autobuyers and fast automatic resets
 +// (owner flicker report, 2026-12-21). Purely visual: the game logic and every purchase check stay exact.
 +
++// A player's own tap or key shows its result at once (owner report, 2026-12-21: after 최대 구매 the button stayed
++// green for most of a second). For ACTION_WINDOW_MS after a trusted pointer or key action, a false value shows
++// immediately; the hold below is only for changes nobody asked for (autobuyers, automatic resets).
++const ACTION_WINDOW_MS = 400;
++let lastPlayerAction = -Infinity;
++export function markPlayerAction(now = Date.now()) {
++  lastPlayerAction = now;
++}
++if (typeof document !== "undefined") {
++  for (const type of ["pointerdown", "click", "keydown"]) {
++    document.addEventListener(type, event => {
++      if (event.isTrusted) markPlayerAction();
++    }, true);
++  }
++}
++
 +// A boolean shown on screen (affordable, available, bought). A true value shows at once; a false value shows
-+// only after it has held for `hold` ms. A state that flips every tick, or drops for a moment after each fast
-+// automatic reset, therefore stays shown as true, and a button that really became unaffordable turns grey
-+// a little later. A click on a button that is shown enabled but is not affordable at that moment does nothing
-+// (the handlers check the real state).
++// only after it has held for `hold` ms, unless the player acted just now (above). A state that flips every tick,
++// or drops for a moment after each fast automatic reset, therefore stays shown as true, and a button that became
++// unaffordable on its own turns grey a little later. A click on a button that is shown enabled but is not
++// affordable at that moment does nothing (the handlers check the real state).
 +export function createSteady(hold = 800) {
 +  const shown = new Map();
 +  const falseSince = new Map();
@@ -40002,6 +40036,11 @@ index 0000000000000000000000000000000000000000..d89869d1fe89dbc0a7b637a56d123265
 +      return next;
 +    }
 +    if (!shown.get(key)) return false;
++    if (now - lastPlayerAction < ACTION_WINDOW_MS) {
++      shown.set(key, false);
++      falseSince.delete(key);
++      return false;
++    }
 +    if (!falseSince.has(key)) falseSince.set(key, now);
 +    if (now - falseSince.get(key) >= hold) {
 +      shown.set(key, false);
