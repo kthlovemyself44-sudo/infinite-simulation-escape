@@ -11266,10 +11266,10 @@ index 0000000000000000000000000000000000000000..949e1577cca56ba82468869b925d0db0
 +</style>
 diff --git a/src/components/own-game/OwnGameShell.vue b/src/components/own-game/OwnGameShell.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..fee947c8bd99509908cebfbea392ae94ebbe99ee
+index 0000000000000000000000000000000000000000..30ea3a6537aa47e751138a009ee1c74501266181
 --- /dev/null
 +++ b/src/components/own-game/OwnGameShell.vue
-@@ -0,0 +1,804 @@
+@@ -0,0 +1,806 @@
 +<script>
 +import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import OperationsPanel from "./OperationsPanel";
@@ -11296,6 +11296,7 @@ index 0000000000000000000000000000000000000000..fee947c8bd99509908cebfbea392ae94
 +import { endInteractivityOff, endingStage, endLabel, endTabHidden } from "@/own-game/end-sequence.mjs";
 +import { secondEndingProgress } from "@/own-game/ygg/ending.mjs";
 +import { yggLive } from "@/own-game/ygg/flag.mjs";
++import { yggRunStatus } from "@/own-game/ygg/stage-goal.mjs";
 +import { beginProcessReality, getRealityProps, isInCelestialReality } from "@/core/reality";
 +import { getTachyonGain } from "@/core/dilation";
 +import { DC } from "@/core/constants";
@@ -11653,7 +11654,8 @@ index 0000000000000000000000000000000000000000..fee947c8bd99509908cebfbea392ae94
 +          "초신성 진입", "", "", detail);
 +      }
 +      this.updateHoleRow();
-+      this.runStatus = Pelle.isDoomed ?
++      // After the first ending the loops are Yggdrasil loops (inside Armageddon, but the ending is done).
++      this.runStatus = player.yggdrasil?.unlocked === true ? yggRunStatus() : Pelle.isDoomed ?
 +        player.dilation.active ? "Armageddon 진행 중 · 엔딩까지 나갈 수 없음 · 시간 붕괴" : "Armageddon 진행 중 · 엔딩까지 나갈 수 없음" :
 +        player.dilation.active ? "시간 붕괴 중" : "";
 +      if (tiles.length !== this.prestigeTiles.length ||
@@ -16920,10 +16922,10 @@ index 0000000000000000000000000000000000000000..31d9535c71bb8b8bc59f08810503c997
 +</style>
 diff --git a/src/components/own-game/StageProgress.vue b/src/components/own-game/StageProgress.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..43debf07de6a5a77dd69137a7ecaafbade5aa00a
+index 0000000000000000000000000000000000000000..9a739f5fef62f3ab9f8d4f1f3130e3ffdf52acb6
 --- /dev/null
 +++ b/src/components/own-game/StageProgress.vue
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,82 @@
 +<script>
 +import { progressPercent, readStageGoal } from "@/own-game/stage-progress.mjs";
 +import { formatWallet } from "@/own-game/production-status.mjs";
@@ -16939,7 +16941,7 @@ index 0000000000000000000000000000000000000000..43debf07de6a5a77dd69137a7ecaafba
 +      if (this.objective && now - this.updatedAt < 150) return;
 +      this.updatedAt = now;
 +      const objective = readStageGoal();
-+      const percent = progressPercent(objective.current, objective.target, objective.logarithmic !== false);
++      const percent = objective.percent ?? progressPercent(objective.current, objective.target, objective.logarithmic !== false);
 +      this.objective = objective;
 +      this.percent = objective.ready ? 100 : percent;
 +      this.amount = `${formatWallet(objective.current, 2, 2)} / ${formatWallet(objective.target, 2, 2)} ${objective.unit}`;
@@ -16981,6 +16983,7 @@ index 0000000000000000000000000000000000000000..43debf07de6a5a77dd69137a7ecaafba
 +.stage-progress[data-stage="large-explosion"] { --goal-accent: #c5aaff; }
 +.stage-progress[data-stage="supernova"] { --goal-accent: #92dcb8; }
 +.stage-progress[data-stage="armageddon"] { --goal-accent: #f397a2; }
++.stage-progress[data-stage="yggdrasil"] { --goal-accent: #4fd1a5; }
 +.stage-progress__meter { position: relative; display: grid; align-items: center; padding: 4px;
 +  min-height: 42px; border: 1px solid var(--goal-border, #68505c);
 +  border-radius: 9px; background: var(--goal-frame, #2b222b); }
@@ -18249,10 +18252,10 @@ index 0000000000000000000000000000000000000000..f389f84ec00f095aad7c1771eb7de573
 +</style>
 diff --git a/src/components/own-game/YggdrasilCircuit.vue b/src/components/own-game/YggdrasilCircuit.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..e03caa510abfec41ea5b39512bac5e9f615e5933
+index 0000000000000000000000000000000000000000..97e0c13febfda803f86ee515bf1aa6a8f042f47b
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilCircuit.vue
-@@ -0,0 +1,1011 @@
+@@ -0,0 +1,1024 @@
 +<script>
 +import { YGGDRASIL_CIRCUIT, YGGDRASIL_RESEARCH } from "@/own-game/ygg/data.mjs";
 +import { circuitLimits, linkCap, planCircuit } from "@/own-game/ygg/circuit.mjs";
@@ -18368,14 +18371,14 @@ index 0000000000000000000000000000000000000000..e03caa510abfec41ea5b39512bac5e9f
 +    mixedByCell() { return new Map((this.pv?.overlay.mixed ?? []).map(m => [m.cell, m.channel])); },
 +    resonanceByCell() { return new Map((this.pv?.overlay.resonance ?? []).map(r => [r.cell, r.panel])); },
 +    previewByCell() { return new Map(this.preview.map(p => [cellKey(p.column, p.row), p])); },
-+    previewTop() { return this.preview.slice(0, 3).filter(p => p.delta > 0.0005).map(p => cellKey(p.column, p.row)); },
-+    previewAll() { return this.columns <= 7; },
 +    hintWaste() {
 +      if (!this.burst?.result || this.burst.wild) return new Set();
 +      const rule = Object.entries(this.burst.result.waste).sort((a, b) => b[1] - a[1])[0]?.[0];
 +      return new Set((this.pv?.state && rule ? Object.entries(this.pv.blocks)
 +        .filter(([, b]) => b.icons.some(icon => icon.id === rule)).map(([id]) => Number(id)) : []));
 +    },
++    // Status icons drawn in a cell's top row (all of them stay in the cell's label): as many as fit next to the score.
++    iconCap() { return this.columns > 7 ? 1 : this.columns > 5 ? 2 : 4; },
 +    focusIds() {
 +      if (!this.focusChannel) return null;
 +      return new Set(this.circuit.blocks.filter(block => channelOf(block) === this.focusChannel).map(block => block.id));
@@ -18432,11 +18435,12 @@ index 0000000000000000000000000000000000000000..e03caa510abfec41ea5b39512bac5e9f
 +        const id = cellKey(cell.column, cell.row);
 +        const block = this.blockByCell.get(id);
 +        const pb = block && this.pv?.blocks[block.id];
-+        const preview = !block && this.previewByCell.get(id);
++        const obstacle = this.obstacleSet.has(id);
++        // Placement preview: empty cells only, never an obstacle cell (nothing can be placed there).
++        const preview = !block && !obstacle && this.previewByCell.get(id);
 +        return { ...cell, id, block, type: typeById.get(block?.type), inRange: this.inRange(cell), pb,
-+          obstacle: this.obstacleSet.has(id), breath: this.breathByCell.get(id), mixed: this.mixedByCell.get(id),
-+          resonance: this.resonanceByCell.get(id), zone: this.zoneOf(cell), preview,
-+          previewRank: preview ? this.previewTop.indexOf(id) + 1 : 0 };
++          obstacle, breath: this.breathByCell.get(id), mixed: this.mixedByCell.get(id),
++          resonance: this.resonanceByCell.get(id), zone: this.zoneOf(cell), preview };
 +      });
 +    },
 +    paths() {
@@ -18543,17 +18547,18 @@ index 0000000000000000000000000000000000000000..e03caa510abfec41ea5b39512bac5e9f
 +      const r = this.columns % 2 ? 1 : 0.5;
 +      return Math.abs(cell.column - mid) <= r && Math.abs(cell.row - mid) <= r ? "centre" : null;
 +    },
-+    previewColor(cell) {
++    // Placement preview number of an empty cell: change of the layout effect in %, whole % from 1% up, one decimal
++    // below it, nothing under 0.05%. Coloured by its sign in the template (green gain, red loss), no cell fill.
++    previewPercent(cell) {
 +      if (!cell.preview) return null;
-+      const t = Math.max(-1, Math.min(1, cell.preview.delta / 0.05));
-+      if (Math.abs(t) < 0.02) return null;
-+      return t > 0 ? `rgb(127 209 168 / ${(0.12 + 0.4 * t).toFixed(2)})` : `rgb(229 138 138 / ${(0.12 - 0.4 * t).toFixed(2)})`;
++      const pp = 100 * cell.preview.delta;
++      return Math.abs(pp) < 0.05 ? null : pp;
 +    },
 +    previewText(cell) {
-+      if (!cell.preview || (!this.previewAll && !cell.previewRank)) return "";
-+      const pp = 100 * cell.preview.delta;
-+      if (Math.abs(pp) < 0.05) return "";
-+      return this.scramble(`${pp > 0 ? "+" : "−"}${Math.abs(pp).toFixed(1)}%`, this.boardFrac(), 1000 + cell.row * 97 + cell.column);
++      const pp = this.previewPercent(cell);
++      if (pp === null) return "";
++      const size = Math.abs(pp) >= 0.95 ? Math.round(Math.abs(pp)).toString() : Math.abs(pp).toFixed(1);
++      return this.scramble(`${pp > 0 ? "+" : "−"}${size}%`, this.boardFrac(), 1000 + cell.row * 97 + cell.column);
 +    },
 +    explainCell(cell) {
 +      if (!this.pv || cell.block || this.mode !== "place" || this.selectedBlock) { this.explain = null; return; }
@@ -18604,7 +18609,7 @@ index 0000000000000000000000000000000000000000..e03caa510abfec41ea5b39512bac5e9f
 +    },
 +    // Per cell: when the sweep reaches its row (hint) and the efficiency tint carried by its RGB split.
 +    cellFxStyle(cell) {
-+      const style = { "--pv": this.previewColor(cell) };
++      const style = {};
 +      const fx = this.fx;
 +      if (!fx || !cell.block || !fx.ids.has(cell.block.id)) return style;
 +      style["--fx-delay"] = `${fx.kind === "hint" ? Math.round(cell.row * fx.step) : 0}ms`;
@@ -18959,6 +18964,9 @@ index 0000000000000000000000000000000000000000..e03caa510abfec41ea5b39512bac5e9f
 +      </button>
 +    </div>
 +    <p class="yc-guidance">{{ modeHint }}</p>
++    <p class="yc-legend" :style="{ visibility: preview.length ? 'visible' : 'hidden' }" aria-hidden="true">
++      <b data-sign="up">초록</b> = 이득 · <b data-sign="down">빨강</b> = 손해
++    </p>
 +    <div ref="board" class="yc-board" :style="{ '--columns': columns, '--rows': rows, '--fx-row': fx ? fx.row : 0,
 +                                                  '--fx-ms': (fx ? Math.round(fx.until - fx.start) : 1200) + 'ms' }"
 +         :data-fx="fx ? (fx.reduced ? 'pulse' : fx.kind) : null" role="group" aria-label="회로판">
@@ -18994,25 +19002,28 @@ index 0000000000000000000000000000000000000000..e03caa510abfec41ea5b39512bac5e9f
 +              :data-glitch="cellFx(cell)" :style="cellFxStyle(cell)"
 +              @click="pick(cell, $event)" @pointerdown="startDrag($event, cell.type, cell.block)"
 +              @pointerenter="explainCell(cell)" @focus="explainCell(cell)">
-+        <span v-if="cell.resonance && layer('zones')" class="yc-res" aria-hidden="true">◆</span>
-+        <span v-if="cell.mixed && layer('breath')" class="yc-mixed" aria-hidden="true">◇</span>
-+        <span v-if="!cell.block && previewText(cell)" class="yc-pv" :data-rank="cell.previewRank || null"
-+              aria-hidden="true">{{ previewText(cell) }}</span>
-+        <template v-if="cell.block">
-+          <span class="yc-chip">
-+            <b :data-text="cellFx(cell) === 'glitch' ? displayName(cell) : null">{{ displayName(cell) }}</b>
-+            <small v-if="!unlocked(cell.type)">잠김</small>
-+            <small v-else-if="cellValue(cell)">{{ cellValue(cell) }}</small>
++        <span v-if="!cell.block && previewText(cell) && !isHintTarget(cell)" class="yc-pv"
++              :data-sign="previewPercent(cell) > 0 ? 'up' : 'down'" aria-hidden="true">{{ previewText(cell) }}</span>
++        <span v-if="cell.block" class="yc-chip">
++          <b :data-text="cellFx(cell) === 'glitch' ? displayName(cell) : null">{{ displayName(cell) }}</b>
++          <small v-if="!unlocked(cell.type)">잠김</small>
++          <small v-else-if="cellValue(cell)">{{ cellValue(cell) }}</small>
++        </span>
++        <!-- Corner marks in two rows inside the cell (flex, so they never overlap each other). -->
++        <span class="yc-row" data-row="top" aria-hidden="true">
++          <span v-if="scoreText(cell)" class="yc-score">{{ scoreText(cell) }}</span>
++          <span v-if="cell.resonance && layer('zones')" class="yc-res">◆</span>
++          <span v-if="statusIcons(cell).length" class="yc-icons">
++            <i v-for="icon in statusIcons(cell).slice(0, iconCap)" :key="icon.id" :title="icon.label">{{ icon.glyph }}</i>
 +          </span>
-+          <span v-if="scoreText(cell)" class="yc-score" aria-hidden="true">{{ scoreText(cell) }}</span>
-+          <span v-if="statusIcons(cell).length" class="yc-icons" aria-hidden="true">
-+            <i v-for="icon in statusIcons(cell)" :key="icon.id" :title="icon.label">{{ icon.glyph }}</i>
-+          </span>
-+          <span v-if="cell.pb && cell.pb.heat && layer('heat')" class="yc-heat" :data-h="cell.pb.heat" aria-hidden="true">
++        </span>
++        <span v-if="!isHintTarget(cell)" class="yc-row" data-row="bottom" aria-hidden="true">
++          <span v-if="cell.block && wild.on && layer('facing')" class="yc-facing">{{ arrow(cell) }}</span>
++          <span v-if="cell.mixed && layer('breath')" class="yc-mixed">◇</span>
++          <span v-if="cell.pb && cell.pb.heat && layer('heat')" class="yc-heat" :data-h="cell.pb.heat">
 +            {{ "•".repeat(Math.min(3, cell.pb.heat)) }}
 +          </span>
-+          <span v-if="wild.on && layer('facing')" class="yc-facing" aria-hidden="true">{{ arrow(cell) }}</span>
-+        </template>
++        </span>
 +        <span v-if="isHintTarget(cell)" class="yc-hint-type" aria-hidden="true">{{ typeName(burst.result.best.type) }}</span>
 +      </button>
 +    </div>
@@ -19108,11 +19119,10 @@ index 0000000000000000000000000000000000000000..e03caa510abfec41ea5b39512bac5e9f
 +.yc-analyse { grid-column:3; width:11ch; font-variant-numeric:tabular-nums; white-space:nowrap; }
 +.yc-wait { display:inline-block; width:5ch; margin-left:3px; text-align:left; }
 +/* Placement layers (7.1, 7.2): absolutely placed inside each cell, fixed sizes, no layout shift. */
-+.yc-cell { position:relative; background:var(--pv, transparent); }
 +.yc-cell[data-zone="edge"] { box-shadow:inset -1px -1px #36343e, inset 0 0 0 1px rgb(158 210 227 / 18%); }
-+.yc-cell[data-zone="centre"] { background:var(--pv, rgb(255 255 255 / 4%)); }
-+.yc-cell[data-breath="quiet"] { background:var(--pv, rgb(186 144 93 / 40%)); }
-+.yc-cell[data-breath="noisy"] { background:var(--pv, repeating-linear-gradient(45deg, rgb(186 144 93 / 28%) 0 4px, transparent 4px 8px)); }
++.yc-cell[data-zone="centre"] { background:rgb(255 255 255 / 4%); }
++.yc-cell[data-breath="quiet"] { background:rgb(186 144 93 / 40%); }
++.yc-cell[data-breath="noisy"] { background:repeating-linear-gradient(45deg, rgb(186 144 93 / 28%) 0 4px, transparent 4px 8px); }
 +.yc-cell[data-obstacle="true"] { background:repeating-linear-gradient(135deg, #3a3640 0 5px, #232027 5px 10px); }
 +.yc-cell[data-off="true"] .yc-chip,.yc-cell[data-unlit="true"] .yc-chip { opacity:0.45; }
 +.yc-cell[data-focus="false"] .yc-chip { opacity:0.35; }
@@ -19173,22 +19183,28 @@ index 0000000000000000000000000000000000000000..e03caa510abfec41ea5b39512bac5e9f
 +  70% { transform:translateX(-3px); clip-path:inset(70% 0 0 0); } 90% { transform:translateX(2px); clip-path:inset(0 0 66% 0); }
 +  100% { opacity:0; } }
 +@keyframes yc-pulse { 50% { box-shadow:0 0 0 2px #f0a35e; } }
-+.yc-res,.yc-mixed { position:absolute; z-index:1; font-size:9px; line-height:1; pointer-events:none; }
-+.yc-res { top:2px; left:3px; color:#9ed2e3; }
-+.yc-mixed { right:3px; bottom:2px; color:#f2d3ac; }
-+.yc-pv { position:absolute; inset:auto 0 3px; z-index:1; overflow:hidden; text-align:center; white-space:nowrap;
-+  font-size:clamp(8px,2.2vw,11px); font-variant-numeric:tabular-nums; color:#e9e6ee; pointer-events:none; }
-+.yc-pv[data-rank] { font-weight:700; color:#c9f3dd; }
-+.yc-pv[data-rank]::before { content:attr(data-rank); display:inline-block; width:1.4ch; margin-right:1px; border-radius:50%;
-+  background:#7fd1a8; color:#102018; font-size:0.85em; }
-+.yc-score,.yc-icons,.yc-heat,.yc-facing,.yc-hint-type { position:absolute; z-index:4; pointer-events:none; line-height:1;
-+  font-size:clamp(7px,1.9vw,10px); font-variant-numeric:tabular-nums; }
-+.yc-score { top:2px; left:2px; width:4ch; overflow:hidden; color:#c9f3dd; text-align:left; }
-+.yc-icons { top:2px; right:2px; display:flex; gap:1px; color:#e58a8a; }
++.yc-row { position:absolute; left:2px; right:2px; z-index:4; display:flex; justify-content:space-between; align-items:center;
++  gap:1px; pointer-events:none; line-height:1; font-size:clamp(7px,1.9vw,10px); font-variant-numeric:tabular-nums; }
++.yc-row[data-row="top"] { top:2px; }
++.yc-row[data-row="bottom"] { bottom:2px; }
++.yc-row > * { flex:0 0 auto; }
++.yc-res { color:#9ed2e3; }
++.yc-mixed { color:#f2d3ac; }
++/* Preview number: centred in its own cell, no box or fill; the font follows the cell width (board container units,
++   "−0.8%" = 5 characters) so the longest value fits a 9x9 board on a 360 px screen. */
++.yc-pv { position:absolute; inset:0; z-index:3; display:grid; place-items:center; overflow:hidden; white-space:nowrap;
++  font-size:clamp(8px,2.4vw,11px); font-size:min(12px, calc((100cqw / var(--columns) - 4px) / 3.2));
++  font-weight:700; line-height:1; font-variant-numeric:tabular-nums; pointer-events:none; text-shadow:0 0 2px #000; }
++.yc-pv[data-sign="up"],.yc-legend [data-sign="up"] { color:#7fd1a8; }
++.yc-pv[data-sign="down"],.yc-legend [data-sign="down"] { color:#ef8f8f; }
++.yc-legend { margin:0; height:16px; overflow:hidden; white-space:nowrap; color:var(--ygg-muted); font-size:11px; line-height:16px; }
++.yc-hint-type { position:absolute; z-index:4; pointer-events:none; line-height:1; font-size:clamp(7px,1.9vw,10px); }
++.yc-score { width:4ch; color:#c9f3dd; text-align:left; }
++.yc-icons { display:flex; gap:1px; color:#e58a8a; }
 +.yc-icons i { display:inline-block; width:1.1em; text-align:center; font-style:normal; }
-+.yc-heat { right:2px; bottom:2px; color:#f0a35e; letter-spacing:-1px; }
++.yc-heat { color:#f0a35e; letter-spacing:-1px; }
 +.yc-heat[data-h="2"],.yc-heat[data-h="3"] { color:#ff8a5c; }
-+.yc-facing { left:2px; bottom:2px; color:#f2d3ac; }
++.yc-facing { color:#f2d3ac; }
 +.yc-hint-type { inset:auto 0 2px; overflow:hidden; white-space:nowrap; text-align:center; color:#7fd1a8; font-weight:700; }
 +.yc-shape { fill:none; stroke:#9ed2e3; stroke-width:3px; opacity:0.75; }
 +.yc-shape[data-kind="ring"],.yc-shape[data-kind="fullRing"] { stroke:#f2d3ac; }
@@ -19210,13 +19226,13 @@ index 0000000000000000000000000000000000000000..e03caa510abfec41ea5b39512bac5e9f
 +.yc-dialog p { line-height:1.45; }
 +.yc-tools .ygg-control[aria-pressed="true"] { color:#c8edf5; border-color:#71aabd; background:#141c21; }
 +.yc-guidance { margin:0; min-height:18px; color:var(--ygg-muted); font-size:11px; line-height:1.4; }
-+.yc-board { position:relative; isolation:isolate; display:grid; grid-template-columns:repeat(var(--columns),minmax(0,1fr));
++.yc-board { position:relative; isolation:isolate; container-type:inline-size; display:grid; grid-template-columns:repeat(var(--columns),minmax(0,1fr));
 +  grid-template-rows:repeat(var(--rows),minmax(0,1fr)); width:min(100%,490px); margin-inline:auto;
 +  aspect-ratio:var(--columns) / var(--rows); border:1px solid var(--ygg-edge);
 +  border-radius:4px; background:#1c1c22; overflow:hidden; }
 +.yc-lines { position:absolute; inset:0; width:100%; height:100%; z-index:2; pointer-events:none; }
 +.yc-lines > path { stroke:#9ab7c2; stroke-width:3.6px; fill:none; }
-+.yc-cell { position:static; display:grid; place-items:center; min-width:0; min-height:0;
++.yc-cell { position:relative; display:grid; place-items:center; min-width:0; min-height:0;
 +  padding:2px; border:0; border-radius:0; box-shadow:inset -1px -1px #36343e; background:transparent; color:#e9e6ee; }
 +.yc-cell[data-family] { touch-action:none; cursor:grab; }
 +.yc-cell[data-range="true"] { background:#293949; box-shadow:inset 0 0 0 1px #679dad; }
@@ -19944,7 +19960,7 @@ index 0000000000000000000000000000000000000000..6eeb1cb67e7ef1a521dd990cbe48c289
 +</style>
 diff --git a/src/components/own-game/YggdrasilPanel.vue b/src/components/own-game/YggdrasilPanel.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..6a222e3a22decc1dbad5eddf64350234b6d0deff
+index 0000000000000000000000000000000000000000..13defdcb9ccd61870daa95e5fa8cc1faab84c38c
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilPanel.vue
 @@ -0,0 +1,500 @@
@@ -20220,7 +20236,7 @@ index 0000000000000000000000000000000000000000..6a222e3a22decc1dbad5eddf64350234
 +                    :data-complete="String(row.atCap)" :aria-label="row.name + ' 구매'" @click="$emit('buy', row)">
 +              <span>{{ row.effect }}</span>
 +              <b v-if="row.repeating">{{ fmt(row.current) }}× <span aria-hidden="true">→</span> {{ fmt(row.atCap ? row.current : row.next) }}×</b>
-+              <small v-else>{{ row.level > 0 ? "구매 완료" : "현재 미적용 → 구매 시 적용" }}</small>
++              <small v-else>{{ row.level > 0 ? "적용 중" : "현재 미적용 → 구매 시 적용" }}</small>
 +              <small>{{ row.atCap ? (row.repeating ? "상한 도달" : "구매 완료") : '가격 ' + fmt(row.cost) + ' ' + section.code }}</small>
 +            </button>
 +            <button v-if="row.repeating" type="button" class="yg-auto" :aria-pressed="String(Boolean(play.auto[row.id]))"
@@ -41895,7 +41911,7 @@ index 0000000000000000000000000000000000000000..8a4da02dd5d3eecbf8c46e27b8b8d1fa
 +  Laitela.setContinuum(true);
 +}
 diff --git a/src/game.js b/src/game.js
-index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..3be7b31d567d5efa37a5e26dc343b236ee694509 100644
+index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d815638b442f928ae082750996cd760870f324dd 100644
 --- a/src/game.js
 +++ b/src/game.js
 @@ -1,15 +1,26 @@
@@ -41919,7 +41935,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..3be7b31d567d5efa37a5e26dc343b236
 +import { finishYggCompleteStart, finishYggPreEndStart, schedulePreEndSizing } from "@/own-game/ygg/review-lanes.mjs";
 +import { finishPreArmageddonStart } from "./escape-review";
 +import { yggTick } from "./own-game/ygg/core.mjs";
-+import { yggRestriction, yggTimes } from "./own-game/ygg/effects.mjs";
++import { isYggUnlocked, yggRestriction, yggTimes } from "./own-game/ygg/effects.mjs";
 +import { yggPrestigeGain } from "./own-game/ygg/hooks.mjs";
 +import { tickYggCircuit } from "@/own-game/ygg/circuit-tick.mjs";
 +import "@/own-game/ygg/wire.mjs";
@@ -42041,7 +42057,18 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..3be7b31d567d5efa37a5e26dc343b236
  
    // Ra-Nameless auto-release stored time (once every 5 ticks)
    if (Enslaved.isAutoReleasing) {
-@@ -547,6 +576,9 @@ export function gameLoop(passDiff, options = {}) {
+@@ -521,7 +550,9 @@ export function gameLoop(passDiff, options = {}) {
+   // These need to all be done consecutively in order to minimize the chance of a reset occurring between real time
+   // updating and game time updating. This is only particularly noticeable when game speed is 1 and the player
+   // expects to see identical numbers. We also don't increment the timers if the game has been beaten (Achievement 188)
+-  if (!Achievement(188).isUnlocked) {
++  // Own game: after the first ending hands over to Yggdrasil the game goes on (Yggdrasil loops inside Armageddon),
++  // so the timers run again: interval autobuyers, time-based autobuyer modes and records all read them.
++  if (!Achievement(188).isUnlocked || isYggUnlocked()) {
+     player.records.realTimeDoomed += realDiff;
+     player.records.realTimePlayed += realDiff;
+     player.records.totalTimePlayed += diff;
+@@ -547,6 +578,9 @@ export function gameLoop(passDiff, options = {}) {
  
    if (!Pelle.isDoomed) {
      passivePrestigeGen();
@@ -42051,7 +42078,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..3be7b31d567d5efa37a5e26dc343b236
    }
  
  
-@@ -555,7 +587,7 @@ export function gameLoop(passDiff, options = {}) {
+@@ -555,7 +589,7 @@ export function gameLoop(passDiff, options = {}) {
  
    const uncountabilityGain = AlchemyResource.uncountability.effectValue * Time.unscaledDeltaTime.totalSeconds;
    Currency.realities.add(uncountabilityGain);
@@ -42060,7 +42087,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..3be7b31d567d5efa37a5e26dc343b236
  
    if (Perk.autocompleteEC1.canBeApplied) player.reality.lastAutoEC += realDiff;
  
-@@ -570,6 +602,16 @@ export function gameLoop(passDiff, options = {}) {
+@@ -570,6 +604,16 @@ export function gameLoop(passDiff, options = {}) {
    player.totalTickGained += gain;
  
    updatePrestigeRates();
@@ -42077,7 +42104,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..3be7b31d567d5efa37a5e26dc343b236
    tryCompleteInfinityChallenges();
  
    EternityChallenges.autoComplete.tick();
-@@ -577,11 +619,11 @@ export function gameLoop(passDiff, options = {}) {
+@@ -577,11 +621,11 @@ export function gameLoop(passDiff, options = {}) {
    replicantiLoop(diff);
  
    if (PlayerProgress.dilationUnlocked()) {
@@ -42091,7 +42118,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..3be7b31d567d5efa37a5e26dc343b236
    InfinityDimensions.tryAutoUnlock();
  
    BlackHoles.updatePhases(blackHoleDiff);
-@@ -604,7 +646,11 @@ export function gameLoop(passDiff, options = {}) {
+@@ -604,7 +648,11 @@ export function gameLoop(passDiff, options = {}) {
    // dilation, but the TP gain function is also coded to behave differently if it's active
    const teresa1 = player.dilation.active && Ra.unlocks.autoTP.canBeApplied;
    const teresa25 = !isInCelestialReality() && Ra.unlocks.unlockDilationStartingTP.canBeApplied;
@@ -42104,7 +42131,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..3be7b31d567d5efa37a5e26dc343b236
  
    if (Enslaved.canTickHintTimer) {
      player.celestials.enslaved.hintUnlockProgress += Enslaved.isRunning ? realDiff : (realDiff * 0.4);
-@@ -619,8 +665,12 @@ export function gameLoop(passDiff, options = {}) {
+@@ -619,8 +667,12 @@ export function gameLoop(passDiff, options = {}) {
    V.checkForUnlocks();
    AutomatorBackend.update(realDiff);
    Pelle.gameLoop(realDiff);
@@ -42117,7 +42144,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..3be7b31d567d5efa37a5e26dc343b236
  
    if (!Enslaved.canAmplify) {
      Enslaved.boostReality = false;
-@@ -639,6 +689,7 @@ export function gameLoop(passDiff, options = {}) {
+@@ -639,6 +691,7 @@ export function gameLoop(passDiff, options = {}) {
      }
    }
  
@@ -42125,7 +42152,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..3be7b31d567d5efa37a5e26dc343b236
    EventHub.dispatch(GAME_EVENT.GAME_TICK_AFTER);
    GameUI.update();
    player.lastUpdate = thisUpdate;
-@@ -665,9 +716,9 @@ function updatePrestigeRates() {
+@@ -665,9 +718,9 @@ function updatePrestigeRates() {
    }
  }
  
@@ -42138,7 +42165,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..3be7b31d567d5efa37a5e26dc343b236
      eternitiedGain = DC.D1.timesEffectsOf(
        Achievement(113),
        RealityUpgrade(3),
-@@ -681,7 +732,7 @@ function passivePrestigeGen() {
+@@ -681,7 +734,7 @@ function passivePrestigeGen() {
      player.reality.partEternitied = player.reality.partEternitied.sub(player.reality.partEternitied.floor());
    }
  
@@ -42147,7 +42174,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..3be7b31d567d5efa37a5e26dc343b236
      let infGen = DC.D0;
      if (BreakInfinityUpgrade.infinitiedGen.isBought) {
        // Multipliers are done this way to explicitly exclude ach87 and TS32
-@@ -808,10 +859,10 @@ function laitelaBeatText(disabledDim) {
+@@ -808,10 +861,10 @@ function laitelaBeatText(disabledDim) {
  
  // This gives IP/EP/RM from the respective upgrades that reward the prestige currencies continuously
  function applyAutoprestige(diff) {
@@ -42160,7 +42187,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..3be7b31d567d5efa37a5e26dc343b236
        .times(getGameSpeedupFactor() * diff / 1000).timesEffectOf(Ra.unlocks.continuousTTBoost.effects.autoPrestige));
    }
  
-@@ -819,17 +870,17 @@ function applyAutoprestige(diff) {
+@@ -819,17 +872,17 @@ function applyAutoprestige(diff) {
      const addedRM = MachineHandler.gainedRealityMachines
        .timesEffectsOf(InfinityUpgrade.ipGen.chargedEffect)
        .times(diff / 1000);
@@ -42181,7 +42208,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..3be7b31d567d5efa37a5e26dc343b236
  }
  
  function updateTachyonGalaxies() {
-@@ -858,13 +909,14 @@ export function getTTPerSecond() {
+@@ -858,13 +911,14 @@ export function getTTPerSecond() {
    if (GlyphAlteration.isAdded("dilation")) ttMult *= getSecondaryGlyphEffect("dilationTTgen");
  
    // Glyph TT generation
@@ -42198,7 +42225,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..3be7b31d567d5efa37a5e26dc343b236
      : DC.D0;
  
    // Lai'tela TT power
-@@ -873,7 +925,7 @@ export function getTTPerSecond() {
+@@ -873,7 +927,7 @@ export function getTTPerSecond() {
      finalTT = finalTT.pow(SingularityMilestone.theoremPowerFromSingularities.effectOrDefault(1));
    }
  
@@ -42207,7 +42234,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..3be7b31d567d5efa37a5e26dc343b236
  }
  
  // eslint-disable-next-line no-unused-vars
-@@ -884,7 +936,9 @@ function recursiveTimeOut(fn, iterations, endFn) {
+@@ -884,7 +938,9 @@ function recursiveTimeOut(fn, iterations, endFn) {
  }
  
  function afterSimulation(seconds, playerBefore) {
@@ -42218,7 +42245,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..3be7b31d567d5efa37a5e26dc343b236
      const playerAfter = deepmergeAll([{}, player]);
      Modal.awayProgress.show({ playerBefore, playerAfter, seconds });
    }
-@@ -892,14 +946,16 @@ function afterSimulation(seconds, playerBefore) {
+@@ -892,14 +948,16 @@ function afterSimulation(seconds, playerBefore) {
    GameUI.notify.showBlackHoles = true;
  }
  
@@ -42237,7 +42264,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..3be7b31d567d5efa37a5e26dc343b236
    let ticks = Math.floor(seconds * 20);
    GameUI.notify.showBlackHoles = false;
  
-@@ -1084,17 +1140,44 @@ export function browserCheck() {
+@@ -1084,17 +1142,44 @@ export function browserCheck() {
  
  export function init() {
    // eslint-disable-next-line no-console
@@ -44887,12 +44914,13 @@ index 0000000000000000000000000000000000000000..27115596de16b476c0d756e334d99e72
 +});
 diff --git a/src/own-game/stage-progress.mjs b/src/own-game/stage-progress.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..0ef458c5f9a5c363a706bd58e7d2398b1e438bc2
+index 0000000000000000000000000000000000000000..b69e5a5f62f80dddf3b7023f8f23d6166495e101
 --- /dev/null
 +++ b/src/own-game/stage-progress.mjs
-@@ -0,0 +1,124 @@
+@@ -0,0 +1,127 @@
 +import { getTachyonGain, getTachyonReq } from "@/core/dilation";
 +import { END_STATE_MARKERS } from "@/core/celestials/pelle/game-end";
++import { yggStageGoal } from "@/own-game/ygg/stage-goal.mjs";
 +
 +function goal(stage, title, current, target, unit, options = {}) {
 +  return { stage, title, current, target, unit, ...options };
@@ -45005,6 +45033,8 @@ index 0000000000000000000000000000000000000000..0ef458c5f9a5c363a706bd58e7d2398b
 +    return goal("supernova", "Iudicium 시험 진행", player.celestials.laitela.entropy * 100, 100, "%",
 +      { logarithmic: false });
 +  }
++  // After the first ending the goal is Yggdrasil (its loops run inside Armageddon); before it, unchanged.
++  if (player.yggdrasil?.unlocked === true) return yggStageGoal();
 +  if (Pelle.isDoomed) return armageddonGoal();
 +  if (player.dilation.active) {
 +    if (player.dilation.lastEP.gt(0)) {
@@ -53136,6 +53166,68 @@ index 0000000000000000000000000000000000000000..56fd26c533db5d43907d32426ae8734f
 +});
 +
 +export const REVIVE_PANELS = Object.freeze(["cinis", "germen", "radix", "ramus", "arbor"]);
+diff --git a/src/own-game/ygg/stage-goal.mjs b/src/own-game/ygg/stage-goal.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..075fc7231a3f8d2b6ee302f689935f56456ffcf0
+--- /dev/null
++++ b/src/own-game/ygg/stage-goal.mjs
+@@ -0,0 +1,56 @@
++// After the first ending the player's goal is Yggdrasil, not Armageddon (the loops still run inside Armageddon):
++// the shell's run status line and the stage-progress goal read these. Used only when player.yggdrasil.unlocked.
++// All values are antimatter exponents (log10 of the Armageddon total antimatter record of this loop, readEnv().x);
++// progress = exponent / target exponent, the log-space progress of the antimatter itself (AD's own goal bars).
++import { CHALLENGES, SECTIONS, TRIALS, isPanelOpen, readEnv, resetThreshold, runGoal, state } from "./core.mjs";
++import { PANEL_END_TARGETS, TRIAL_TIERS, YGGDRASIL_TRIALS, trialGoal } from "./data.mjs";
++import { secondEndingSeen } from "./ending.mjs";
++import { wildOn } from "./placement.mjs";
++
++const UNIT = "파괴력 지수";
++const goal = (title, current, target, options = {}) =>
++  ({ stage: "yggdrasil", title, current, target, unit: UNIT, logarithmic: false, ...options });
++
++// Name of the running panel challenge or trial (trial: with the tier it is aiming at), or "".
++export function runName(s = state()) {
++  if (!s.active) return "";
++  if (CHALLENGES[s.active]) return CHALLENGES[s.active].name;
++  if (TRIALS[s.active]) return `${TRIALS[s.active].name} ${Math.min(TRIAL_TIERS, (s.trials[s.active] || 0) + 1)}단계`;
++  return "";
++}
++
++export function yggRunStatus() {
++  return ["이그드라실 바퀴 진행 중", runName(), wildOn() ? "광폭" : "", player.dilation.active ? "시간 붕괴" : ""]
++    .filter(Boolean).join(" · ");
++}
++
++// Current panel = the newest open one of Cinis..Ramus (only the main panel open: Cinis, the next one).
++function currentPanel(s) {
++  const ids = SECTIONS.map(section => section.id).filter(id => id !== "world" && id !== "arbor");
++  return ids.filter(id => isPanelOpen(id, s)).pop() ?? ids[0];
++}
++
++export function yggStageGoal(s = state()) {
++  const x = readEnv().x;
++  if (s.active && (CHALLENGES[s.active] || TRIALS[s.active])) {
++    return goal(`${runName(s)} 목표까지`, x, runGoal(s.active, s), { note: "이번 바퀴 최고치" });
++  }
++  const threshold = resetThreshold(s);
++  if (x < threshold) return goal("YG 획득까지", x, threshold, { note: "이번 바퀴 최고치" });
++  if (secondEndingSeen()) {
++    // YG x5 each time the exponent grows x10: progress through the current power of ten, in log space.
++    const lg = Math.log10(Math.max(1, x));
++    const target = 10 ** (Math.floor(lg) + 1);
++    return goal("다음 YG 배율까지", x, target, { percent: Math.min(99.99, (lg - Math.floor(lg)) * 100),
++      note: "지수 10배마다 YG ×5" });
++  }
++  if (isPanelOpen("arbor", s)) {
++    const tier = Math.min(...YGGDRASIL_TRIALS.map(trial => s.trials[trial.id] || 0));
++    if (tier < TRIAL_TIERS) {
++      return goal(`시련 ${tier + 1}단계까지`, x, trialGoal(YGGDRASIL_TRIALS[0], tier), { note: "시련을 시작해 목표에 닿으면 완료" });
++    }
++  }
++  const panel = currentPanel(s);
++  const title = SECTIONS.find(section => section.id === panel)?.title ?? panel;
++  return goal("다음 패널까지", x, PANEL_END_TARGETS[panel], { note: `${title} 끝 목표` });
++}
 diff --git a/src/own-game/ygg/view.mjs b/src/own-game/ygg/view.mjs
 new file mode 100644
 index 0000000000000000000000000000000000000000..f2cd55c2d325f9b428414196273b07ec85d113a7

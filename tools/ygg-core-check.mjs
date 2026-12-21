@@ -473,4 +473,32 @@ ok(w.unlocked && w.extras.endingSeen && w.loops === loopsBefore + 1 && w.yg.gte(
   }
 }
 
+// ---- stage goal and run status after the first ending (stage-goal.mjs) -----------------------------------------
+{
+  const sg = await load("engine/src/own-game/ygg/stage-goal.mjs");
+  globalThis.player = freshPlayer({ x: 1e15 });
+  globalThis.player.dilation = { active: false };
+  const g = () => sg.yggStageGoal();
+  ok(g().title === "YG 획득까지" && g().target === 3e15 && g().current === 1e15, "below e3e15: YG goal");
+  setX(5e16);
+  ok(g().title === "다음 패널까지" && g().target === 1e17 && g().note === "Cinis 끝 목표", "main panel only: Cinis end e1e17");
+  const s = globalThis.player.yggdrasil;
+  for (const id of ["cinis", "germen"]) s.panels[id].open = true;
+  ok(g().target === 1e18 && g().note === "Germen 끝 목표", "Germen open: e1e18");
+  for (const id of ["radix", "ramus", "arbor"]) s.panels[id].open = true;
+  ok(g().title === "시련 1단계까지" && g().target === 1e21, "Arbor open: trial tier 1 at e1e21");
+  for (const t of data.YGGDRASIL_TRIALS) s.trials[t.id] = 2;
+  s.trials["trial-1"] = 1;
+  ok(g().title === "시련 2단계까지" && g().target === 1e22, "lowest tier done 1: tier 2 at e1e22");
+  s.active = "trial-2";
+  ok(g().title === "Mors 시련 3단계 목표까지" && g().target === 1e23, "running trial: its next tier goal");
+  ok(sg.yggRunStatus() === "이그드라실 바퀴 진행 중 · Mors 시련 3단계", `run status names the trial: ${sg.yggRunStatus()}`);
+  s.active = "";
+  ok(sg.yggRunStatus() === "이그드라실 바퀴 진행 중", "run status without a run");
+  s.extras = { secondEndingSeen: true };
+  setX(3e23);
+  ok(g().title === "다음 YG 배율까지" && g().target === 1e24 && Math.abs(g().percent - 47.71) < 0.01,
+    "after the second ending: next x10 of the exponent, log-space progress");
+}
+
 console.log(`ygg-core-check: ${checks} checks passed`);
