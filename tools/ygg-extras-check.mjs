@@ -122,10 +122,13 @@ check("milestones revive their items only", () => {
   assert.equal(revive.isRevived("achievement:37"), true);
   assert.equal(revive.isRevived("perk:204"), true);
   assert.equal(revive.revivedMechanic("IPMults"), false, "C3 needs Cinis milestone 7");
-  assert.deepEqual(revive.withoutRevived("perk", [10, 999]), [999]);
+  const perks = revive.withoutRevived("perk", [10, 999]);
+  assert.deepEqual(perks, [999]);
+  assert.equal(revive.withoutRevived("perk", [10, 999]), perks, "one shared result per list until the revived set changes");
   setMilestones(Object.fromEntries(data.REVIVE_PANELS.map(p => [p, Array.from({ length: 22 }, (_, i) => i + 1)])));
   revive.refreshRevives();
   assert.equal(player.yggdrasil.extras.revived.length, 23);
+  assert.notEqual(revive.withoutRevived("perk", [10, 999]), perks, "rebuilt after the revived set changed");
 });
 
 // 2. Old-screen unlocks: each gated on its milestone.
