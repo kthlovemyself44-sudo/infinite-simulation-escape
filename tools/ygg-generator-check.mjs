@@ -66,12 +66,15 @@ check("API names", () => {
   }
 });
 
-check("prices: one price per group of 10, x bonus^power x tier growth^(tier-1) after each 10", () => {
+check("prices: one price per group of 10, x the tier cost multiplier after each 10, AD scaling past 1e308", () => {
   for (const id of gens.GENERATOR_PANELS) {
     for (const tier of [1, 2, 3]) {
-      const k = tier - 1;
-      const base = Math.log10(data.GEN_BASE_COST[id]) + k * Math.log10(data.GEN_TIER_COST[id]);
-      const step = data.GEN_COST_POWER[id] * Math.log10(data.GEN_BONUS[id]) + k * Math.log10(data.GEN_TIER_GROWTH[id]);
+      const base = Math.log10(data.GEN_BASE_COST[`${id}-${tier}`]);
+      const step = Math.log10(data.GEN_COST_MULT[`${id}-${tier}`]);
+      // Past 1e308 each further group costs COST_SCALING_STEP x more than the plain multiplier gives (AD).
+      const first = Math.ceil((308 - base) / step);
+      near(gens.generatorCostLog(id, tier, 10 * first), base + first * step, 1e-9, `${id} ${tier} first group past 1e308`);
+      near(gens.generatorCostLog(id, tier, 10 * (first + 2)), base + (first + 2) * step + 3, 1e-9, `${id} ${tier} scaling`);
       near(gens.generatorCostLog(id, tier, 0), base, 1e-12, `${id} ${tier} first`);
       near(gens.generatorCostLog(id, tier, 9), base, 1e-12, `${id} ${tier} 10th`);
       near(gens.generatorCostLog(id, tier, 10), base + step, 1e-12, `${id} ${tier} 11th`);

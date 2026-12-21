@@ -138,20 +138,24 @@ near(kept.rifts.vacuum.fill.toNumber(), 1e9, 1e-9, "world-16 keeps 10% of rift f
 ok(kept.galaxyGenerator.unlocked && kept.galaxyGenerator.phase === 1, "world-17 / world-25 keep the generator open at phase 1");
 ok(kept.remnants === Math.floor(5.9e10 * 0.01) && kept.realityShards.eq(pow10(104)), "world-22 / world-15 starting values");
 
-// ---- Cinis: a cap that rises every loop, never falls -----------------------------------------------------------------
+// ---- Cinis: a fixed cap (AD Replicanti style), raised only by upgrades -----------------------------------------------------------------
 globalThis.player = freshPlayer();
 const y = globalThis.player.yggdrasil;
 y.ygTotal = new Decimal(1);
 y.panels.cinis.open = true;
 near(core.cnRate().toNumber(), 0.5 * 2 ** 0.4 * data.PRODUCTION_TUNE.cinis, 1e-9, "CN rate 0.5 x (1 + YG total)^0.4 x production tune");
 ok(core.cnCap(0).eq(1000), "CN cap 1000 at loop 0");
-near(core.cnCap(10).toNumber(), 1000 * 1.45 ** 10, 1e-9, "CN cap x1.45 per loop");
-ok(core.cnCap(2000).gt(pow10(300)), "CN cap past 1e300 stays a Decimal");
+ok(core.cnCap(10).eq(1000) && core.cnCap(2000).eq(1000), "CN cap does not grow with the loop count");
+y.panels.cinis.upgrades = { "cinis-2": 2 };
+near(core.cnCap(0).log10(), 3 + 2 * data.CN_CAP_RAISE.perLevel, 1e-9, "each CN 상한 증가 level raises the cap by its digits");
+y.panels.cinis.upgrades = { "cinis-2": 80 };
+ok(core.cnCap(0).gt(pow10(300)), "CN cap past 1e300 stays a Decimal");
+y.panels.cinis.upgrades = {};
 core.yggTick(1e10);
 ok(y.panels.cinis.amount.eq(1000) && y.panels.cinis.total.eq(1000), "CN stops at the cap, total counts only what was made");
 setX(1e17); core.yggReset();
 ok(y.panels.cinis.amount.eq(1000), "a reset never lowers CN");
-core.yggTick(1e10); near(y.panels.cinis.amount.toNumber(), 1450 * 3, 1e-9, "next loop fills to the higher cap (x1.45, milestone 3 x3)");
+core.yggTick(1e10); near(y.panels.cinis.amount.toNumber(), 1000 * 3, 1e-9, "next loop fills to the cap milestone 3 raised (x3; no growth per loop)");
 // Germen: time bonus 1 -> 4 at 12 h real time, back to 1 on a reset.
 y.panels.germen.open = true;
 y.thisLoopTime = 0; near(core.timeBonus(), 1, 1e-12, "time bonus x1 at the loop start");
@@ -317,7 +321,7 @@ near(effects.yggEffectLog("antimatterExponent") - amLog, Math.log10(1.1), 1e-12,
 const burial = core.burialMax();
 w.research.bought = [...w.research.bought, "yr-35"];
 near(core.burialMax() - burial, 15, 1e-12, "research burialMax +15%p (yr-35, additive in percent points)");
-ok(effects.yggBonus("cnCapGrowth") === 0.03 * core.upgradeLevel("cinis-2") + (core.upgradeLevel("radix-6") ? 0.1 : 0),
+ok(effects.yggBonus("cnCapRaise") === data.CN_CAP_RAISE.perLevel * core.upgradeLevel("cinis-2") + (core.upgradeLevel("radix-6") ? data.CN_CAP_RAISE.flat : 0),
   "research gives no stray additive bonus (its fn returns undefined for names it does not change)");
 // Reset: research step (world-32 AT per loop) and loop records.
 w.main.upgrades["world-32"] = 1;

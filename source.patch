@@ -20154,7 +20154,7 @@ index 0000000000000000000000000000000000000000..30ffa56e04b265d3924740c7c8a89a16
 +</style>
 diff --git a/src/components/own-game/YggdrasilPanel.vue b/src/components/own-game/YggdrasilPanel.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..36e84a394cb9abde23a6be0d657f0dc81d559dcd
+index 0000000000000000000000000000000000000000..2acee724340fa8589e95044604fd7f90c348882d
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilPanel.vue
 @@ -0,0 +1,518 @@
@@ -20332,7 +20332,7 @@ index 0000000000000000000000000000000000000000..36e84a394cb9abde23a6be0d657f0dc8
 +        </div>
 +        <div class="yg-cap-cards">
 +          <div><span>현재 상한</span><b>{{ amount(play.capDecimal) }}</b></div>
-+          <span class="yg-cap-arrow" :aria-label="'바퀴마다 상한 ' + mult(capGrowth)">→<small>{{ mult(capGrowth) }}</small></span>
++          <span class="yg-cap-arrow" :aria-label="'CN 상한 증가 1레벨마다 ' + mult(capGrowth)">→<small>{{ mult(capGrowth) }}</small></span>
 +          <div><span>다음 상한</span><b>{{ amount(play.nextCapDecimal) }}</b></div>
 +        </div>
 +      </template>
@@ -47804,10 +47804,10 @@ index 0000000000000000000000000000000000000000..e81e08289ee35882b12b473682959d48
 +}
 diff --git a/src/own-game/ygg/core.mjs b/src/own-game/ygg/core.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..143832bb7ad27918ebcad63b092207b21ff4b5f3
+index 0000000000000000000000000000000000000000..739c3c9f7bede4499ba4840403763626a5f319e9
 --- /dev/null
 +++ b/src/own-game/ygg/core.mjs
-@@ -0,0 +1,792 @@
+@@ -0,0 +1,794 @@
 +// Core of the post-ending system: gain formulas, the reset, panel resources, devices, upgrades, milestones, panel
 +// challenges and trials. All numbers come from data.mjs (the design's data file, one source of truth).
 +//
@@ -47817,7 +47817,7 @@ index 0000000000000000000000000000000000000000..143832bb7ad27918ebcad63b092207b2
 +// can drive this module with a stub player.
 +
 +import {
-+  CONVERSION_POWERS, ENDING_EXPONENT, MD_GAIN, MD_GROWTH, POUR, PRODUCTION_TUNE, TRIAL_TIERS, YGGDRASIL_CAP_RAISES, YGGDRASIL_DEVICE, YGGDRASIL_FORMULAS,
++  CN_CAP_BASE, CN_CAP_RAISE, CONVERSION_POWERS, ENDING_EXPONENT, MD_GAIN, MD_GROWTH, POUR, PRODUCTION_TUNE, TRIAL_TIERS, YGGDRASIL_CAP_RAISES, YGGDRASIL_DEVICE, YGGDRASIL_FORMULAS,
 +  YGGDRASIL_SCALE, YGGDRASIL_SECTIONS, YGGDRASIL_TRIALS, YG_BASE, amountAt, defaultKnobs, trialGoal,
 +} from "./data.mjs";
 +import { meetsAmount, parseAmount } from "./amount.mjs";
@@ -47954,11 +47954,11 @@ index 0000000000000000000000000000000000000000..143832bb7ad27918ebcad63b092207b2
 +      // world-33: x(1 h / best loop time)^0.2, at most x10 and never below x1 (a loop over an hour gives no bonus).
 +      (has("world-33") && best > 0 ? Math.min(1, Math.max(0, 0.2 * lg(HOUR / best))) : 0) +
 +      (has("world-35") ? 0.1 * log1p(totalOf("arbor")) : 0) +
-+      (ms("world", 4) ? lg(1.5) : 0) + (ms("world", 9) ? lg(2) : 0) + (ms("world", 13) ? lg(3) : 0) +
++      (ms("world", 4) ? lg(1.5) : 0) + (ms("world", 9) ? lg(3) : 0) + (ms("world", 13) ? lg(3) : 0) +
 +      (ms("world", 15) ? lg(1 + trialCompletions() / 5) : 0) +
 +      (has("cinis-6") ? lg(1 + log1p(totalOf("cinis")) / 10) : 0) +
-+      (has("germen-9") ? 0.5 * lg(timeBonus()) : 0) +
-+      (has("radix-9") ? lg(1 + log1p(amountOf("radix")) / 5) : 0) +
++      (has("germen-9") ? lg(timeBonus()) : 0) +
++      (has("radix-9") ? 3 * lg(1 + log1p(amountOf("radix")) / 5) : 0) +
 +      (has("ramus-10") ? 0.1 * log1p(totalOf("ramus")) : 0) +
 +      lv("arbor-4") * lg(1.3) + (has("arbor-18") ? lg(2) : 0) +
 +      (ms("ramus", 17) ? lg(1.5) : 0) + (ms("arbor", 5) ? lg(1.5) : 0) + (ms("arbor", 21) ? lg(3) : 0) +
@@ -48019,7 +48019,7 @@ index 0000000000000000000000000000000000000000..143832bb7ad27918ebcad63b092207b2
 +  pelleCost: () => (ms("world", 2) ? -lg(2) : 0) + (ms("cinis", 4) ? -1 : 0),
 +};
 +const CORE_BONUS = {
-+  cnCapGrowth: () => 0.03 * lv("cinis-2") + (has("radix-6") ? 0.1 : 0),
++  cnCapRaise: () => CN_CAP_RAISE.perLevel * lv("cinis-2") + (has("radix-6") ? CN_CAP_RAISE.flat : 0),
 +  burialMax: () => (ms("radix", 3) ? 10 : 0) + (challengeDone("radix-c2") ? 10 : 0),
 +  // Offline efficiency sources of the core (extras applies the efficiency to offline time).
 +  offlineEfficiency: () => (has("world-21") ? 25 : 0) + (ms("world", 10) ? 25 : 0) + (has("arbor-16") ? 100 : 0),
@@ -48086,9 +48086,11 @@ index 0000000000000000000000000000000000000000..143832bb7ad27918ebcad63b092207b2
 +  return D(YGGDRASIL_FORMULAS.emRate({ ygTotal: 0 })).times(totalOf("world", s).plus(1).pow(0.4))
 +    .times(pow10(effectLog("cn"))).times(PRODUCTION_TUNE.cinis);
 +}
-+export function cnCap(loops = state().loops) {
-+  const growth = 1.45 + yggBonus("cnCapGrowth");
-+  return D(1000).times(globalThis.Decimal.pow(growth, loops)).times(pow10(effectLog("cnCap")));
++// The CN holding cap is fixed (as the AD Replicanti cap): only upgrades, milestones and research raise it, never the
++// loop count. cnCapRaise digits: CN_CAP_RAISE.perLevel per Cinis "CN 상한 증가" level, CN_CAP_RAISE.flat each for
++// Radix "CN 상한 증가율" and research yr-33. The loops argument is kept for callers and ignored.
++export function cnCap(_loops) {
++  return D(CN_CAP_BASE).times(pow10(yggBonus("cnCapRaise") + effectLog("cnCap")));
 +}
 +export function gmRate(s = state()) {
 +  const base = (1 + log1p(totalOf("cinis", s))) ** 2 * timeBonus(s);
@@ -48602,10 +48604,10 @@ index 0000000000000000000000000000000000000000..143832bb7ad27918ebcad63b092207b2
 +}
 diff --git a/src/own-game/ygg/data.mjs b/src/own-game/ygg/data.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..7bcc634cb5012f42fbed4163ccb42ddbb75102df
+index 0000000000000000000000000000000000000000..20d66c7d494f3d234cac4b43ed67fdc8cb291aa5
 --- /dev/null
 +++ b/src/own-game/ygg/data.mjs
-@@ -0,0 +1,1125 @@
+@@ -0,0 +1,1151 @@
 +// Copied from the final design (yggdrasil-data.mjs); circuit amount fields have no upper limit (research build). One source of truth for data.
 +// Yggdrasil design draft: data and formulas only (no Vue, no engine imports).
 +// Same exported names and record shapes as src/own-game/yggdrasil-mock.mjs (fd84f0b), so it can replace the mock.
@@ -48630,7 +48632,7 @@ index 0000000000000000000000000000000000000000..7bcc634cb5012f42fbed4163ccb42ddb
 +// Per-panel curve scale on top of T / 150 (pace-model tuned: tools/ygg-pace-model.mjs). It scales the log10 span of the
 +// panel's goals and first prices.
 +// 2026-12-21 continuous-spending re-tune (pace model --buys): cinis 2.1 -> 2.182, radix 2.2 -> 2.179, ramus 10 -> 11.66.
-+export const YGGDRASIL_CURVE = Object.freeze({ world: 1, cinis: 2.182, germen: 3.7, radix: 2.179, ramus: 10.59, arbor: 5.75 });
++export const YGGDRASIL_CURVE = Object.freeze({ world: 1, cinis: 2.182, germen: 4.289, radix: 2.179, ramus: 10.59, arbor: 5.75 });
 +export function defaultKnobs(T = DESIGN_T) {
 +  const k = T / 150;
 +  const knobs = { T, lowThreshold: 1 / 3 };
@@ -48646,21 +48648,37 @@ index 0000000000000000000000000000000000000000..7bcc634cb5012f42fbed4163ccb42ddb
 +//   radix  Ra memory upgrades       core/celestials/ra/ra.js:150-152  1000 x 5^n                 -> 5^1.5
 +//   ramus  Lai'tela power DM        core/celestials/laitela/dark-matter-dimension.js:10,14  10 x 10^n -> 10^1.5
 +//   arbor  Pelle rebuyables         core/secret-formula/celestials/pelle-upgrades.js:24-56  x1e3 per level -> 1e3^1.5
-+export const AD_PRICE_GROWTH = Object.freeze({ world: 50, cinis: 2, germen: 1.15, radix: 5, ramus: 10, arbor: 1000 });
-+export const PACE_SLOWDOWN = 1.5;
-+// Germen x4.35: its production upgrade (x1.5 a level) outgrew its price (x1.23 a level) and was maxed in minutes.
-+export const YGGDRASIL_PRICE_TUNE = Object.freeze({ world: 1, cinis: 4.13, germen: 12, radix: 1.167, ramus: 0.402, arbor: 1.837 });
++// AD dimension cost model (owner, 2026-12-22 "do it like AD"): a repeatable costs base x REPEAT_COST_MULT^level, the
++// multiplier per purchase given directly (as AD gives each dimension its cost multiplier), so a 2% change of it moves
++// the log of a price by well under 1% (the old 1.5 x log10(AD growth) x tune form moved germen 14% per 2%). Values =
++// the former 50^1.5, 2^(1.5 x 4.13), 1.15^(1.5 x 12), 5^(1.5 x 1.167), 10^(1.5 x 0.402), 1000^(1.5 x 1.837).
++export const REPEAT_COST_MULT = Object.freeze({ world: 353.6, cinis: 73.26, germen: 12.38, radix: 16.73, ramus: 4.009, arbor: 184700000 });
++// One-time panel upgrades cost whole powers of ten (as AD infinity, break and eternity upgrade costs): log10 of each
++// price, set along the panel resource curve so each is first affordable near its designed share of the panel time
++// (tools/ygg-pace-model.mjs --buys). Rows not listed keep base x 10^(kappa x span x position).
++export const ONE_TIME_PRICE_LOG = Object.freeze({ "cinis-4": 2, "cinis-5": 2, "cinis-6": 2, "cinis-7": 2.301, "cinis-8": 2.301, "cinis-9": 2.301, "cinis-10": 2.699, "germen-5": 2.301, "germen-6": 2.301, "germen-7": 2.699, "germen-8": 2.699, "germen-9": 3.301, "germen-10": 4.699, "germen-11": 8.301, "germen-12": 10.301, "radix-5": 2, "radix-6": 2.301, "radix-7": 2.301, "radix-8": 2.301, "radix-9": 2.699, "radix-10": 2.699, "radix-11": 2.699, "radix-12": 2.699, "radix-13": 3, "radix-14": 3.699, "ramus-6": 7, "ramus-7": 14.699, "ramus-8": 9.301, "ramus-9": 4, "ramus-10": 12.301, "ramus-11": 16.301, "ramus-12": 19, "ramus-13": 22, "ramus-14": 25.301, "ramus-15": 29.301, "ramus-16": 34.699, "arbor-7": 12, "arbor-8": 16, "arbor-9": 12.301, "arbor-10": 13, "arbor-11": 13.699, "arbor-12": 14.699, "arbor-13": 15.301, "arbor-14": 16.699, "arbor-15": 17.301, "arbor-16": 18.301, "arbor-17": 19.699, "arbor-18": 22 });
++// AD cost scaling past Number.MAX_VALUE (dimension costs, core/dimensions/antimatter-dimension.js): once a price
++// passes 1e308 the multiplier per purchase rises by COST_SCALING_STEP each further purchase (generators per group).
++export const COST_SCALING_START_LOG = 308;
++export const COST_SCALING_STEP = 10;
++// log10 of the extra cost-scaling factor of purchase number n (0-based) at base log b0 and multiplier log g.
++export function costScalingLog(b0, g, n) {
++  if (!(g > 0) || b0 + g * n < COST_SCALING_START_LOG) return 0;
++  const first = Math.max(0, Math.ceil((COST_SCALING_START_LOG - b0) / g));
++  const j = n - first;
++  return j > 0 ? Math.log10(COST_SCALING_STEP) * j * (j + 1) / 2 : 0;
++}
 +export const EXPONENT_ROWS = Object.freeze({ "world-2": 0.0125, "arbor-5": 0.008 });
 +// Continuous spending re-tune (owner, 2026-12-21: resources are earned and spent continuously, as in AD; only CN has a
 +// holding cap). PRODUCTION_TUNE scales each panel resource's income (CN and GM per second, RX / RU / MD per reset);
 +// PRICE_SHAPE bends each panel's upgrade price positions (price position = position ^ shape), so with continuous
 +// buying each upgrade is first bought near its designed share of the panel's time (tools/ygg-pace-model.mjs --buys).
-+export const PRODUCTION_TUNE = Object.freeze({ cinis: 1, germen: 1, radix: 1, ramus: 11.55, arbor: 3.16 });
++export const PRODUCTION_TUNE = Object.freeze({ cinis: 0.5, germen: 1, radix: 1.104, ramus: 11.55, arbor: 3.16 });
 +export const PRICE_SHAPE = Object.freeze({ world: 1, cinis: 0.67, germen: 2.44, radix: 3.41, ramus: 1.378, arbor: 0.736 });
 +export const pricePosition = (id, position) => position ** PRICE_SHAPE[id];
 +// Generator chains of Cinis, Germen and Radix (owner, 2026-12-22): AD antimatter-dimension shape. Tier 1 makes the
 +// panel resource, tier 2 makes tier 1, tier 3 makes tier 2. Each tier is bought with the panel resource: one price
-+// per group of 10 (AD), the price x GEN_BONUS^GEN_COST_POWER x GEN_TIER_GROWTH^(tier-1) after each 10, and
++// per group of 10 (AD), the price x GEN_COST_MULT[tier] after each 10 (AD cost multipliers per tier), and
 +// x GEN_BONUS production per 10 bought (AD's buy-10 bonus). The price growth is tied to the bonus, so the return of a
 +// purchase stays the same along the panel: the resource grows about exponentially and a 2% change of any number
 +// moves the panel days about 2% (2026-12-22 measurement, tools/ygg-pace-model.mjs --sensitivity-all). An Yggdrasil reset sets each amount back to the bought count (the
@@ -48671,17 +48689,24 @@ index 0000000000000000000000000000000000000000..7bcc634cb5012f42fbed4163ccb42ddb
 +  germen: Object.freeze(["게르멘 생성기 1단", "게르멘 생성기 2단", "게르멘 생성기 3단"]),
 +  radix: Object.freeze(["라딕스 생성기 1단", "라딕스 생성기 2단", "라딕스 생성기 3단"]),
 +});
-+// Tier-1 price; tier k costs GEN_TIER_COST^(k-1) times more.
-+export const GEN_BASE_COST = Object.freeze({ cinis: 316, germen: 1000, radix: 562 });
-+export const GEN_TIER_COST = Object.freeze({ cinis: 100, germen: 100, radix: 100 });
-+// Price x per 10 bought: GEN_BONUS^GEN_COST_POWER for tier 1, GEN_TIER_GROWTH^(tier-1) times more for tier k.
-+export const GEN_COST_POWER = Object.freeze({ cinis: 2, germen: 2, radix: 1.8 });
-+export const GEN_TIER_GROWTH = Object.freeze({ cinis: 10, germen: 10, radix: 10 });
++// AD dimension costs: a base cost and a cost multiplier per group of 10 for each tier (as AD lists 10, 100, 1e4 ...
++// and 1e3, 1e4, 1e5 ...), the numbers given directly per tier ("panel-tier").
++export const GEN_BASE_COST = Object.freeze({
++  "cinis-1": 316, "cinis-2": 3.16e4, "cinis-3": 3.16e6, "germen-1": 1000, "germen-2": 1e5, "germen-3": 1e7,
++  "radix-1": 562, "radix-2": 5.62e4, "radix-3": 5.62e6,
++});
++export const GEN_COST_MULT = Object.freeze({
++  "cinis-1": 4, "cinis-2": 40, "cinis-3": 400, "germen-1": 4, "germen-2": 40, "germen-3": 400,
++  "radix-1": 3.482, "radix-2": 34.82, "radix-3": 348.2,
++});
 +export const GEN_BONUS = Object.freeze({ cinis: 2, germen: 2, radix: 2 });
 +// Production per generator per second (tier 2 and 3 make the tier below; tier 1's output also takes the panel formula).
 +export const GEN_RATE = Object.freeze({ cinis: 0.01, germen: 1e-4, radix: 4.3e-7 });
 +// Radix: the reset's burial value (10 x share x (EX x BP)^q, the old RX gain) becomes the next loop's tier-1 factor
 +// (1 + value)^GEN_BURIAL_POWER.
++// CN holding cap (fixed, as the AD Replicanti cap): base, and digits each raise adds (no growth per loop).
++export const CN_CAP_BASE = 1000;
++export const CN_CAP_RAISE = Object.freeze({ perLevel: 4, flat: 10 });
 +export const GEN_BURIAL_POWER = 0.5;
 +// Output softcap (AD softcap shape): once a chain makes more per second than its panel's goal for the next panel
 +// (the next panel's opening amount), the log10 of the output above that point is multiplied by GEN_SOFTCAP_POWER.
@@ -48690,7 +48715,7 @@ index 0000000000000000000000000000000000000000..7bcc634cb5012f42fbed4163ccb42ddb
 +// Softcap start = the next panel's opening amount x 10^GEN_SOFTCAP_OFFSET per second.
 +export const GEN_SOFTCAP_OFFSET = 3;
 +const tuneText = value => String(Number(value.toPrecision(3)));
-+export const priceGrowthLog = id => PACE_SLOWDOWN * Math.log10(AD_PRICE_GROWTH[id]) * YGGDRASIL_PRICE_TUNE[id];
++export const priceGrowthLog = id => Math.log10(REPEAT_COST_MULT[id]);
 +// base: the first goal (kappa-free). span: log10 from the first to the last milestone at kappa = 1.
 +export const YGGDRASIL_SCALE = Object.freeze({
 +  world: { base: 1, span: 14 }, cinis: { base: 10, span: 7 }, germen: { base: 100, span: 10 },
@@ -48798,9 +48823,9 @@ index 0000000000000000000000000000000000000000..7bcc634cb5012f42fbed4163ccb42ddb
 +    const raw = Math.floor(YG_BASE ** Math.log10(x / ENDING_EXPONENT) * mult * (1 - burialLoss));
 +    return Math.max(1, raw);
 +  },
-+  // CN per second, and the CN cap after `loops` Yggdrasil resets.
++  // CN per second, and the fixed CN cap after its raises (digits).
 +  emRate: ({ ygTotal, mult = 1 }) => 0.5 * (1 + ygTotal) ** 0.4 * mult,
-+  emCap: ({ loops, growthBonus = 0, mult = 1 }) => 1000 * (1.45 + growthBonus) ** loops * mult,
++  emCap: ({ raiseDigits = 0, mult = 1 }) => 1000 * 10 ** raiseDigits * mult,
 +  // GM per second; seconds = real time since the last Yggdrasil reset (offline included), counted up to 12 h.
 +  timeBonus: ({ seconds, maxBonus = 3 }) => 1 + maxBonus * Math.min(1, seconds / (12 * 3600)),
 +  spRate: ({ emTotal, seconds, maxBonus = 3, mult = 1 }) =>
@@ -48889,7 +48914,7 @@ index 0000000000000000000000000000000000000000..7bcc634cb5012f42fbed4163ccb42ddb
 +  [["조건 대기", "잔해 획득 ×1.5", ["wait-until"]], ["횟수 기록", "YG 획득 ×(1 + 바퀴 수 ÷ 1000)", ["count"]],
 +    ["다시 고르기 실행", "CN·GM으로 사는 AT 가격 ÷2", ["respec"]], ["RX 증폭", "RX 획득 ×2", ["nutrient"]],
 +    ["묻기 실행", "묻은 EX·BP의 RX 환산 ×2", ["bury"]]],
-+  [["알림 기록", "CN 생산 ×3", ["notify"]], ["키니스 파편 갈래", "CN 상한 증가율 +0.1", []],
++  [["알림 기록", "CN 생산 ×3", ["notify"]], ["키니스 파편 갈래", `CN 상한 ×1e${CN_CAP_RAISE.flat}`, []],
 +    ["게르멘 입자 갈래", "GM 시간 보너스 최대 +2", []], ["라딕스 물질 갈래", "최대 묻기 비율 +15%p", []],
 +    ["균열 심화", "균열 효과 +10%", []], ["잔해 심화", "잔해 획득 ×2", []]],
 +  [["기록 감지", "RU 획득 ×1.5", ["personal-best"]], ["최고값 기록", "RU 획득 ×(1 + 가지 단계)", ["record"]],
@@ -49186,7 +49211,7 @@ index 0000000000000000000000000000000000000000..7bcc634cb5012f42fbed4163ccb42ddb
 +// ---------------------------------------------------------------------------------------------------------------
 +// Sections (main tree + 5 panels). Upgrade row: [name, repeating, price position, growth per level (span share),
 +// effect text, effect kind]. Price = base x 10^(kappa x span x position); repeatable cost = price x growth^level
-+// with growth = 10^priceGrowthLog(panel) (AD_PRICE_GROWTH; the g column is kept for reference only).
++// with growth = REPEAT_COST_MULT[panel] (the g column is kept for reference only), plus AD cost scaling past 1e308.
 +// ---------------------------------------------------------------------------------------------------------------
 +const R = true, O = false;
 +const definitions = [
@@ -49234,7 +49259,7 @@ index 0000000000000000000000000000000000000000..7bcc634cb5012f42fbed4163ccb42ddb
 +    goals: [
 +      "Cinis와 연구가 열림", "Armageddon 강화(현실 파편) 가격 ÷2", "뿌리 회로가 열림", "YG 획득 ×1.5",
 +      "최근 10바퀴 기록과 배율 분석 열림", "바퀴 시작 시 현실 파편 1e6", "CN·GM 생산 ×2",
-+      "세계수 반복 업그레이드 자동 구매(10초 간격)", "YG 획득 ×2", "오프라인 진행 효율 +25%p",
++      "세계수 반복 업그레이드 자동 구매(10초 간격)", "YG 획득 ×3", "오프라인 진행 효율 +25%p",
 +      "모든 패널 자원 획득 ×2", "Armageddon 안 파괴력 지수 ×1.25, EX·BP 획득 지수 +1%", "YG 획득 ×3",
 +      "Cinis·Germen·Radix 반복 업그레이드 가격 ÷10", "YG 획득 ×(1 + 시련 완료 수 ÷ 5)",
 +    ],
@@ -49257,7 +49282,7 @@ index 0000000000000000000000000000000000000000..7bcc634cb5012f42fbed4163ccb42ddb
 +    boosts: { layers: ["잔해", "EX", "현실 파편"], panels: ["YG"] },
 +    upgrades: [
 +      ["CN 생산", R, 0, 0.06, "레벨마다 CN 생산 ×1.6", { kind: "mult", per: 1.6 }],
-+      ["CN 상한 증가", R, 0.05, 0.06, "레벨마다 바퀴당 CN 상한 증가율 +0.03 (기본 ×1.45)", { kind: "add", per: 0.03 }],
++      ["CN 상한 증가", R, 0.05, 0.06, `레벨마다 CN 상한 ×1e${CN_CAP_RAISE.perLevel}`, { kind: "mult", per: 10 ** CN_CAP_RAISE.perLevel }],
 +      ["잔해 배율 I", R, 0.1, 0.06, "레벨마다 잔해 획득 ×1.5", { kind: "mult", per: 1.5 }],
 +      ["잔해 배율 II", O, 0.08, 0, "잔해 획득 ×(1 + log10(CN + 1))^2"],
 +      ["현실 파편 배율 I", O, 0.16, 0, "현실 파편 획득 ×(1 + log10(CN + 1))"],
@@ -49304,7 +49329,7 @@ index 0000000000000000000000000000000000000000..7bcc634cb5012f42fbed4163ccb42ddb
 +      ["CN 상한 배율", O, 0.18, 0, "CN 상한 ×(GM 누적 + 1)^0.2"],
 +      ["게임 속도 배율 I", O, 0.26, 0, "Armageddon 안 게임 속도 ×시간 보너스^2"],
 +      ["증식 성장", O, 0.34, 0, "증식체 속도 ×시간 보너스^3 (12시간에 ×64)"],
-+      ["YG 배율 II", O, 0.42, 0, "YG 획득 ×시간 보너스^0.5"],
++      ["YG 배율 II", O, 0.42, 0, "YG 획득 ×시간 보너스"],
 +      ["Cinis 반복 상한 I", O, 0.5, 0, "Cinis 반복 업그레이드 상한 +5"],
 +      ["게임 속도 배율 II", O, 0.62, 0, "Armageddon 안 게임 속도 ×(1 + log10(GM + 1))^2"],
 +      ["Cinis 자동 구매", O, 0.75, 0, "Cinis 반복 업그레이드 자동 구매"],
@@ -49345,10 +49370,10 @@ index 0000000000000000000000000000000000000000..7bcc634cb5012f42fbed4163ccb42ddb
 +      ["GM 생산 촉진", R, 0.07, 0.045, "레벨마다 GM 생산 ×1.4", { kind: "mult", per: 1.4 }],
 +      ["붕괴 입자 배율", R, 0.1, 0.045, "레벨마다 붕괴 입자 획득 ×1.5", { kind: "mult", per: 1.5 }],
 +      ["묻기 손실 절반", O, 0.08, 0, "묻기 비율에 따른 YG 감소가 절반"],
-+      ["CN 상한 증가율", O, 0.14, 0, "CN 상한 증가율 +0.1"],
++      ["CN 상한 확장", O, 0.14, 0, `CN 상한 ×1e${CN_CAP_RAISE.flat}`],
 +      ["BP 지수 II", O, 0.2, 0, "BP 획득 지수 +(log10(RX + 1) × 0.1)%"],
 +      ["붕괴된 시간 배율", O, 0.26, 0, "붕괴된 시간 획득 ×(RX + 1)^0.5"],
-+      ["YG 배율 III", O, 0.32, 0, "YG 획득 ×(1 + log10(RX + 1) ÷ 5)"],
++      ["YG 배율 III", O, 0.32, 0, "YG 획득 ×(1 + log10(RX + 1) ÷ 5)^3"],
 +      ["Germen 반복 상한 I", O, 0.38, 0, "Germen 반복 업그레이드 상한 +5"],
 +      ["Cinis 반복 상한 II", O, 0.44, 0, "Cinis 반복 업그레이드 상한 +5"],
 +      ["균열 충전 배율", O, 0.52, 0, "균열 충전 속도 ×(RX + 1)^0.1"],
@@ -49500,7 +49525,8 @@ index 0000000000000000000000000000000000000000..7bcc634cb5012f42fbed4163ccb42ddb
 +    const upgrades = section.upgrades.map(([name, repeating, position, g, effect, spec], number) => {
 +      const id = `${section.id}-${number + 1}`;
 +      const shaped = pricePosition(section.id, position);
-+      const price = round3(amountAt(section.id, shaped, knobs));
++      const fixedLog = repeating ? undefined : ONE_TIME_PRICE_LOG[id];
++      const price = fixedLog === undefined ? round3(amountAt(section.id, shaped, knobs)) : 10 ** fixedLog;
 +      // The antimatter-exponent repeatables (world-2, arbor-5) have an increasing price scale (AD's increasing cost
 +      // scaling, as the EP multiplier and Pelle rebuyables): log10 price grows by q x level^2, so their levels stay
 +      // near the exponent budget each panel end is built on (YGGDRASIL_EXPONENT_BUDGET) however large YG and MD get.
@@ -49517,11 +49543,13 @@ index 0000000000000000000000000000000000000000..7bcc634cb5012f42fbed4163ccb42ddb
 +        effect,
 +        effectAt: level => effectAt(spec, level),
 +        // log10 of the price (never overflows at high levels).
-+        costLogAt: (level, k = knobs) => Math.log10(YGGDRASIL_SCALE[section.id].base) +
-+          k[section.id] * span * shaped + (repeating ? growthLog * level + quadratic * level * level : 0),
-+        costAt: (level, k = knobs) => YGGDRASIL_SCALE[section.id].base *
-+          10 ** (k[section.id] * span * shaped + (repeating ? growthLog * level + quadratic * level * level : 0)),
-+        formula: repeating ?
++        costLogAt: (level, k = knobs) => {
++          if (fixedLog !== undefined) return fixedLog;
++          const b0 = Math.log10(YGGDRASIL_SCALE[section.id].base) + k[section.id] * span * shaped;
++          return b0 + (repeating ? growthLog * level + quadratic * level * level + costScalingLog(b0, growthLog, level) : 0);
++        },
++        costAt(level, k = knobs) { return 10 ** this.costLogAt(level, k); },
++        formula: fixedLog !== undefined ? `10^${fixedLog}` : repeating ?
 +          `${YGGDRASIL_SCALE[section.id].base} × 10^(κ × ${span} × ${round3(shaped)}) × ${round3(10 ** growthLog)}^레벨` :
 +          `${YGGDRASIL_SCALE[section.id].base} × 10^(κ × ${span} × ${round3(shaped)})`,
 +      };
@@ -49560,7 +49588,7 @@ index 0000000000000000000000000000000000000000..7bcc634cb5012f42fbed4163ccb42ddb
 +  const trialRestrictions = YGGDRASIL_TRIALS.map(trial =>
 +    [trial.id, trial.name, trial.condition, trial.unlockAt, trial.rewardText]);
 +  const device = {
-+    ember: { baseCap: 1000, growth: 1.45 },
++    ember: { baseCap: 1000, raise: CN_CAP_RAISE },
 +    time: { maxHours: 12, maxBonus: 3, markers: [12, 6, 3] },
 +    burial: ["EX", "BP"],
 +    // Radix RM pour (Teresa pour). rmPoured = log10 of the poured total; it survives Yggdrasil resets.
@@ -49692,7 +49720,7 @@ index 0000000000000000000000000000000000000000..7bcc634cb5012f42fbed4163ccb42ddb
 +export const YGGDRASIL_HELP = {
 +  overview: "Armageddon에서 파괴력 e9e15에 닿으면 엔딩을 한 번 본 뒤 이그드라실이 열립니다. 이그드라실 초기화는 Armageddon 안의 진행만 지우고 YG를 줍니다. 그 앞의 진행은 모두 남습니다.",
 +  reset: "YG = 5^(log10(파괴력 지수 ÷ 9e15)) × 배율, 지수가 10배가 될 때마다 5배. 첫 엔딩 뒤에는 e3e15부터 초기화할 수 있고 최소 1 YG를 받습니다. 지우는 것: 잔해, 현실 파편, Armageddon 강화, 균열, 은하 생성기, Armageddon 안의 파괴력·EX·BP와 기록. 남는 것: 그 밖의 모든 것과 이그드라실 자원.",
-+  cinis: "CN은 키니스 생성기 1단이 만들고 상한까지 쌓입니다. 생성기는 CN으로 사며, 2단은 1단을, 3단은 2단을 만듭니다. 10개를 채울 때마다 그 단계의 생산이 오르고 가격도 오릅니다. 이그드라실 초기화를 하면 만들어진 생성기는 사라지고 산 개수만 남습니다. 상한은 이그드라실 초기화를 할 때마다 ×1.45씩 오릅니다. 쓰지 않은 CN은 줄지 않습니다.",
++  cinis: "CN은 키니스 생성기 1단이 만들고 상한까지 쌓입니다. 생성기는 CN으로 사며, 2단은 1단을, 3단은 2단을 만듭니다. 10개를 채울 때마다 그 단계의 생산이 오르고 가격도 오릅니다. 이그드라실 초기화를 하면 만들어진 생성기는 사라지고 산 개수만 남습니다. 상한은 바퀴 수로는 오르지 않고 Cinis 'CN 상한 증가', 이정표, 연구 같은 업그레이드로만 오릅니다(AD 복제자 상한처럼). 쓰지 않은 CN은 줄지 않습니다.",
 +  germen: "GM은 게르멘 생성기 1단이 만듭니다(생성기는 GM으로 사며 Cinis와 같은 방식). 마지막 이그드라실 초기화 뒤 시간이 지날수록 생산이 늘고, 12시간에 최대(×4)입니다. 초기화하면 다시 ×1부터.",
 +  radix: "RX는 라딕스 생성기 1단이 만듭니다(생성기는 RX로 사며 Cinis와 같은 방식). 이그드라실 초기화 때 EX·BP 기록의 일부(기본 10%)를 묻으면 묻은 양이 다음 바퀴 1단 생산을 키웁니다. 묻은 비율만큼 그 초기화의 YG가 줄어듭니다. RM은 버튼을 누르고 있는 동안 부어 넣고(돌려받지 못함), 부은 총량이 RX 획득 배율이 됩니다(기본 최대 ×250). 부은 총량은 이그드라실 초기화에도 남습니다.",
 +  ramus: "바퀴 시간이 최고 기록보다 짧으면 RU를 얻습니다. EX·BP·RM 가지 중 하나를 고르고, 바꾸려면 RU를 냅니다.",
@@ -49733,7 +49761,7 @@ index 0000000000000000000000000000000000000000..7bcc634cb5012f42fbed4163ccb42ddb
 +};
 diff --git a/src/own-game/ygg/effects.mjs b/src/own-game/ygg/effects.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..0735a7b0daf1028cb734180090c0b8a95513a078
+index 0000000000000000000000000000000000000000..4727a557d210814ef6ef5e8c6c96b957ed4ddbd5
 --- /dev/null
 +++ b/src/own-game/ygg/effects.mjs
 @@ -0,0 +1,125 @@
@@ -49754,7 +49782,7 @@ index 0000000000000000000000000000000000000000..0735a7b0daf1028cb734180090c0b8a9
 +// Multiplier names read by the core itself: "yg", "cn", "cnCap", "gm", "rx", "burialRx", "ru", "md",
 +// "panelRepeatCost", "repeatPrice.cinis" / ".germen" / ".radix" (repeatable upgrade price factors), "branchEffect",
 +// "branchEffect.EX" / ".BP" / ".RM", "atCost".
-+// Additive names (yggBonus): "cnCapGrowth", "gmTimeMax", "burialMax" (percent points), "offlineEfficiency",
++// Additive names (yggBonus): "cnCapRaise", "gmTimeMax", "burialMax" (percent points), "offlineEfficiency",
 +// "blockLimit". For an additive name a provider returns the amount to add, so it must return undefined (not 1) for
 +// every name it does not change.
 +// Names the extras providers answer (extras.mjs) fold into these: "ipPow" into "ipExponent", "ramusBranch" into
@@ -50056,7 +50084,7 @@ index 0000000000000000000000000000000000000000..f05bbc8acb0c401e44c11a1f0f0773f0
 +}
 diff --git a/src/own-game/ygg/extras-data.mjs b/src/own-game/ygg/extras-data.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..45fdda869c98abc1a15e3bfe7cc9c93e86ea41e9
+index 0000000000000000000000000000000000000000..db91283ba40ed635b0113662eed60541aaa9e35a
 --- /dev/null
 +++ b/src/own-game/ygg/extras-data.mjs
 @@ -0,0 +1,79 @@
@@ -50104,7 +50132,7 @@ index 0000000000000000000000000000000000000000..45fdda869c98abc1a15e3bfe7cc9c93e
 +export const YGG_HELP = Object.freeze([
 +  ["이그드라실은 무엇인가요?", "Armageddon에서 파괴력 e9e15에 닿으면 엔딩을 한 번 본 뒤 이그드라실이 열립니다. 이그드라실 초기화는 Armageddon 안의 진행만 지우고 YG를 줍니다. 그 앞의 진행은 모두 남습니다."],
 +  ["이그드라실 초기화", "YG = 5^(log10(파괴력 지수 ÷ 9e15)) × 배율, 지수가 10배가 될 때마다 5배. 첫 엔딩 뒤에는 e3e15부터 초기화할 수 있고 최소 1 YG를 받습니다. 지우는 것: 잔해, 현실 파편, Armageddon 강화, 균열, 은하 생성기, Armageddon 안의 파괴력·EX·BP와 기록. 남는 것: 그 밖의 모든 것과 이그드라실 자원."],
-+  ["Cinis (CN)", "CN은 키니스 생성기 1단이 만들고 상한까지 쌓입니다. 생성기는 CN으로 사며, 2단은 1단을, 3단은 2단을 만듭니다. 10개를 채울 때마다 그 단계의 생산이 오르고 가격도 오릅니다. 이그드라실 초기화를 하면 만들어진 생성기는 사라지고 산 개수만 남습니다. 상한은 이그드라실 초기화를 할 때마다 ×1.45씩 오릅니다. 쓰지 않은 CN은 줄지 않습니다."],
++  ["Cinis (CN)", "CN은 키니스 생성기 1단이 만들고 상한까지 쌓입니다. 생성기는 CN으로 사며, 2단은 1단을, 3단은 2단을 만듭니다. 10개를 채울 때마다 그 단계의 생산이 오르고 가격도 오릅니다. 이그드라실 초기화를 하면 만들어진 생성기는 사라지고 산 개수만 남습니다. 상한은 바퀴 수로는 오르지 않고 Cinis 'CN 상한 증가', 이정표, 연구 같은 업그레이드로만 오릅니다(AD 복제자 상한처럼). 쓰지 않은 CN은 줄지 않습니다."],
 +  ["Germen (GM)", "GM은 게르멘 생성기 1단이 만듭니다(생성기는 GM으로 사며 Cinis와 같은 방식). 마지막 이그드라실 초기화 뒤 시간이 지날수록 생산이 늘고, 12시간에 최대(×4)입니다. 초기화하면 다시 ×1부터."],
 +  ["Radix (RX)", "RX는 라딕스 생성기 1단이 만듭니다(생성기는 RX로 사며 Cinis와 같은 방식). 이그드라실 초기화 때 EX·BP 기록의 일부(기본 10%)를 묻으면 묻은 양이 다음 바퀴 1단 생산을 키웁니다. 묻은 비율만큼 그 초기화의 YG가 줄어듭니다. RM은 버튼을 누르고 있는 동안 부어 넣고(돌려받지 못함), 부은 총량이 RX 획득 배율이 됩니다(기본 최대 ×250). 부은 총량은 이그드라실 초기화에도 남습니다."],
 +  ["Ramus (RU)", "바퀴 시간이 최고 기록보다 짧으면 RU를 얻습니다. EX·BP·RM 가지 중 하나를 고르고, 바꾸려면 RU를 냅니다."],
@@ -50409,10 +50437,10 @@ index 0000000000000000000000000000000000000000..b003a56497ef33d2038f5bd20cab8d51
 +export const GENERATOR_HELP_KO = { [NAME]: ["이그드라실: 생산 연쇄", LINES.join(" ")] };
 diff --git a/src/own-game/ygg/generators.mjs b/src/own-game/ygg/generators.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..691ec8cfea0034483d0f0e08872058cb59c596df
+index 0000000000000000000000000000000000000000..f4b108436d7d4692c1198804a5b6f8a501843a2b
 --- /dev/null
 +++ b/src/own-game/ygg/generators.mjs
-@@ -0,0 +1,243 @@
+@@ -0,0 +1,244 @@
 +// Generator chains of Cinis, Germen and Radix (owner decision 2026-12-22): the AD antimatter-dimension shape.
 +// Tier 1 makes the panel resource (CN / GM / RX), tier 2 makes tier 1, tier 3 makes tier 2. Generators are bought with
 +// the panel resource at one price per group of 10, the price rising after each 10 and production x GEN_BONUS per 10
@@ -50422,7 +50450,7 @@ index 0000000000000000000000000000000000000000..691ec8cfea0034483d0f0e08872058cb
 +// UI API (the panel screens code against it): GENERATOR_PANELS, generatorView, buyGenerator, buyMaxAllGenerators,
 +// generatorAutobuyer, setGeneratorAutobuyer.
 +import {
-+  GEN_BASE_COST, GEN_BONUS, GEN_BURIAL_POWER, GEN_COST_POWER, GEN_RATE, GEN_TIER_COST, GEN_TIER_GROWTH,
++  GEN_BASE_COST, GEN_BONUS, GEN_BURIAL_POWER, GEN_COST_MULT, GEN_RATE, costScalingLog,
 +  GENERATOR_NAMES, GEN_SOFTCAP_OFFSET, GEN_SOFTCAP_POWER, PRODUCTION_TUNE, YGGDRASIL_SECTIONS,
 +} from "./data.mjs";
 +import { GEN_PANELS } from "./core-state.mjs";
@@ -50441,10 +50469,11 @@ index 0000000000000000000000000000000000000000..691ec8cfea0034483d0f0e08872058cb
 +// Prices (log10) and multipliers
 +// ---------------------------------------------------------------------------------------------------------------
 +export function generatorCostLog(panelId, tier, bought) {
-+  const k = tier - 1;
-+  return Math.log10(GEN_BASE_COST[panelId]) + k * Math.log10(GEN_TIER_COST[panelId]) +
-+    Math.floor(bought / 10) * (GEN_COST_POWER[panelId] * Math.log10(GEN_BONUS[panelId]) +
-+      k * Math.log10(GEN_TIER_GROWTH[panelId]));
++  const key = `${panelId}-${tier}`;
++  const b0 = Math.log10(GEN_BASE_COST[key]);
++  const step = Math.log10(GEN_COST_MULT[key]);
++  const group = Math.floor(bought / 10);
++  return b0 + group * step + costScalingLog(b0, step, group);
 +}
 +export const generatorCost = (panelId, tier, bought) => pow10(generatorCostLog(panelId, tier, bought));
 +
@@ -53300,7 +53329,7 @@ index 0000000000000000000000000000000000000000..61d10340db56744371b2c2c9abe86e88
 +}
 diff --git a/src/own-game/ygg/research.mjs b/src/own-game/ygg/research.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..a2c1b760fdda69f5b617a3f60f5ccf5e1039184b
+index 0000000000000000000000000000000000000000..2b5c1ac3e1535ad5f132c1d290a029b3baa08f7f
 --- /dev/null
 +++ b/src/own-game/ygg/research.mjs
 @@ -0,0 +1,213 @@
@@ -53309,7 +53338,7 @@ index 0000000000000000000000000000000000000000..a2c1b760fdda69f5b617a3f60f5ccf5e
 +// (time-theorems.js:79-107); a split locks the other two choices, like the dimension and pace paths
 +// (time-study-tree.js:288-303); respec refunds 100% at the next Yggdrasil reset (time-studies.js:139-150).
 +import { core } from "./actions.mjs";
-+import { LEAF_TRACKS, YGGDRASIL_CIRCUIT, YGGDRASIL_RESEARCH, leafPriceLog } from "./data.mjs";
++import { CN_CAP_RAISE, LEAF_TRACKS, YGGDRASIL_CIRCUIT, YGGDRASIL_RESEARCH, leafPriceLog } from "./data.mjs";
 +import { registerYggEffect, yggEffectLog, yggUnlocked } from "./effects.mjs";
 +import { AT_RESOURCES, consistentBought, spentOf } from "./research-state.mjs";
 +
@@ -53476,7 +53505,7 @@ index 0000000000000000000000000000000000000000..a2c1b760fdda69f5b617a3f60f5ccf5e
 +  offlineEfficiency: [["yr-10", 0.1]],
 +  gmTimeBonusMax: [["yr-13", 0.5], ["yr-34", 2]],
 +  blockCap: [["yr-17", 4]],
-+  cnCapGrowth: [["yr-33", 0.1]],
++  cnCapRaise: [["yr-33", CN_CAP_RAISE.flat]],
 +  burialMax: [["yr-35", 0.15]],
 +};
 +
@@ -53508,7 +53537,7 @@ index 0000000000000000000000000000000000000000..a2c1b760fdda69f5b617a3f60f5ccf5e
 +// registry's units (percent points for burialMax and offlineEfficiency); every other name gives undefined (no effect).
 +// The circuit block cap (blockCap) is read by circuit.mjs from the growth table, so it is not passed on here.
 +const BONUS_NAMES = Object.freeze({
-+  cnCapGrowth: ["cnCapGrowth", 1], gmTimeMax: ["gmTimeBonusMax", 1], burialMax: ["burialMax", 100],
++  cnCapRaise: ["cnCapRaise", 1], gmTimeMax: ["gmTimeBonusMax", 1], burialMax: ["burialMax", 100],
 +  offlineEfficiency: ["offlineEfficiency", 100],
 +});
 +registerYggEffect("research", name => {
@@ -53889,15 +53918,15 @@ index 0000000000000000000000000000000000000000..af4e40bfc2cfbc82afb143a99d42ba72
 +}
 diff --git a/src/own-game/ygg/view.mjs b/src/own-game/ygg/view.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..f885adb53da0e93bad698ef5d4b7dd0e1d8f83fe
+index 0000000000000000000000000000000000000000..ff455459e9d9c1b61cfcf94b0c670b39c7c4c1bc
 --- /dev/null
 +++ b/src/own-game/ygg/view.mjs
-@@ -0,0 +1,120 @@
+@@ -0,0 +1,121 @@
 +// Read-only view of the real post-ending state in the shape the screens were built on (the mock's `play` object), so
 +// the panels keep their markup. Numbers here are for display only (toNumber of Decimals; every panel amount of the
 +// design stays far below 1e300). Actions go through core.mjs.
 +import { generatorOutput } from "./generators.mjs";
-+import { YGGDRASIL_DEVICE, YGGDRASIL_FORMULAS, YGGDRASIL_SECTIONS } from "./data.mjs";
++import { CN_CAP_RAISE, YGGDRASIL_DEVICE, YGGDRASIL_FORMULAS, YGGDRASIL_SECTIONS } from "./data.mjs";
 +import {
 +  CHALLENGES, SECTION, TRIALS, autoArmageddonUnlocked, autoAverageUnlocked, autoResetUnlocked, averageRecentYg, canPour,
 +  canRaiseStage, isPouring, runGoal, pourCapLog, pourMultiplierLog, amountOf, autobuyerUnlocked, branchSwitchCost, burialLoss, burialMax, canBuyUpgrade, canStartRun, canYggReset, challengeDone,
@@ -53978,10 +54007,11 @@ index 0000000000000000000000000000000000000000..f885adb53da0e93bad698ef5d4b7dd0e
 +    rates: { world: 0, cinis: num(generatorOutput("cinis", s)), germen: num(generatorOutput("germen", s)),
 +      radix: num(generatorOutput("radix", s)) },
 +    cap: num(cnCap(s.loops)),
-+    nextCap: num(cnCap(s.loops + 1)),
++    // The cap after one more Cinis "CN 상한 증가" level (the cap never grows with the loop count).
++    nextCap: num(cnCap().times(10 ** CN_CAP_RAISE.perLevel)),
 +    // The same caps unconverted for display (past 1e308 a JS number reads Infinity; format takes the Decimal).
 +    capDecimal: new Decimal(cnCap(s.loops)),
-+    nextCapDecimal: new Decimal(cnCap(s.loops + 1)),
++    nextCapDecimal: new Decimal(cnCap().times(10 ** CN_CAP_RAISE.perLevel)),
 +    cinisDecimal: new Decimal(amountOf("cinis")),
 +    timeBonus: coreTimeBonus(s),
 +    factors: [

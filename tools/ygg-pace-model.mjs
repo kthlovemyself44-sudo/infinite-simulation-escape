@@ -232,6 +232,7 @@ function ygBreakdown(s, x) {
 }
 
 function run(circuitOn) {
+  const trace = [];
   layoutOn = false;
   globalThis.player = freshPlayer();
   const s = globalThis.player.yggdrasil;
@@ -252,6 +253,11 @@ function run(circuitOn) {
   s.panels.cinis.open = true;
   const buyAndNote = () => {
     const before = PANEL_ORDER.map(id => s.panels[id].open);
+    // YGG_TRACE=1: log10 of SAVE_SECONDS of each open chain panel's income per step (one-time price calibration).
+    if (process.env.YGG_TRACE) {
+      trace.push([clock, ...gens.GENERATOR_PANELS.map(id => (core.isPanelOpen(id, s) ?
+        gens.generatorOutput(id, s).times(SAVE_SECONDS).plus(1).log10() : null))]);
+    }
     buyAll(s);
     PANEL_ORDER.forEach((id, index) => {
       if (!before[index] && s.panels[id].open) {
@@ -339,23 +345,24 @@ function run(circuitOn) {
     return [id, { day: (t - (start ?? 0)) / DAY, share: length ? (t - start) / DAY / length : null }];
   }));
   for (const key of Object.keys(firstBuy)) delete firstBuy[key];
-  return { days, total: time / DAY, loops, ends, buys };
+  return { days, total: time / DAY, loops, ends, buys, ...(process.env.YGG_TRACE ? { trace, opened } : {}) };
 }
 
 // --sensitivity: every Arbor Mundi knob x0.98 and x1.02 (circuit on), Arbor days against the base run. The rule
 // (owner, 2026-12-21): a 2% change of any single knob moves the Arbor days by 10% at most and no other panel.
 export const ARBOR_KNOBS = [
-  "YGGDRASIL_CURVE.arbor", "YGGDRASIL_PRICE_TUNE.arbor", "AD_PRICE_GROWTH.arbor", "CONVERSION_POWERS.arbor",
+  "YGGDRASIL_CURVE.arbor", "REPEAT_COST_MULT.arbor", "CONVERSION_POWERS.arbor",
   "YGGDRASIL_SHARES.arbor", "EXPONENT_ROWS.arbor-5", "MD_GAIN.base", "MD_GAIN.perFames", "MD_GAIN.offset",
   "MD_GAIN.ygPower", "MD_GROWTH.perHour", "MD_GROWTH.perCompletion", "TRIAL_FIRST_GOAL", "TRIAL_GOAL_INCREASE",
 ];
 // --sensitivity-all (2026-12-21 re-tune rule): every panel knob x0.98 and x1.02; each panel's days may move 5% at most.
 const PANEL_KNOBS = [
-  ...["YGGDRASIL_CURVE", "YGGDRASIL_PRICE_TUNE", "PRODUCTION_TUNE", "PRICE_SHAPE", "AD_PRICE_GROWTH"]
+  ...["YGGDRASIL_CURVE", "REPEAT_COST_MULT", "PRODUCTION_TUNE", "PRICE_SHAPE"]
     .flatMap(table => PANEL_ORDER.map(panel => `${table}.${panel}`)),
   // Generator chains (Cinis, Germen, Radix).
-  ...["GEN_RATE", "GEN_BASE_COST", "GEN_TIER_COST", "GEN_COST_POWER", "GEN_TIER_GROWTH", "GEN_BONUS"]
-    .flatMap(table => ["cinis", "germen", "radix"].map(panel => `${table}.${panel}`)),
+  ...["GEN_RATE", "GEN_BONUS"].flatMap(table => ["cinis", "germen", "radix"].map(panel => `${table}.${panel}`)),
+  ...["GEN_BASE_COST", "GEN_COST_MULT"].flatMap(table => ["cinis", "germen", "radix"]
+    .flatMap(panel => [1, 2, 3].map(tier => `${table}.${panel}-${tier}`))),
   "GEN_BURIAL_POWER",
 ];
 if (args.includes("--sensitivity-all")) {
