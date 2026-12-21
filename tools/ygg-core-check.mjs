@@ -67,7 +67,7 @@ ok(Object.keys(core.UPGRADES).length === 105, "every upgrade has a price");
 globalThis.player = freshPlayer();
 globalThis.player.yggdrasil.unlocked = false;
 const value = new Decimal(123);
-ok(effects.yggTimes(value, "remnants") === value && effects.yggPow(value, "amExponent") === value, "locked hooks return the same value");
+ok(effects.yggTimes(value, "remnants") === value && effects.yggPow(value, "antimatterExponent") === value, "locked hooks return the same value");
 ok(effects.yggEffect("ip").eq(1) && effects.yggEffectLog("yg") === 0 && effects.yggBonus("burialMax") === 0, "locked effects are 1");
 ok(effects.yggTimes(7, "gameSpeed") === 7, "locked number hook unchanged");
 ok(!core.canYggReset(), "no reset while locked");
@@ -241,7 +241,7 @@ for (const id of Object.keys(core.UPGRADES)) {
   const entry = core.UPGRADES[id];
   (entry.section === "world" ? u.main.upgrades : u.panels[entry.section].upgrades)[id] = core.upgradeCap(id) ?? 50;
 }
-for (const name of ["yg", "cn", "gm", "rx", "ru", "md", "amExponent", "remnants", "realityShards", "ipExponent", "epExponent",
+for (const name of ["yg", "cn", "gm", "rx", "ru", "md", "antimatterExponent", "riftEffect", "burialRx", "remnants", "realityShards", "ipExponent", "epExponent",
   "replicanti", "gameSpeed", "tachyons", "dilatedTime", "tt", "galaxyGen", "riftCharge", "pelleCost"]) {
   ok(Number.isFinite(effects.yggEffectLog(name)), `effect ${name} finite`);
 }
@@ -249,5 +249,115 @@ for (const name of ["yg", "cn", "gm", "rx", "ru", "md", "amExponent", "remnants"
 const damaged = normalizeYggCore({ unlocked: "yes", yg: "abc", loops: -3, panels: { cinis: { amount: 5 } }, research: { keep: 1 } });
 ok(damaged.unlocked === false && damaged.yg.eq(0) && damaged.loops === 0 && damaged.panels.cinis.amount.eq(5) &&
   damaged.research.keep === 1 && damaged.panels.radix.device.burial.EX === 10, "normalize repairs and keeps other keys");
+
+// ---- research + circuit wiring (wire.mjs) -----------------------------------------------------------------------------
+const actions = await load("engine/src/own-game/ygg/actions.mjs");
+await load("engine/src/own-game/ygg/wire.mjs");
+const { yggResearchDefaults } = await load("engine/src/own-game/ygg/research-state.mjs");
+const { yggRiftEffect } = await load("engine/src/own-game/ygg/hooks.mjs");
+function wiredPlayer() {
+  const p = freshPlayer({ x: 1e17 });
+  Object.assign(p.yggdrasil, yggResearchDefaults());
+  p.yggdrasil.ygTotal = new Decimal(1e30);
+  core.syncMilestones(p.yggdrasil);
+  return p;
+}
+globalThis.player = wiredPlayer();
+let w = globalThis.player.yggdrasil;
+ok(actions.CORE_STUBS.every(name => typeof actions.core[name] === "function"), "every CORE stub has a function");
+ok(actions.core.ygGain().eq(core.ygGain()) && actions.core.canYggReset() === true, "core.ygGain / canYggReset are the real ones");
+ok(actions.core.isPanelOpen("world") && !actions.core.isPanelOpen("radix"), "core.isPanelOpen reads the real panel state");
+ok(core.milestoneReached("world", 1) && actions.core.hasMilestone("world", 1), "world milestone 1 reached (research open)");
+const amLog = effects.yggEffectLog("antimatterExponent");
+w.research.bought = [...w.research.bought, "yr-2"];
+near(effects.yggEffectLog("antimatterExponent") - amLog, Math.log10(1.1), 1e-12, "research antimatterExponent folds in (yr-2 x1.1)");
+const burial = core.burialMax();
+w.research.bought = [...w.research.bought, "yr-35"];
+near(core.burialMax() - burial, 15, 1e-12, "research burialMax +15%p (yr-35, additive in percent points)");
+ok(effects.yggBonus("cnCapGrowth") === 0.03 * core.upgradeLevel("cinis-2") + (core.upgradeLevel("radix-6") ? 0.1 : 0),
+  "research gives no stray additive bonus (its fn returns undefined for names it does not change)");
+// Reset: research step (world-32 AT per loop) and loop records.
+w.main.upgrades["world-32"] = 1;
+w.thisLoopTime = 60000;
+const expectedYg = core.ygGain();
+let loopSummary = actions.core.yggReset();
+ok(loopSummary.gains && expectedYg.gte(5) && loopSummary.yg.eq(expectedYg), "circuit reset gives the previewed YG");
+ok(w.research.loopAt === 1 && w.research.at === 1, "reset grants the world-32 AT through the research hook");
+ok(loopSummary.records.loopTime && loopSummary.records.yg && loopSummary.records.antimatter, "first loop sets all three records");
+ok(w.recentYg.length === 1 && w.records.x === 1e17, "recent YG and best x kept");
+setX(1e17); w.thisLoopTime = 90000;
+loopSummary = core.yggReset();
+ok(!loopSummary.records.loopTime && !loopSummary.records.yg && !loopSummary.records.antimatter, "an equal, slower loop sets no record");
+ok(actions.core.setBurial("both", 30) && w.panels.radix.device.burial.EX === 30 && w.panels.radix.device.burial.BP === 30,
+  "core.setBurial both");
+// Cheapest purchase through the circuit adapter.
+w.yg = new Decimal(1e6);
+const levelBefore = core.upgradeLevel("world-1");
+ok(actions.core.canBuyAnyUpgrade("world") && actions.core.buyCheapestUpgrade("world"), "circuit buys the cheapest upgrade");
+ok(Object.keys(w.main.upgrades).length >= 2 || core.upgradeLevel("world-1") > levelBefore, "a world upgrade was bought");
+// Name folding: repeatPrice.<panel>, branchEffect.<resource>, riftEffect, generator price.
+effects.registerYggEffect("check", name => (name === "repeatPrice.cinis" ? 0.5 : name === "riftEffect" ? 2 : undefined));
+near(core.upgradeCostLog("cinis-1", 0) - core.UPGRADES["cinis-1"].l0, effects.yggEffectLog("panelRepeatCost") + Math.log10(0.5), 1e-12,
+  "repeatPrice.cinis lowers Cinis repeatable prices");
+ok(yggRiftEffect(new Decimal(100), "vacuum").eq(10000) && yggRiftEffect(new Decimal(1.2), "paradox").sub(1.4).abs().lt(1e-12) &&
+  yggRiftEffect(new Decimal(100), "recursion").eq(154), "riftEffect: power on multipliers, bonus part on paradox, recursion kept <= 154");
+effects.unregisterYggEffect("check");
+// Restrictions of IC-shaped challenges.
+globalThis.player = wiredPlayer();
+w = globalThis.player.yggdrasil;
+for (const id of core.SECTIONS.slice(1).map(section => section.id)) {
+  w.panels[id].open = true;
+  w.panels[id].total = new Decimal("1e1000");
+}
+const icOf = { "cinis-c1": "ic8", "germen-c1": "ic3", "germen-c2": "ic5", "radix-c1": "ic4", "ramus-c2": "ic1", "arbor-c1": "ic6",
+  "arbor-c2": "ic2", "radix-c2": "noRifts" };
+for (const [id, name] of Object.entries(icOf)) {
+  ok(core.startRun(id) && effects.yggRestriction(name) && !effects.yggRestriction("ic7"), `${id} applies ${name}`);
+  ok(actions.core.trialRunning("challenge") && !actions.core.trialRunning("trial") && !actions.core.trialActive(), `${id} is a challenge run`);
+  core.abandonRun();
+  ok(!effects.yggRestriction(name), `${id} ends with its run`);
+}
+ok(core.startRun("trial-1") && actions.core.trialActive() && actions.core.trialRunning("trial"), "trial runs count as trials");
+core.abandonRun();
+// Automation: world-14 Armageddon at a remnant gain, world-19 reset at a YG gain, world-34 average rule.
+let armageddons = 0;
+globalThis.Pelle = { isDoomed: true, canArmageddon: true, remnantsGain: 500, armageddon() { armageddons++; } };
+w.main.upgrades["world-14"] = 1;
+core.setAutoRun({ armageddon: true, remnants: "1e3" });
+core.yggTick(50);
+ok(armageddons === 0, "no automatic Armageddon below the remnant setting");
+core.setAutoRun({ remnants: "100" });
+core.yggTick(50);
+ok(armageddons === 1, "automatic Armageddon at the remnant setting");
+core.setAutoRun({ armageddon: false });
+delete globalThis.Pelle;
+setX(1e17);
+const loops = w.loops;
+core.setAutoRun({ reset: true, yg: "1e9" });
+core.yggTick(50);
+ok(w.loops === loops, "no automatic reset without world-19");
+w.main.upgrades["world-19"] = 1;
+core.yggTick(50);
+ok(w.loops === loops, "no automatic reset below the YG setting");
+core.setAutoRun({ yg: "3" });
+setX(1e17);
+core.yggTick(50);
+ok(w.loops === loops + 1, "automatic reset at the YG setting");
+w.recentYg = [Math.log10(4), Math.log10(6)];
+near(core.averageRecentYg().toNumber(), 5, 1e-9, "average of the last resets");
+w.main.upgrades["world-34"] = 1;
+setX(1e17);
+const gainNow = core.ygGain();
+w.recentYg = [gainNow.times(0.5).log10(), gainNow.times(1.5).log10()];
+core.setAutoRun({ mode: "average", times: 2 });
+core.yggTick(50);
+ok(w.loops === loops + 1, "average rule: gain < 2 x average");
+core.setAutoRun({ times: 0.999 });
+core.yggTick(50);
+ok(w.loops === loops + 2, "average rule: gain >= 0.999 x average");
+ok(core.setAutoRun({ yg: "nonsense" }).yg === "3", "unreadable amount keeps the old setting");
+const repaired = normalizeYggCore({ autoRun: { mode: "x", times: "abc", yg: 5 }, recentYg: [1, "a", 2] });
+ok(repaired.autoRun.mode === "amount" && repaired.autoRun.times === 1 && repaired.autoRun.yg === "1" &&
+  repaired.recentYg.join() === "1,,2", "normalize repairs the automation settings");
 
 console.log(`ygg-core-check: ${checks} checks passed`);

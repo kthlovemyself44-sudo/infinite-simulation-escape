@@ -17581,18 +17581,21 @@ index 0000000000000000000000000000000000000000..4de05e62da572a04c61922ab5d1a29ac
 +</style>
 diff --git a/src/components/own-game/YggdrasilCircuit.vue b/src/components/own-game/YggdrasilCircuit.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..4a259fa50e17dd8fd31c92141434e6cdf7b32399
+index 0000000000000000000000000000000000000000..7a8516144b7ab6aa2367ac0c14696849353ed954
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilCircuit.vue
-@@ -0,0 +1,391 @@
+@@ -0,0 +1,461 @@
 +<script>
-+import { YGGDRASIL_CIRCUIT, YGGDRASIL_RESEARCH } from "@/own-game/yggdrasil-mock.mjs";
++import { YGGDRASIL_CIRCUIT, YGGDRASIL_RESEARCH } from "@/own-game/ygg/data.mjs";
++import { circuitLimits, linkCap, planCircuit } from "@/own-game/ygg/circuit.mjs";
++import { isBlockUnlocked, isCircuitOpen } from "@/own-game/ygg/research.mjs";
++import { clampAmount, formatAmount } from "@/own-game/ygg/amount.mjs";
++import { environment } from "@/own-game/ygg/circuit-tick.mjs";
 +
-+const { columns, rows, limit, categories } = YGGDRASIL_CIRCUIT;
++const { categories } = YGGDRASIL_CIRCUIT;
 +const types = categories.flatMap(category => category.blocks);
 +const typeById = new Map(types.map(type => [type.id, type]));
 +const nodeById = new Map(YGGDRASIL_RESEARCH.nodes.map(node => [node.id, node]));
-+const cells = Array.from({ length: columns * rows }, (_, index) => ({ column: index % columns, row: Math.floor(index / columns) }));
 +const size = 100;
 +const commands = [
 +  { id: "place", name: "배치" },
@@ -17601,15 +17604,17 @@ index 0000000000000000000000000000000000000000..4a259fa50e17dd8fd31c92141434e6cd
 +];
 +const rangeLabels = { adjacent: "상하좌우 1칸", diagonal: "대각선을 포함한 주변 8칸", all: "회로판 전체" };
 +const cellKey = (column, row) => `${column},${row}`;
++// Amounts without an upper limit take "9e15", "e1e20" or "1e1e20" and are shown in the game's notation.
++const isAmount = parameter => parameter.kind === "number" && (parameter.max === null || parameter.max === undefined);
++const saved = () => player.yggdrasil.circuit;
++const sameList = (a, b) => a.length === b.length && a.every((item, index) => item === b[index]);
 +
 +export default {
 +  name: "YggdrasilCircuit",
-+  props: {
-+    circuit: { type: Object, required: true },
-+    owned: { type: Array, required: true },
-+  },
 +  data: () => ({
-+    columns, rows, limit, commands, size, query: "", mode: "place", openCategories: ["sense"], searchCollapsed: [],
++    columns: YGGDRASIL_CIRCUIT.columns, rows: YGGDRASIL_CIRCUIT.rows, limit: YGGDRASIL_CIRCUIT.limit,
++    circuit: { blocks: [], links: [] }, unlockedTypes: [], open: false,
++    commands, size, query: "", mode: "place", openCategories: ["sense"], searchCollapsed: [],
 +    chosenType: types[0].id, selectedId: null, linkSource: null, hover: null, feedback: "",
 +  }),
 +  beforeCreate() {
@@ -17617,7 +17622,11 @@ index 0000000000000000000000000000000000000000..4a259fa50e17dd8fd31c92141434e6cd
 +    this.blockClickUntil = 0;
 +  },
 +  computed: {
-+    available() { return new Set(this.owned); },
++    available() { return new Set(this.unlockedTypes); },
++    cells() {
++      return Array.from({ length: this.columns * this.rows }, (_, index) =>
++        ({ column: index % this.columns, row: Math.floor(index / this.columns) }));
++    },
 +    blockByCell() { return new Map(this.circuit.blocks.map(block => [cellKey(block.column, block.row), block])); },
 +    blockById() { return new Map(this.circuit.blocks.map(block => [block.id, block])); },
 +    selectedBlock() { return this.blockById.get(this.selectedId); },
@@ -17633,7 +17642,7 @@ index 0000000000000000000000000000000000000000..4a259fa50e17dd8fd31c92141434e6cd
 +    },
 +    matchingCount() { return this.filteredGroups.reduce((sum, group) => sum + group.blocks.length, 0); },
 +    grid() {
-+      return cells.map(cell => {
++      return this.cells.map(cell => {
 +        const id = cellKey(cell.column, cell.row);
 +        const block = this.blockByCell.get(id);
 +        return { ...cell, id, block, type: typeById.get(block?.type), inRange: this.inRange(cell) };
@@ -17665,7 +17674,31 @@ index 0000000000000000000000000000000000000000..4a259fa50e17dd8fd31c92141434e6cd
 +  },
 +  watch: { query() { this.searchCollapsed = []; } },
 +  methods: {
-+    unlocked(type) { return type && (!type.unlock || this.available.has(type.unlock)); },
++    // Real state: player.yggdrasil.circuit (the runtime reads the same lists). Copies only change when the saved
++    // lists do, so the board never re-renders on a plain tick.
++    update() {
++      const state = saved();
++      this.open = isCircuitOpen();
++      const limits = circuitLimits(environment);
++      if (this.columns !== limits.columns) this.columns = limits.columns;
++      if (this.rows !== limits.rows) this.rows = limits.rows;
++      if (this.limit !== limits.limit) this.limit = limits.limit;
++      if (!sameList(this.circuit.blocks, state.blocks) || !sameList(this.circuit.links, state.links)) {
++        this.circuit = { blocks: [...state.blocks], links: [...state.links] };
++      }
++      const unlocked = types.filter(type => isBlockUnlocked(type.id)).map(type => type.id);
++      if (!sameList(this.unlockedTypes, unlocked)) this.unlockedTypes = unlocked;
++    },
++    commit(next) {
++      const state = saved();
++      state.blocks = next.blocks;
++      state.links = next.links;
++      for (const id of Object.keys(state.memory)) {
++        if (!next.blocks.some(block => String(block.id) === id)) delete state.memory[id];
++      }
++      this.update();
++    },
++    unlocked(type) { return type && this.available.has(type.id); },
 +    unlockLabel(type) { return nodeById.get(type?.unlock)?.label ?? ""; },
 +    isOpen(group) { return this.query.trim() ? !this.searchCollapsed.includes(group.id) : this.openCategories.includes(group.id); },
 +    toggleGroup(group) {
@@ -17706,9 +17739,15 @@ index 0000000000000000000000000000000000000000..4a259fa50e17dd8fd31c92141434e6cd
 +    },
 +    cellValue(cell) {
 +      const setting = cell.type.parameters.find(param => param.kind === "number");
-+      return setting ? `${cell.block.settings[setting.id] ?? setting.initial}${setting.unit}` : "";
++      if (!setting) return "";
++      const value = cell.block.settings[setting.id] ?? setting.initial;
++      return `${isAmount(setting) ? formatAmount(value) : value}${setting.unit}`;
 +    },
-+    parameterValue(parameter) { return this.selectedBlock.settings[parameter.id] ?? parameter.initial; },
++    isAmount,
++    parameterValue(parameter) {
++      const value = this.selectedBlock.settings[parameter.id] ?? parameter.initial;
++      return isAmount(parameter) ? formatAmount(value) : value;
++    },
 +    pick(cell, event) {
 +      if (event.detail && performance.now() < this.blockClickUntil) return;
 +      this.feedback = "";
@@ -17729,11 +17768,11 @@ index 0000000000000000000000000000000000000000..4a259fa50e17dd8fd31c92141434e6cd
 +    },
 +    placeBlock(type, cell) {
 +      if (!this.unlocked(type)) { this.feedback = `${this.unlockLabel(type)} 연구가 필요합니다.`; return; }
-+      if (this.circuit.blocks.length >= limit) { this.feedback = `블록을 최대 ${limit}개까지 놓을 수 있습니다.`; return; }
++      if (this.circuit.blocks.length >= this.limit) { this.feedback = `블록을 최대 ${this.limit}개까지 놓을 수 있습니다.`; return; }
 +      if (this.blockByCell.has(cellKey(cell.column, cell.row))) { this.feedback = "빈 칸에 놓으세요."; return; }
 +      const id = 1 + Math.max(0, ...this.circuit.blocks.map(block => block.id));
 +      const settings = Object.fromEntries(type.parameters.map(param => [param.id, param.initial]));
-+      this.$emit("change", { ...this.circuit, blocks: [...this.circuit.blocks, {
++      this.commit({ ...this.circuit, blocks: [...this.circuit.blocks, {
 +        id, type: type.id, column: cell.column, row: cell.row, settings,
 +      }] });
 +      this.selectedId = id;
@@ -17742,7 +17781,7 @@ index 0000000000000000000000000000000000000000..4a259fa50e17dd8fd31c92141434e6cd
 +    moveBlock(block, cell) {
 +      if (block.column === cell.column && block.row === cell.row) return;
 +      if (this.blockByCell.has(cellKey(cell.column, cell.row))) { this.feedback = "빈 칸으로 옮기세요."; return; }
-+      this.$emit("change", { ...this.circuit, blocks: this.circuit.blocks.map(item => item.id === block.id ?
++      this.commit({ ...this.circuit, blocks: this.circuit.blocks.map(item => item.id === block.id ?
 +        { ...item, column: cell.column, row: cell.row } : item) });
 +      this.selectedId = block.id;
 +      this.feedback = "블록을 옮겼습니다.";
@@ -17760,13 +17799,34 @@ index 0000000000000000000000000000000000000000..4a259fa50e17dd8fd31c92141434e6cd
 +      const to = block.id;
 +      const same = link => link.from === from && link.to === to;
 +      const exists = this.circuit.links.some(same);
++      if (!exists) {
++        const problem = this.linkProblem(this.blockById.get(from), block);
++        if (problem) {
++          this.linkSource = null;
++          this.feedback = problem;
++          return;
++        }
++      }
 +      const links = exists ? this.circuit.links.filter(link => !same(link)) : [...this.circuit.links, { from, to }];
-+      this.$emit("change", { ...this.circuit, links });
++      this.commit({ ...this.circuit, links });
 +      this.linkSource = null;
 +      this.feedback = exists ? "연결을 지웠습니다." : "연결했습니다.";
 +    },
++    // Output links per block (1; sequence 4, parallel 2) and the link distance (3 cells, 5 next to 라딕스 물질).
++    linkProblem(source, target) {
++      const plan = planCircuit({ blocks: this.circuit.blocks, links: this.circuit.links }, environment);
++      const boost = plan.boosts.get(source.id) ?? {};
++      const cap = linkCap(source.type, boost);
++      if (cap === 0) return "이 블록은 다른 블록으로 신호를 보내지 않습니다.";
++      const used = this.circuit.links.filter(link => link.from === source.id).length;
++      if (used >= cap) return `이 블록의 연결은 최대 ${cap}개입니다.`;
++      const distance = Math.abs(source.column - target.column) + Math.abs(source.row - target.row);
++      const reach = boost.distance ?? 3;
++      if (distance > reach) return `연결 거리는 최대 ${reach}칸입니다.`;
++      return "";
++    },
 +    erase(block) {
-+      this.$emit("change", {
++      this.commit({
 +        blocks: this.circuit.blocks.filter(item => item.id !== block.id),
 +        links: this.circuit.links.filter(link => link.from !== block.id && link.to !== block.id),
 +      });
@@ -17778,13 +17838,21 @@ index 0000000000000000000000000000000000000000..4a259fa50e17dd8fd31c92141434e6cd
 +      if (!this.selectedBlock || !this.unlocked(this.activeType)) return;
 +      const input = event.target;
 +      let value = input.value;
-+      if (parameter.kind === "number") {
++      if (isAmount(parameter)) {
++        value = clampAmount(input.value, parameter.min, null);
++        if (value === null) {
++          input.value = this.parameterValue(parameter);
++          this.feedback = "숫자를 읽을 수 없습니다. 예: 1500, 9e15, e1e20";
++          return;
++        }
++        input.value = formatAmount(value);
++      } else if (parameter.kind === "number") {
 +        value = input.valueAsNumber;
 +        if (!Number.isFinite(value)) value = this.selectedBlock.settings[parameter.id] ?? parameter.initial;
 +        value = Math.min(parameter.max, Math.max(parameter.min, value));
 +        input.value = value;
 +      }
-+      this.$emit("change", { ...this.circuit, blocks: this.circuit.blocks.map(block => block.id === this.selectedId ?
++      this.commit({ ...this.circuit, blocks: this.circuit.blocks.map(block => block.id === this.selectedId ?
 +        { ...block, settings: { ...block.settings, [parameter.id]: value } } : block) });
 +    },
 +    startDrag(event, type, block) {
@@ -17798,9 +17866,9 @@ index 0000000000000000000000000000000000000000..4a259fa50e17dd8fd31c92141434e6cd
 +      if (!this.drag.moving && Math.hypot(event.clientX - this.drag.x, event.clientY - this.drag.y) < 7) return;
 +      this.drag.moving = true;
 +      const board = this.$refs.board.getBoundingClientRect();
-+      const column = Math.floor((event.clientX - board.left) / board.width * columns);
-+      const row = Math.floor((event.clientY - board.top) / board.height * rows);
-+      this.hover = column >= 0 && column < columns && row >= 0 && row < rows ? { column, row, type: this.drag.type.id } : null;
++      const column = Math.floor((event.clientX - board.left) / board.width * this.columns);
++      const row = Math.floor((event.clientY - board.top) / board.height * this.rows);
++      this.hover = column >= 0 && column < this.columns && row >= 0 && row < this.rows ? { column, row, type: this.drag.type.id } : null;
 +    },
 +    finishDrag(event, cancel = false) {
 +      if (this.drag?.pointer !== event.pointerId) return;
@@ -17874,6 +17942,8 @@ index 0000000000000000000000000000000000000000..4a259fa50e17dd8fd31c92141434e6cd
 +                  @change="saveSetting(parameter, $event)">
 +            <option v-for="choice in parameter.choices" :key="choice" :value="choice">{{ choice }}</option>
 +          </select>
++          <input v-else-if="isAmount(parameter)" type="text" inputmode="text" autocomplete="off" spellcheck="false"
++                 :value="parameterValue(parameter)" @change="saveSetting(parameter, $event)">
 +          <input v-else type="number" inputmode="decimal" :min="parameter.min" :max="parameter.max" step="any"
 +                 :value="parameterValue(parameter)" @change="saveSetting(parameter, $event)">
 +        </label>
@@ -17978,10 +18048,10 @@ index 0000000000000000000000000000000000000000..4a259fa50e17dd8fd31c92141434e6cd
 +</style>
 diff --git a/src/components/own-game/YggdrasilPanel.vue b/src/components/own-game/YggdrasilPanel.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..2c5a8ac06e3c1b019e87525bbe9f7c34509d44b6
+index 0000000000000000000000000000000000000000..311bf19957173d7812c1afff726eb88a6743ffa7
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilPanel.vue
-@@ -0,0 +1,398 @@
+@@ -0,0 +1,481 @@
 +<script>
 +import { YGGDRASIL_CODES, YGGDRASIL_DEVICE } from "@/own-game/ygg/data.mjs";
 +import { RESET_GAINED, formatYggTime, previewRate, timeBonus, upgradeQuote, yggBalance, yggdrasilGain, yggNumber } from "@/own-game/ygg/view.mjs";
@@ -18021,6 +18091,7 @@ index 0000000000000000000000000000000000000000..2c5a8ac06e3c1b019e87525bbe9f7c34
 +    done() { return this.section.goals.filter(goal => this.total >= goal.amount).length; },
 +    clearedTrials() { return this.device.trials.filter(trial => this.play.completed.includes(trial.id)).length; },
 +    allTrials() { return this.clearedTrials === this.device.trials.length; },
++    ramus9() { return this.section.upgrades.find(row => row.id === "ramus-9")?.name ?? "ramus-9"; },
 +    activeBranch() { return this.device.branches.find(branch => branch.id === this.play.branch); },
 +    nextOpen() { return this.section.next && this.openIds.includes(this.section.next.id); },
 +    views() {
@@ -18064,6 +18135,48 @@ index 0000000000000000000000000000000000000000..2c5a8ac06e3c1b019e87525bbe9f7c34
 +        <summary>이야기 대사</summary><p>{{ section.quote }}</p>
 +      </details>
 +    </header>
++
++    <section v-if="world" class="yg-device yg-auto" data-device="world" aria-label="자동화">
++      <h3>자동화</h3>
++      <div class="yg-auto-row">
++        <label class="yg-auto-toggle">
++          <input type="checkbox" :checked="play.automation.armageddon" :disabled="!play.automation.unlocked.armageddon"
++                 @change="$emit('auto-run', { armageddon: $event.target.checked })">
++          <span>자동 Armageddon</span>
++        </label>
++        <label class="yg-auto-amount">
++          <span>잔해 획득이 이 값 이상</span>
++          <input type="text" inputmode="decimal" :value="play.automation.remnants" :disabled="!play.automation.unlocked.armageddon"
++                 aria-label="자동 Armageddon 잔해 획득 기준" @change="$emit('auto-run', { remnants: $event.target.value })">
++        </label>
++      </div>
++      <div class="yg-auto-row">
++        <label class="yg-auto-toggle">
++          <input type="checkbox" :checked="play.automation.reset" :disabled="!play.automation.unlocked.reset"
++                 @change="$emit('auto-run', { reset: $event.target.checked })">
++          <span>자동 이그드라실 초기화</span>
++        </label>
++        <div class="yg-auto-modes">
++          <button type="button" class="ygg-control" :aria-pressed="String(play.automation.mode === 'amount')"
++                  :disabled="!play.automation.unlocked.reset" @click="$emit('auto-run', { mode: 'amount' })">{{ yg }} 기준</button>
++          <button type="button" class="ygg-control" :aria-pressed="String(play.automation.mode === 'average')"
++                  :disabled="!play.automation.unlocked.average" @click="$emit('auto-run', { mode: 'average' })">평균 기준</button>
++        </div>
++      </div>
++      <div class="yg-auto-row">
++        <label class="yg-auto-amount">
++          <span>{{ yg }} 획득이 이 값 이상</span>
++          <input type="text" inputmode="decimal" :value="play.automation.yg" :disabled="!play.automation.unlocked.reset"
++                 aria-label="자동 초기화 YG 기준" @change="$emit('auto-run', { yg: $event.target.value })">
++        </label>
++        <label class="yg-auto-amount">
++          <span>지난 10바퀴 평균의 배수</span>
++          <input type="text" inputmode="decimal" :value="play.automation.times" :disabled="!play.automation.unlocked.average"
++                 aria-label="평균 기준 배수" @change="$emit('auto-run', { times: $event.target.value })">
++        </label>
++      </div>
++      <p>평균 {{ fmt(play.automation.average) }} {{ yg }} ({{ play.automation.loopsCounted }}바퀴). 세계수 업그레이드 14, 19, 34로 해금됩니다.</p>
++    </section>
 +
 +    <section v-if="section.device" class="yg-device" :data-device="section.id" :aria-label="section.device">
 +      <h3>{{ section.device }}</h3>
@@ -18113,6 +18226,20 @@ index 0000000000000000000000000000000000000000..2c5a8ac06e3c1b019e87525bbe9f7c34
 +            <output>{{ play.burial[resource] }}%</output>
 +          </label>
 +        </div>
++        <div class="yg-pour">
++          <div class="yg-pour-readout">
++            <span>부은 RM <b>e{{ fmt(play.pour.poured) }}</b></span><span>상한 e{{ fmt(play.pour.cap) }}</span>
++            <span>RX 획득 <b>×{{ fmt(play.pour.multiplier) }}</b></span>
++          </div>
++          <button type="button" class="ygg-control" :aria-pressed="String(play.pour.pouring)" :disabled="!play.pour.can"
++                  @pointerdown="$emit('pour', true)" @pointerup="$emit('pour', false)" @pointerleave="$emit('pour', false)"
++                  @pointercancel="$emit('pour', false)" @blur="$emit('pour', false)"
++                  @keydown.space.prevent="$emit('pour', true)" @keyup.space="$emit('pour', false)"
++                  @keydown.enter.prevent="$emit('pour', true)" @keyup.enter="$emit('pour', false)">
++            RM 붓기 (누르고 있는 동안)
++          </button>
++          <small>보유 RM e{{ fmt(play.pour.held) }}. 누르고 있을수록 빨리 붓습니다.</small>
++        </div>
 +      </template>
 +      <template v-else-if="section.id === 'ramus'">
 +        <div class="yg-route" :style="resourceColor(play.branch)">
@@ -18128,6 +18255,15 @@ index 0000000000000000000000000000000000000000..2c5a8ac06e3c1b019e87525bbe9f7c34
 +        </div>
 +        <div class="yg-records" aria-label="갈래 최고 기록">
 +          <span v-for="branch in device.branches" :key="branch.id">{{ branch.id }} 최고 <b>e{{ fmt(play.records[branch.id]) }}</b></span>
++        </div>
++        <div class="yg-stage">
++          <div class="yg-stage-readout">
++            <span>가지 단계 <b>{{ play.stage.now }} / {{ play.stage.max }}</b></span>
++            <span>이 단계 최고 바퀴 <b>{{ play.stage.best ? time(play.stage.best) : "기록 없음" }}</b></span>
++          </div>
++          <p>단계마다 RU 획득 ×100, Armageddon 안 파괴력 지수 ×{{ play.stage.factor.toFixed(2) }} → ×{{ play.stage.next.toFixed(2) }}.
++            {{ ramus9 }} 구매 후, 이 단계 최고 바퀴가 60초 미만이면 올릴 수 있습니다.</p>
++          <button type="button" class="ygg-control" :disabled="!play.stage.canRaise" @click="$emit('stage')">단계 올리기</button>
 +        </div>
 +      </template>
 +      <template v-else>
@@ -18355,6 +18491,23 @@ index 0000000000000000000000000000000000000000..2c5a8ac06e3c1b019e87525bbe9f7c34
 +.yg-records span { display:grid; gap:2px; padding:3px 2px; border:1px solid #635444; border-radius:3px; font-size:10px; }
 +.yg-records b { color:var(--section-accent); font-size:12px; overflow-wrap:anywhere; }
 +
++.yg-pour,.yg-stage { display:grid; gap:5px; padding:6px; border:1px solid #635141; border-radius:3px; background:#171418; }
++.yg-pour-readout,.yg-stage-readout { display:grid; grid-template-columns:repeat(auto-fit,minmax(0,1fr)); gap:4px;
++  font-size:11px; color:#dccfc3; }
++.yg-pour-readout span,.yg-stage-readout span { display:grid; gap:2px; min-width:0; overflow-wrap:anywhere; }
++.yg-pour-readout b,.yg-stage-readout b { color:var(--section-accent); font-size:13px; }
++.yg-pour small,.yg-stage p { color:#cfc7d1; font-size:11px; line-height:1.35; overflow-wrap:anywhere; }
++.yg-pour .ygg-control,.yg-stage .ygg-control { min-height:36px; touch-action:none; user-select:none; }
++.yg-device[data-device="world"] { background:#1d1b20; gap:6px; }
++.yg-auto-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; align-items:end; }
++.yg-auto-toggle { display:flex; align-items:center; gap:5px; min-width:0; min-height:31px; font-size:12px; overflow-wrap:anywhere; }
++.yg-auto-toggle input { flex:0 0 auto; margin:0; accent-color:var(--section-accent); }
++.yg-auto-amount { display:grid; gap:2px; min-width:0; color:#cfc7d1; font-size:11px; }
++.yg-auto-amount input { box-sizing:border-box; width:100%; min-width:0; min-height:29px; padding:3px 5px; border:1px solid #595759;
++  border-radius:3px; background:#141316; color:#eeecee; font:inherit; font-size:12px; }
++.yg-auto-amount input:disabled { color:#8f8a90; }
++.yg-auto-modes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; min-width:0; }
++.yg-auto-modes .ygg-control { padding:3px 2px; font-size:11px; overflow-wrap:anywhere; }
 +.yg-device[data-device="arbor"] { background:#201d17; }
 +.yg-trial-summary { display:grid; justify-items:center; gap:5px; }
 +.yg-device .yg-trial-result { color:#f6df99; font-weight:700; }
@@ -18382,14 +18535,17 @@ index 0000000000000000000000000000000000000000..2c5a8ac06e3c1b019e87525bbe9f7c34
 +</style>
 diff --git a/src/components/own-game/YggdrasilResearch.vue b/src/components/own-game/YggdrasilResearch.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..ac6a34d9648607804aa5cd111e4b8a2d3f01cb57
+index 0000000000000000000000000000000000000000..b5b4968089b45c56e81ebafab8553977c88e3d45
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilResearch.vue
-@@ -0,0 +1,295 @@
+@@ -0,0 +1,335 @@
 +<script>
-+import { YGGDRASIL_CIRCUIT, YGGDRASIL_LEAF, YGGDRASIL_RESEARCH } from "@/own-game/yggdrasil-mock.mjs";
++import { YGGDRASIL_CIRCUIT, YGGDRASIL_LEAF, YGGDRASIL_RESEARCH } from "@/own-game/ygg/data.mjs";
++import { AT_PANEL, atPrice, availableAt, buyAt, buyNode, canBuyAt, isAtResourceOpen, isResearchOpen, requestRespec }
++  from "@/own-game/ygg/research.mjs";
++import { AT_RESOURCES } from "@/own-game/ygg/research-state.mjs";
 +
-+const { nodes, width, height, budget } = YGGDRASIL_RESEARCH;
++const { nodes, width, height } = YGGDRASIL_RESEARCH;
 +const nodeById = new Map(nodes.map(node => [node.id, node]));
 +const forks = [...new Set(nodes.map(node => node.fork).filter(Boolean))];
 +const blockTypes = YGGDRASIL_CIRCUIT.categories.flatMap(category => category.blocks);
@@ -18406,19 +18562,21 @@ index 0000000000000000000000000000000000000000..ac6a34d9648607804aa5cd111e4b8a2d
 +const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 +const middle = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 +const hasRequirements = (node, owned) => node.requirements.every(group => group.some(id => owned.has(id)));
++const research = () => player.yggdrasil.research;
 +
 +export default {
 +  name: "YggdrasilResearch",
-+  props: { owned: { type: Array, required: true } },
 +  beforeCreate() {
 +    this.contacts = new Map();
 +    this.moved = false;
 +    this.blockClickUntil = 0;
 +  },
-+  data: () => ({ selected: nodes[0].id, scale: 0.4, minScale: 0.4, x: 0, y: 0, width, height, states, message: "", leaf: YGGDRASIL_LEAF }),
++  data: () => ({
++    selected: nodes[0].id, scale: 0.4, minScale: 0.4, x: 0, y: 0, width, height, states, message: "", leaf: YGGDRASIL_LEAF,
++    owned: [...YGGDRASIL_RESEARCH.seed], points: 0, open: false, respecPending: false, atRows: [],
++  }),
 +  computed: {
 +    bought() { return new Set(this.owned); },
-+    points() { return budget - this.owned.reduce((sum, id) => sum + (nodeById.get(id)?.cost ?? 0), 0); },
 +    node() { return nodeById.get(this.selected); },
 +    visibleNodes() {
 +      return nodes.map(node => ({
@@ -18426,7 +18584,7 @@ index 0000000000000000000000000000000000000000..ac6a34d9648607804aa5cd111e4b8a2d
 +      }));
 +    },
 +    circuitUnlocks() { return blockTypes.filter(block => block.unlock === this.selected); },
-+    canReselect() { return this.owned.some(id => nodeById.get(id)?.fork > 0); },
++    canReselect() { return this.open && (this.respecPending || this.owned.some(id => !YGGDRASIL_RESEARCH.seed.includes(id))); },
 +    branches() {
 +      return forks.map(fork => {
 +        const choices = nodes.filter(node => node.fork === fork);
@@ -18454,6 +18612,7 @@ index 0000000000000000000000000000000000000000..ac6a34d9648607804aa5cd111e4b8a2d
 +      });
 +    },
 +    statusText() {
++      if (!this.open) return "연구가 아직 열리지 않았습니다.";
 +      if (this.bought.has(this.selected)) return states.owned;
 +      if (this.forkTaken(this.node)) return "같은 갈림길에서 이미 하나를 골랐습니다.";
 +      if (!hasRequirements(this.node, this.bought)) return "연결된 선행 연구를 구매해야 열립니다.";
@@ -18473,12 +18632,30 @@ index 0000000000000000000000000000000000000000..ac6a34d9648607804aa5cd111e4b8a2d
 +  },
 +  beforeDestroy() { this.resize?.disconnect(); },
 +  methods: {
++    update() {
++      const state = research();
++      this.open = isResearchOpen();
++      if (this.owned.length !== state.bought.length || this.owned.some((id, i) => id !== state.bought[i])) {
++        this.owned = [...state.bought];
++      }
++      this.points = availableAt();
++      this.respecPending = state.respecPending;
++      this.atRows = AT_RESOURCES.map(code => {
++        const open = isAtResourceOpen(code);
++        return { code, panel: AT_PANEL[code], open, price: open ? format(atPrice(code), 2, 2) : "", ready: canBuyAt(code) };
++      });
++    },
++    buyLeaf(code, max) {
++      const bought = buyAt(code, max);
++      if (bought) this.message = `${YGGDRASIL_LEAF.name} ${YGGDRASIL_LEAF.code} ${bought.toLocaleString("ko-KR")}개 구매`;
++      this.update();
++    },
 +    forkTaken(node) {
 +      return node.fork > 0 && nodes.some(other => other.fork === node.fork && this.bought.has(other.id));
 +    },
 +    nodeState(node) {
 +      if (this.bought.has(node.id)) return "owned";
-+      return hasRequirements(node, this.bought) && !this.forkTaken(node) && this.points >= node.cost ? "ready" : "locked";
++      return this.open && hasRequirements(node, this.bought) && !this.forkTaken(node) && this.points >= node.cost ? "ready" : "locked";
 +    },
 +    selectNode(node, event) {
 +      if (event.detail && performance.now() < this.blockClickUntil) return;
@@ -18486,17 +18663,17 @@ index 0000000000000000000000000000000000000000..ac6a34d9648607804aa5cd111e4b8a2d
 +      this.message = "";
 +    },
 +    purchase() {
-+      if (this.nodeState(this.node) !== "ready") return;
-+      this.$emit("change", [...this.owned, this.selected]);
++      if (this.nodeState(this.node) !== "ready" || !buyNode(this.selected)) return;
 +      this.message = `${this.node.label} 구매 완료`;
++      this.update();
 +    },
++    // Like AD's study respec: marked now, done at the next Yggdrasil reset (at once with Arbor "즉시 다시 고르기").
 +    reselect() {
-+      const remaining = new Set();
-+      for (const node of nodes) {
-+        if (!node.fork && this.bought.has(node.id) && hasRequirements(node, remaining)) remaining.add(node.id);
-+      }
-+      this.$emit("change", [...remaining]);
-+      this.message = "갈림길과 연결된 연구가 환불되었습니다.";
++      const before = research().respecs;
++      if (!requestRespec()) return;
++      this.update();
++      if (research().respecs > before) this.message = "연구를 모두 되돌리고 AT를 돌려받았습니다.";
++      else this.message = this.respecPending ? YGGDRASIL_RESEARCH.respec : "다시 고르기를 취소했습니다.";
 +    },
 +    placeView(scale, x, y) {
 +      const box = this.$refs.viewport;
@@ -18589,7 +18766,8 @@ index 0000000000000000000000000000000000000000..ac6a34d9648607804aa5cd111e4b8a2d
 +    <header class="yr-heading">
 +      <h2>연구</h2>
 +      <span class="yr-points">{{ leaf.name }} {{ leaf.code }} <strong>{{ points.toLocaleString("ko-KR") }}</strong></span>
-+      <button class="ygg-control" type="button" :disabled="!canReselect" @click="reselect">다시 고르기</button>
++      <button class="ygg-control" type="button" :disabled="!canReselect" :aria-pressed="String(respecPending)"
++              @click="reselect">다시 고르기</button>
 +    </header>
 +    <div class="yr-tools" aria-label="연구 트리 보기">
 +      <label for="yr-zoom">확대</label>
@@ -18636,6 +18814,15 @@ index 0000000000000000000000000000000000000000..ac6a34d9648607804aa5cd111e4b8a2d
 +        회로 해금 · {{ circuitUnlocks.map(block => block.name).join(" · ") }}
 +      </p>
 +    </article>
++    <article class="yr-detail yr-at" aria-label="아르보르 정리 구매">
++      <b>{{ leaf.name }} 구매</b>
++      <div v-for="row in atRows" :key="row.code" class="yr-at-row" :data-open="String(row.open)">
++        <span class="yr-at-code">{{ row.code }}</span>
++        <span class="yr-at-price">{{ row.open ? "가격 " + row.price + " " + row.code : "패널 잠김" }}</span>
++        <button class="ygg-control" type="button" :disabled="!row.ready" @click="buyLeaf(row.code, false)">1개</button>
++        <button class="ygg-control" type="button" :disabled="!row.ready" @click="buyLeaf(row.code, true)">최대</button>
++      </div>
++    </article>
 +    <p class="ygg-feedback" role="status">{{ message }}</p>
 +  </section>
 +</template>
@@ -18662,11 +18849,11 @@ index 0000000000000000000000000000000000000000..ac6a34d9648607804aa5cd111e4b8a2d
 +.yr-fork { position:absolute; transform:translate(-50%,-50%); color:#d1c8db; background:#1d1c21;
 +  text-align:center; font-size:12px; font-weight:700; padding:1px 5px; pointer-events:none; }
 +.yr-fork[data-chosen="true"] { color:#bda2e2; }
-+.yr-node { position:absolute; width:101px; height:45px; min-height:0; transform:translate(-50%,-50%); display:grid;
-+  place-content:center; gap:1px; padding:3px; border:1.5px solid #697078; border-radius:2px; background:#575d61;
++.yr-node { position:absolute; width:101px; height:50px; min-height:0; transform:translate(-50%,-50%); display:grid;
++  place-content:center; gap:1px; padding:1px 3px; border:1.5px solid #697078; border-radius:2px; background:#575d61;
 +  color:#101114; font:700 14px/1.12 system-ui,sans-serif; text-align:center; word-break:keep-all; cursor:pointer; }
 +.yr-node small { font-size:11px; font-weight:700; color:inherit; }
-+.yr-node .yr-code { position:absolute; left:0; bottom:100%; z-index:1; color:#d8d4db; font-size:11px; line-height:1; }
++.yr-node .yr-code { position:absolute; left:0; bottom:100%; z-index:1; color:#d8d4db; font-size:11px; line-height:1.2; }
 +.yr-node[data-state="ready"] { background:#141219; color:#e5d4f7; border-color:#a67bd4; }
 +.yr-node[data-state="owned"] { background:#8865c1; color:#160f20; border-color:#ac8de0; }
 +.yr-node[data-fork][data-state="ready"] { border-color:#b38e62; color:#ebd4b5; }
@@ -18680,63 +18867,36 @@ index 0000000000000000000000000000000000000000..ac6a34d9648607804aa5cd111e4b8a2d
 +.yr-detail b { color:var(--ygg-ink); }
 +.yr-detail p,.yr-detail small { margin:0; display:block; color:var(--ygg-muted); font-size:12px; }
 +.yr-detail .yr-unlocks { grid-column:1/-1; color:#d2b4ef; }
++.yr-heading .ygg-control[aria-pressed="true"] { color:#ebd4b5; border-color:#b38e62; }
++.yr-at { grid-template-columns:minmax(0,1fr); gap:5px; }
++.yr-at-row { display:grid; grid-template-columns:3ch minmax(0,1fr) 4.6em 4.6em; gap:6px; align-items:center; min-height:31px; }
++.yr-at-code { color:var(--ygg-ink); font-weight:700; font-size:12px; }
++.yr-at-price { min-width:0; color:var(--ygg-muted); font-size:12px; white-space:nowrap; }
++.yr-at-row[data-open="false"] .yr-at-code { color:#8f8a92; }
 +</style>
 diff --git a/src/components/own-game/YggdrasilReview.vue b/src/components/own-game/YggdrasilReview.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..dafd4b8216f95bbab0cb05f437014c097a4ad57b
+index 0000000000000000000000000000000000000000..3d7d64129967bd687aa46c470885d993f4142e7c
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilReview.vue
-@@ -0,0 +1,163 @@
+@@ -0,0 +1,129 @@
 +<script>
-+import { YGGDRASIL_CIRCUIT, YGGDRASIL_CODES, YGGDRASIL_RESEARCH } from "@/own-game/yggdrasil-mock.mjs";
-+import { YGGDRASIL_SECTIONS } from "@/own-game/ygg/data.mjs";
-+import { abandonRun, buyUpgrade, chooseBranch, openPanel, setBurial, startRun, state, yggReset } from "@/own-game/ygg/core.mjs";
++import { YGGDRASIL_CODES, YGGDRASIL_SECTIONS } from "@/own-game/ygg/data.mjs";
++import { isYggdrasilReview } from "@/continuation";
++import { restoreYggdrasilReviewRecords } from "@/escape-review";
++import {
++  abandonRun, buyUpgrade, chooseBranch, openPanel, raiseStage, setAutoRun, setBurial, setPouring, startRun, state, yggReset,
++} from "@/own-game/ygg/core.mjs";
 +import { buildYggView, yggNumber } from "@/own-game/ygg/view.mjs";
 +import YggdrasilCircuit from "./YggdrasilCircuit";
 +import YggdrasilPanel from "./YggdrasilPanel";
 +import YggdrasilResearch from "./YggdrasilResearch";
 +
-+// Research and circuit still use their preview state until the research/circuit build replaces them.
-+const storageKey = "infinite-simulation:yggdrasil-review:v1";
-+const researchIds = new Set(YGGDRASIL_RESEARCH.nodes.map(node => node.id));
-+const circuitTypes = new Set(YGGDRASIL_CIRCUIT.categories.flatMap(category => category.blocks.map(type => type.id)));
-+
-+function readPreview() {
-+  const defaults = {
-+    owned: [...YGGDRASIL_RESEARCH.seed],
-+    circuit: JSON.parse(JSON.stringify(YGGDRASIL_CIRCUIT.seed)),
-+  };
-+  try {
-+    const saved = JSON.parse(window.localStorage.getItem(storageKey));
-+    if (Array.isArray(saved?.owned)) {
-+      defaults.owned = [...new Set([...YGGDRASIL_RESEARCH.seed, ...saved.owned.filter(id => researchIds.has(id))])];
-+    }
-+    if (Array.isArray(saved?.circuit?.blocks) && Array.isArray(saved.circuit.links)) {
-+      const { columns, rows, limit } = YGGDRASIL_CIRCUIT;
-+      const blocks = [];
-+      for (const block of saved.circuit.blocks) {
-+        if (!block || !circuitTypes.has(block.type) || !Number.isSafeInteger(block.id) || block.id < 1) continue;
-+        if (!Number.isInteger(block.column) || block.column < 0 || block.column >= columns ||
-+          !Number.isInteger(block.row) || block.row < 0 || block.row >= rows) continue;
-+        if (blocks.some(item => item.id === block.id || (item.column === block.column && item.row === block.row))) continue;
-+        blocks.push({ ...block, settings: block.settings ?? {} });
-+        if (blocks.length === limit) break;
-+      }
-+      const ids = new Set(blocks.map(block => block.id));
-+      defaults.circuit = {
-+        blocks,
-+        links: saved.circuit.links.filter(link => link && ids.has(link.from) && ids.has(link.to) && link.from !== link.to),
-+      };
-+    }
-+  } catch { /* Local persistence is optional in the review. */ }
-+  return defaults;
-+}
-+
 +export default {
 +  name: "YggdrasilReview",
 +  components: { YggdrasilCircuit, YggdrasilResearch, YggdrasilPanel },
 +  props: { panel: { type: String, required: true } },
-+  data: () => ({ preview: readPreview(), play: buildYggView(), saveError: false, yg: YGGDRASIL_CODES.world }),
++  data: () => ({ play: buildYggView(), yg: YGGDRASIL_CODES.world, reviewLane: isYggdrasilReview }),
 +  computed: {
 +    sections() { return YGGDRASIL_SECTIONS.filter(section => this.play.unlocks.includes(section.id)); },
 +    openIds() { return this.play.unlocks; },
@@ -18752,27 +18912,15 @@ index 0000000000000000000000000000000000000000..dafd4b8216f95bbab0cb05f437014c09
 +    this.emitAccess();
 +    // The engine game loop advances the real state; the screen reads it 10 times a second (the shell's update rate).
 +    this.timer = window.setInterval(this.refresh, 100);
-+    window.addEventListener("pagehide", this.save);
 +  },
 +  beforeDestroy() {
 +    window.clearInterval(this.timer);
-+    window.removeEventListener("pagehide", this.save);
-+    this.save();
++    setPouring(false);
 +  },
 +  methods: {
 +    fmt: yggNumber,
 +    refresh() { this.play = buildYggView(); },
 +    emitAccess() { this.$emit("access", this.play.unlocks); },
-+    store(key, value) {
-+      this.preview[key] = value;
-+      this.save();
-+    },
-+    save() {
-+      try {
-+        window.localStorage.setItem(storageKey, JSON.stringify(this.preview));
-+        this.saveError = false;
-+      } catch { this.saveError = true; }
-+    },
 +    act(fn) {
 +      fn();
 +      this.refresh();
@@ -18791,6 +18939,11 @@ index 0000000000000000000000000000000000000000..dafd4b8216f95bbab0cb05f437014c09
 +      });
 +    },
 +    unlock(next) { this.act(() => openPanel(next.id)); },
++    pour(on) { this.act(() => setPouring(on)); },
++    stage() { this.act(() => raiseStage()); },
++    autoRun(changes) { this.act(() => setAutoRun(changes)); },
++    // Review lane only (the function itself refuses outside ?review=yggdrasil).
++    restoreRecords() { this.act(() => restoreYggdrasilReviewRecords(globalThis.player)); },
 +    showReset() { this.$refs.reset.showModal(); },
 +    reset() {
 +      try {
@@ -18805,10 +18958,15 @@ index 0000000000000000000000000000000000000000..dafd4b8216f95bbab0cb05f437014c09
 +
 +<template>
 +  <section class="ygg-review" aria-label="이그드라실 시안">
-+    <YggdrasilResearch v-if="panel === 'yggdrasil-research'" :owned="preview.owned" @change="store('owned', $event)" />
-+    <YggdrasilCircuit v-else-if="panel === 'yggdrasil-circuit'" :owned="preview.owned" :circuit="preview.circuit" @change="store('circuit', $event)" />
++    <YggdrasilResearch v-if="panel === 'yggdrasil-research'" />
++    <YggdrasilCircuit v-else-if="panel === 'yggdrasil-circuit'" />
 +    <YggdrasilPanel v-else-if="section" :key="section.id" :section="section" :play="play" :open-ids="openIds"
-+                    @buy="buy" @auto="auto" @bury="bury" @branch="branch" @challenge="challenge" @unlock="unlock" />
++                    @buy="buy" @auto="auto" @bury="bury" @branch="branch" @challenge="challenge" @unlock="unlock"
++                    @pour="pour" @stage="stage" @auto-run="autoRun" />
++    <div v-if="reviewLane" class="ygg-review-tools">
++      <button class="ygg-control" type="button" @click="restoreRecords">검토용: 기록 복원</button>
++      <small>Armageddon 기록을 이그드라실 초기화가 가능한 값(파괴력 e9e15)으로 되돌립니다. 검토 화면에서만 보입니다.</small>
++    </div>
 +    <dialog ref="reset" class="yg-reset" aria-label="이그드라실 초기화 확인">
 +      <h3>이그드라실 초기화</h3>
 +      <p>이그드라실 {{ fmt(gain) }} {{ yg }}를 획득하고 Armageddon 안의 진행과 바퀴 시간이 초기화됩니다.</p>
@@ -18817,7 +18975,6 @@ index 0000000000000000000000000000000000000000..dafd4b8216f95bbab0cb05f437014c09
 +        <button class="ygg-control" type="button" :disabled="!play.canReset" @click="reset">초기화</button>
 +      </div>
 +    </dialog>
-+    <p v-if="saveError" class="ygg-feedback" role="status">이 브라우저에서는 새로고침 후 시안 변경사항이 유지되지 않습니다.</p>
 +  </section>
 +</template>
 +
@@ -18837,6 +18994,8 @@ index 0000000000000000000000000000000000000000..dafd4b8216f95bbab0cb05f437014c09
 +  border-radius:4px; font:650 12px/1.18 system-ui,sans-serif; touch-action:manipulation; }
 +.ygg-review .ygg-control:disabled { color:#b3adb3; border-color:#575057; cursor:default; }
 +.ygg-review .ygg-control:focus-visible { outline:2px solid #e6d9ed; outline-offset:1px; }
++.ygg-review .ygg-review-tools { display:grid; gap:3px; margin-top:6px; padding:6px; border:1px dashed #6c5f6e; border-radius:4px; }
++.ygg-review .ygg-review-tools small { color:#cdc8ce; font-size:11px; line-height:1.35; overflow-wrap:anywhere; }
 +.ygg-review .ygg-feedback { min-height:18px; margin:0; color:#caaff0; font-size:11px; line-height:1.4; }
 +.own-shell[data-menu="yggdrasil"] .own-main { padding-bottom:calc(var(--own-nav-height) + 75px); }
 +/* With the Armageddon quick buttons the dock holds 7 circles: they shrink to fit 360 px instead of leaving the row. */
@@ -31899,7 +32058,7 @@ index 8690584362947c31ac92e223b78fa6d7961f5418..32060758970b6df4cafb325985f796d8
        .map(d => [
          [d.rawIntervalCost, d.intervalCostIncrease, d.maxIntervalPurchases, x => d.buyManyInterval(x)],
 diff --git a/src/core/celestials/pelle/galaxy-generator.js b/src/core/celestials/pelle/galaxy-generator.js
-index 80f590eeb486638d17e2d27260092aff30a7507a..2bd95a4a15fac0024efa002323ec17d0f7af11ab 100644
+index 80f590eeb486638d17e2d27260092aff30a7507a..fc4c1a89dd9bc13c6d852cc3fac68344bdd9dffe 100644
 --- a/src/core/celestials/pelle/galaxy-generator.js
 +++ b/src/core/celestials/pelle/galaxy-generator.js
 @@ -1,6 +1,7 @@
@@ -31926,6 +32085,17 @@ index 80f590eeb486638d17e2d27260092aff30a7507a..2bd95a4a15fac0024efa002323ec17d0
    },
  
    get capObj() {
+@@ -124,6 +126,10 @@ export class GalaxyGeneratorUpgrade extends RebuyableMechanicState {
+ 
+   get isCustomEffect() { return true; }
+ 
++  get cost() {
++    return yggTimes(super.cost, "generatorPrice");
++  }
++
+   get effectValue() {
+     return this.config.effect(this.boughtAmount);
+   }
 diff --git a/src/core/celestials/pelle/game-end.js b/src/core/celestials/pelle/game-end.js
 index 67fbd8731d6f649c14d0e53da79f4e7bc10a83e8..7285c95d641a30e8b5546e36434c6b6381956c1e 100644
 --- a/src/core/celestials/pelle/game-end.js
@@ -32004,16 +32174,46 @@ index 36e4d2216cbad4819b3a6f3607702c7e63f3848b..1c443e30d8c7924e19405cc77c806f39
  
    get isAvailableForPurchase() {
 diff --git a/src/core/celestials/pelle/rifts.js b/src/core/celestials/pelle/rifts.js
-index 59c6020cc4ed307e0fbb478536ee29bb7d73f107..385505031d9d9d5b34f21d48f4a8b84e9e693ae3 100644
+index 59c6020cc4ed307e0fbb478536ee29bb7d73f107..ea9473a930e8996ac47d6b04c09ae3bd43a4837c 100644
 --- a/src/core/celestials/pelle/rifts.js
 +++ b/src/core/celestials/pelle/rifts.js
-@@ -1,4 +1,5 @@
+@@ -1,4 +1,6 @@
  import { GameMechanicState } from "../../utils";
 +import { yggRestriction, yggTimes } from "@/own-game/ygg/effects.mjs";
++import { yggRiftEffect } from "@/own-game/ygg/hooks.mjs";
  
  class RiftMilestoneState extends GameMechanicState {
  
-@@ -152,6 +153,11 @@ class RiftState extends GameMechanicState {
+@@ -25,7 +27,8 @@ class RiftMilestoneState extends GameMechanicState {
+   }
+ 
+   get isEffectActive() {
+-    return this.isUnlocked;
++    // Radix challenge "균열 봉쇄": no rift milestone applies.
++    return this.isUnlocked && !yggRestriction("noRifts");
+   }
+ 
+   get description() {
+@@ -54,7 +57,8 @@ class RiftState extends GameMechanicState {
+   }
+ 
+   get canBeApplied() {
+-    return this.strike.hasStrike;
++    // Radix challenge "균열 봉쇄": no rift effect applies.
++    return this.strike.hasStrike && !yggRestriction("noRifts");
+   }
+ 
+   get name() {
+@@ -120,7 +124,7 @@ class RiftState extends GameMechanicState {
+   get isCustomEffect() { return true; }
+ 
+   get effectValue() {
+-    return this.config.effect(this.config.percentageToFill(this.percentage));
++    return yggRiftEffect(this.config.effect(this.config.percentageToFill(this.percentage)), this.config.key);
+   }
+ 
+   get maxValue() {
+@@ -152,6 +156,11 @@ class RiftState extends GameMechanicState {
        return;
      }
      if (!this.isActive || this.isMaxed) return;
@@ -32025,7 +32225,7 @@ index 59c6020cc4ed307e0fbb478536ee29bb7d73f107..385505031d9d9d5b34f21d48f4a8b84e
  
      if (this.fillCurrency.value instanceof Decimal) {
        // Don't drain resources if you only have 1 of it.
-@@ -162,12 +168,12 @@ class RiftState extends GameMechanicState {
+@@ -162,12 +171,12 @@ class RiftState extends GameMechanicState {
        // We limit this to 1 instead of 0 specifically for the case of replicanti; certain interactions with offline
        // time can cause it to drain to 0, where it gets stuck unless you reset it with some prestige
        this.fillCurrency.value = this.fillCurrency.value.minus(spent).max(1);
@@ -32173,7 +32373,7 @@ index a39b587d9c463edae338dc1e78169dfb19f341a2..e8ca8a9a6ea8730d265596f000771023
  
    static get purchasedBoosts() {
 diff --git a/src/core/dimensions/antimatter-dimension.js b/src/core/dimensions/antimatter-dimension.js
-index a0ae3809855ae447cb7383a97628399df339434b..6b977225630e461a7f26c17f73f2bb670084d85b 100644
+index a0ae3809855ae447cb7383a97628399df339434b..138a2b64021dc80f55e8c3fea25a6a9e5c8d39f1 100644
 --- a/src/core/dimensions/antimatter-dimension.js
 +++ b/src/core/dimensions/antimatter-dimension.js
 @@ -1,4 +1,5 @@
@@ -32188,7 +32388,7 @@ index a0ae3809855ae447cb7383a97628399df339434b..6b977225630e461a7f26c17f73f2bb67
    }
 +  // Post-ending system: antimatter multiplier, the antimatter exponent (a power, like glyph power effects), and the
 +  // Mors trial compression.
-+  multiplier = yggPow(yggTimes(multiplier, "antimatter"), "amExponent");
++  multiplier = yggPow(yggTimes(multiplier, "antimatter"), "antimatterExponent");
 +  if (yggRestriction("effarigNerf")) multiplier = Effarig.multiplier(multiplier);
  
    return multiplier;
@@ -32698,6 +32898,26 @@ index 4a86929271aa39167a6240d4c60b7d1ae0127ea2..dfb70a4c1c050f69e7f6d3a9de50187f
    }
  }
  
+diff --git a/src/core/infinity-challenges.js b/src/core/infinity-challenges.js
+index f09cfb9dd3e4c41915f126180bba933eb4aa0c01..e3a12f1ead34d6289a663784bef6ebb9750814dd 100644
+--- a/src/core/infinity-challenges.js
++++ b/src/core/infinity-challenges.js
+@@ -1,4 +1,5 @@
+ import { GameMechanicState } from "./game-mechanics";
++import { yggRestriction } from "@/own-game/ygg/effects.mjs";
+ 
+ export function tryCompleteInfinityChallenges() {
+   if (EternityMilestone.autoIC.isReached) {
+@@ -34,7 +35,8 @@ class InfinityChallengeState extends GameMechanicState {
+   }
+ 
+   get isRunning() {
+-    return player.challenge.infinity.current === this.id;
++    // A Yggdrasil panel challenge modelled on an infinity challenge applies that challenge's own rules (ic1-ic8).
++    return player.challenge.infinity.current === this.id || yggRestriction(`ic${this.id}`);
+   }
+ 
+   requestStart() {
 diff --git a/src/core/infinity-upgrades.js b/src/core/infinity-upgrades.js
 index 1ff3c1a98d15f12ecbfa194f46129c58831d0336..82d5549698b650afd5a03180c7bdb623618a0245 100644
 --- a/src/core/infinity-upgrades.js
@@ -32959,20 +33179,21 @@ index 877acf111432b3adfa53fbce6b0aa81b63cadc37..b78e63892ec47ffc5166fa935fb42e70
 +});
  export default Payments;
 diff --git a/src/core/player.js b/src/core/player.js
-index eac84b0214c08c718adf46baf132606c3ed40a0f..025f821a09a96d252043a192d2fb67dc7d35e4fe 100644
+index eac84b0214c08c718adf46baf132606c3ed40a0f..fcebbbd8925ac99ee12ea9acd444ee4830a07e25 100644
 --- a/src/core/player.js
 +++ b/src/core/player.js
-@@ -4,7 +4,9 @@ import { GlyphInfo } from "@/components/modals/options/SelectGlyphInfoDropdown";
+@@ -4,7 +4,10 @@ import { GlyphInfo } from "@/components/modals/options/SelectGlyphInfoDropdown";
  import { AUTOMATOR_MODE, AUTOMATOR_TYPE } from "./automator/automator-backend";
  import { DC } from "./constants";
  import { deepmergeAll } from "@/utility/deepmerge";
 +import { isEscapeReview, isHyperMode } from "@/continuation";
  import { GlyphTypes } from "./glyph-effects";
 +import { yggCoreDefaults } from "@/own-game/ygg/core-state.mjs";
++import { yggResearchDefaults } from "@/own-game/ygg/research-state.mjs";
  
  // This is actually reassigned when importing saves
  // eslint-disable-next-line prefer-const
-@@ -772,11 +774,18 @@ window.player = {
+@@ -772,11 +775,18 @@ window.player = {
        speed: 1,
        includeAnimated: true,
      },
@@ -32992,7 +33213,7 @@ index eac84b0214c08c718adf46baf132606c3ed40a0f..025f821a09a96d252043a192d2fb67dc
      sidebarResourceID: 0,
      retryChallenge: false,
      retryCelestial: false,
-@@ -833,12 +842,13 @@ window.player = {
+@@ -833,12 +843,13 @@ window.player = {
        glyphInfoType: GlyphInfo.types.NONE,
        showGlyphInfoByDefault: false,
      },
@@ -33010,18 +33231,20 @@ index eac84b0214c08c718adf46baf132606c3ed40a0f..025f821a09a96d252043a192d2fb67dc
        background: true,
        blobSnowflakes: 16,
        blobHole: false
-@@ -914,6 +924,10 @@ window.player = {
+@@ -914,6 +925,12 @@ window.player = {
        id: false,
      }
    },
 +  // Post-ending system (locked until the ending; every hook is a no-op while yggdrasil.unlocked is false).
++  // Each part merges its own keys: core, research + circuit, extras.
 +  yggdrasil: {
 +    ...yggCoreDefaults(),
++    ...yggResearchDefaults(),
 +  },
  };
  
  export const Player = {
-@@ -947,7 +961,7 @@ export const Player = {
+@@ -947,7 +964,7 @@ export const Player = {
    },
  
    get canEternity() {
@@ -33030,7 +33253,7 @@ index eac84b0214c08c718adf46baf132606c3ed40a0f..025f821a09a96d252043a192d2fb67dc
    },
  
    get bestRunIPPM() {
-@@ -983,7 +997,8 @@ export const Player = {
+@@ -983,7 +1000,8 @@ export const Player = {
    },
  
    get automatorUnlocked() {
@@ -38362,10 +38585,10 @@ index 53a404044ee49e44aa32f8bbaa770214c6c07ab6..dd10917ec51dd5ba1499e474a498fd14
 -};
 +shop.purchaseLongerTimeSkip = () => false;
 diff --git a/src/core/storage/storage.js b/src/core/storage/storage.js
-index c2a32a946c6ff5af8705940ca46f897230905082..fed64bb754cac5e85ebde9e86aa28a69743f7911 100644
+index c2a32a946c6ff5af8705940ca46f897230905082..2c973f3c71cbd4f2d4acf6706488646cfed9d7d1 100644
 --- a/src/core/storage/storage.js
 +++ b/src/core/storage/storage.js
-@@ -1,10 +1,15 @@
+@@ -1,10 +1,16 @@
  import * as ADNotations from "@antimatter-dimensions/notations";
  
 +import { repairAtlasMemory } from "@/own-game/atlas-memory-health.mjs";
@@ -38378,10 +38601,11 @@ index c2a32a946c6ff5af8705940ca46f897230905082..fed64bb754cac5e85ebde9e86aa28a69
  
  import { deepmergeAll } from "@/utility/deepmerge";
 +import { normalizeYggCore } from "@/own-game/ygg/core-state.mjs";
++import { migrateYggResearch } from "@/own-game/ygg/research-state.mjs";
  
  export const BACKUP_SLOT_TYPE = {
    ONLINE: 0,
-@@ -89,15 +94,15 @@ export const GameStorage = {
+@@ -89,15 +95,15 @@ export const GameStorage = {
    },
  
    get localStorageKey() {
@@ -38400,7 +38624,7 @@ index c2a32a946c6ff5af8705940ca46f897230905082..fed64bb754cac5e85ebde9e86aa28a69
    },
  
    load() {
-@@ -132,7 +137,7 @@ export const GameStorage = {
+@@ -132,7 +138,7 @@ export const GameStorage = {
  
      this.saves = root.saves;
      this.currentSlot = root.current;
@@ -38409,7 +38633,7 @@ index c2a32a946c6ff5af8705940ca46f897230905082..fed64bb754cac5e85ebde9e86aa28a69
      this.loadBackupTimes();
      this.backupOfflineSlots();
    },
-@@ -423,13 +428,27 @@ export const GameStorage = {
+@@ -423,13 +429,27 @@ export const GameStorage = {
    loadPlayerObject(playerObject) {
      this.saved = 0;
  
@@ -38438,7 +38662,7 @@ index c2a32a946c6ff5af8705940ca46f897230905082..fed64bb754cac5e85ebde9e86aa28a69
        player.records.gameCreatedTime = Date.now();
        player.lastUpdate = Date.now();
        if (DEV) {
-@@ -461,6 +480,9 @@ export const GameStorage = {
+@@ -461,6 +481,9 @@ export const GameStorage = {
        player = migrations.patchPostReality(player);
      }
  
@@ -38448,7 +38672,7 @@ index c2a32a946c6ff5af8705940ca46f897230905082..fed64bb754cac5e85ebde9e86aa28a69
      this.saves[this.currentSlot] = player;
      this.lastUpdateOnLoad = player.lastUpdate;
  
-@@ -482,6 +504,26 @@ export const GameStorage = {
+@@ -482,6 +505,28 @@ export const GameStorage = {
      Theme.set(Theme.currentName());
      Glyphs.unseen = [];
      Glyphs.unequipped = [];
@@ -38472,6 +38696,8 @@ index c2a32a946c6ff5af8705940ca46f897230905082..fed64bb754cac5e85ebde9e86aa28a69
 +      for (const key of ["bigCrunch", "eternity", "dilation", "reality"]) player.options.animations[key] = false;
 +      player.options.quietResetsV1 = true;
 +    }
++    // Yggdrasil state: each part repairs its own keys (old saves get the defaults).
++    migrateYggResearch(player);
      Notations.find(player.options.notation).setAsCurrent(true);
      ADNotations.Settings.exponentCommas.min = 10 ** player.options.notationDigits.comma;
      ADNotations.Settings.exponentCommas.max = 10 ** player.options.notationDigits.notation;
@@ -38560,10 +38786,11 @@ index 61c1dfeb1de44261efc478662d8c093209ca130f..c12faf730c0549e8e5945289fc53517a
    el: "#ui",
 diff --git a/src/escape-review.js b/src/escape-review.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..87145813aafdd5bc1ac54ffeaadc5f222199f5c5
+index 0000000000000000000000000000000000000000..8a4da02dd5d3eecbf8c46e27b8b8d1faf7e5fe85
 --- /dev/null
 +++ b/src/escape-review.js
-@@ -0,0 +1,256 @@
+@@ -0,0 +1,268 @@
++import { isYggdrasilReview } from "./continuation";
 +import { repairAtlasMemory } from "./own-game/atlas-memory-health.mjs";
 +
 +// A fresh, separate slot representing one completed standard escape, with no late-game currency.
@@ -38701,6 +38928,17 @@ index 0000000000000000000000000000000000000000..87145813aafdd5bc1ac54ffeaadc5f22
 +  state.yggdrasil.unlocked = true;
 +}
 +
++// Review lane control "검토용: 기록 복원": puts the Armageddon records back to an e9e15 loop (YG >= 1) so the owner can play
++// several Yggdrasil loops in a row. Refused outside ?review=yggdrasil, so it never reaches normal play.
++export function restoreYggdrasilReviewRecords(state) {
++  if (!isYggdrasilReview || state?.yggdrasil?.unlocked !== true) return false;
++  const records = state.celestials.pelle.records;
++  records.totalAntimatter = Decimal.max(records.totalAntimatter, Decimal.pow10(9e15));
++  records.totalInfinityPoints = Decimal.max(records.totalInfinityPoints, Decimal.pow10(3.2e13));
++  records.totalEternityPoints = Decimal.max(records.totalEternityPoints, Decimal.pow10(8.9e10));
++  return true;
++}
++
 +// Separate owner-only save: everything before Armageddon completed, Armageddon not entered (Pelle unlocked,
 +// not doomed). Lists come from the engine's own data (achievements, upgrades, perks, celestial unlocks), so the
 +// preset follows the engine instead of hand-typed bit masks. Glyphs, alchemy caps and autobuyer defaults need
@@ -38821,7 +39059,7 @@ index 0000000000000000000000000000000000000000..87145813aafdd5bc1ac54ffeaadc5f22
 +  Laitela.setContinuum(true);
 +}
 diff --git a/src/game.js b/src/game.js
-index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d6a7b42da30c457a8a198ea64015d1e46a17d7c3 100644
+index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..787879dc7abaeccad143959ed210d3eb9df82ce3 100644
 --- a/src/game.js
 +++ b/src/game.js
 @@ -1,3 +1,4 @@
@@ -38829,7 +39067,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d6a7b42da30c457a8a198ea64015d1e4
  import TWEEN from "tween.js";
  
  import { ElectronRuntime, SteamRuntime } from "@/steam";
-@@ -9,7 +10,11 @@ import { SpeedrunMilestones } from "./core/speedrun";
+@@ -9,7 +10,13 @@ import { SpeedrunMilestones } from "./core/speedrun";
  import { Cloud } from "./core/storage";
  import { supportedBrowsers } from "./supported-browsers";
  
@@ -38839,10 +39077,12 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d6a7b42da30c457a8a198ea64015d1e4
 +import { yggTick } from "./own-game/ygg/core.mjs";
 +import { yggRestriction, yggTimes } from "./own-game/ygg/effects.mjs";
 +import { yggPrestigeGain } from "./own-game/ygg/hooks.mjs";
++import { tickYggCircuit } from "@/own-game/ygg/circuit-tick.mjs";
++import "@/own-game/ygg/wire.mjs";
  
  if (GlobalErrorHandler.handled) {
    throw new Error("Initialization failed");
-@@ -93,9 +98,9 @@ export function gainedInfinityPoints() {
+@@ -93,9 +100,9 @@ export function gainedInfinityPoints() {
      TimeStudy(111)
    );
    if (Pelle.isDisabled("IPMults")) {
@@ -38854,7 +39094,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d6a7b42da30c457a8a198ea64015d1e4
        .floor();
    }
    let ip = player.break
-@@ -115,6 +120,7 @@ export function gainedInfinityPoints() {
+@@ -115,6 +122,7 @@ export function gainedInfinityPoints() {
    if (GlyphAlteration.isAdded("infinity")) {
      ip = ip.pow(getSecondaryGlyphEffect("infinityIP"));
    }
@@ -38862,7 +39102,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d6a7b42da30c457a8a198ea64015d1e4
  
    return ip.floor();
  }
-@@ -149,6 +155,7 @@ export function gainedEternityPoints() {
+@@ -149,6 +157,7 @@ export function gainedEternityPoints() {
    if (GlyphAlteration.isAdded("time")) {
      ep = ep.pow(getSecondaryGlyphEffect("timeEP"));
    }
@@ -38870,7 +39110,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d6a7b42da30c457a8a198ea64015d1e4
  
    return ep.floor();
  }
-@@ -318,7 +325,7 @@ export function getGameSpeedupFactor(effectsToConsider, blackHolesActiveOverride
+@@ -318,7 +327,7 @@ export function getGameSpeedupFactor(effectsToConsider, blackHolesActiveOverride
  
    if (effects.includes(GAME_SPEED_EFFECT.FIXED_SPEED)) {
      if (EternityChallenge(12).isRunning) {
@@ -38879,7 +39119,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d6a7b42da30c457a8a198ea64015d1e4
      }
    }
  
-@@ -356,6 +363,7 @@ export function getGameSpeedupFactor(effectsToConsider, blackHolesActiveOverride
+@@ -356,6 +365,7 @@ export function getGameSpeedupFactor(effectsToConsider, blackHolesActiveOverride
    // These effects should always be active, but need to be disabled during offline black hole simulations because
    // otherwise it gets applied twice
    if (effects.includes(GAME_SPEED_EFFECT.NERFS)) {
@@ -38887,7 +39127,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d6a7b42da30c457a8a198ea64015d1e4
      if (Effarig.isRunning) {
        factor = Effarig.multiplier(factor).toNumber();
      } else if (Laitela.isRunning) {
-@@ -366,12 +374,13 @@ export function getGameSpeedupFactor(effectsToConsider, blackHolesActiveOverride
+@@ -366,12 +376,13 @@ export function getGameSpeedupFactor(effectsToConsider, blackHolesActiveOverride
  
  
    factor *= PelleUpgrade.timeSpeedMult.effectValue.toNumber();
@@ -38902,7 +39142,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d6a7b42da30c457a8a198ea64015d1e4
  }
  
  export function getGameSpeedupForDisplay() {
-@@ -454,7 +463,11 @@ export function gameLoop(passDiff, options = {}) {
+@@ -454,7 +465,11 @@ export function gameLoop(passDiff, options = {}) {
    }
  
    // Run all the functions which only depend on real time and not game time, skipping the rest of the loop if needed
@@ -38915,7 +39155,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d6a7b42da30c457a8a198ea64015d1e4
  
    // Ra-Nameless auto-release stored time (once every 5 ticks)
    if (Enslaved.isAutoReleasing) {
-@@ -555,7 +568,7 @@ export function gameLoop(passDiff, options = {}) {
+@@ -555,7 +570,7 @@ export function gameLoop(passDiff, options = {}) {
  
    const uncountabilityGain = AlchemyResource.uncountability.effectValue * Time.unscaledDeltaTime.totalSeconds;
    Currency.realities.add(uncountabilityGain);
@@ -38924,7 +39164,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d6a7b42da30c457a8a198ea64015d1e4
  
    if (Perk.autocompleteEC1.canBeApplied) player.reality.lastAutoEC += realDiff;
  
-@@ -570,6 +583,16 @@ export function gameLoop(passDiff, options = {}) {
+@@ -570,6 +585,16 @@ export function gameLoop(passDiff, options = {}) {
    player.totalTickGained += gain;
  
    updatePrestigeRates();
@@ -38941,7 +39181,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d6a7b42da30c457a8a198ea64015d1e4
    tryCompleteInfinityChallenges();
  
    EternityChallenges.autoComplete.tick();
-@@ -577,11 +600,11 @@ export function gameLoop(passDiff, options = {}) {
+@@ -577,11 +602,11 @@ export function gameLoop(passDiff, options = {}) {
    replicantiLoop(diff);
  
    if (PlayerProgress.dilationUnlocked()) {
@@ -38955,7 +39195,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d6a7b42da30c457a8a198ea64015d1e4
    InfinityDimensions.tryAutoUnlock();
  
    BlackHoles.updatePhases(blackHoleDiff);
-@@ -604,7 +627,11 @@ export function gameLoop(passDiff, options = {}) {
+@@ -604,7 +629,11 @@ export function gameLoop(passDiff, options = {}) {
    // dilation, but the TP gain function is also coded to behave differently if it's active
    const teresa1 = player.dilation.active && Ra.unlocks.autoTP.canBeApplied;
    const teresa25 = !isInCelestialReality() && Ra.unlocks.unlockDilationStartingTP.canBeApplied;
@@ -38968,7 +39208,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d6a7b42da30c457a8a198ea64015d1e4
  
    if (Enslaved.canTickHintTimer) {
      player.celestials.enslaved.hintUnlockProgress += Enslaved.isRunning ? realDiff : (realDiff * 0.4);
-@@ -619,7 +646,10 @@ export function gameLoop(passDiff, options = {}) {
+@@ -619,8 +648,12 @@ export function gameLoop(passDiff, options = {}) {
    V.checkForUnlocks();
    AutomatorBackend.update(realDiff);
    Pelle.gameLoop(realDiff);
@@ -38977,9 +39217,11 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d6a7b42da30c457a8a198ea64015d1e4
    GalaxyGenerator.loop(realDiff);
 +  productionMeter.add("galaxy", GalaxyGenerator.generatedGalaxies - beforeGalaxies);
    GameEnd.gameLoop(realDiff);
++  tickYggCircuit(realDiff, passDiff !== undefined);
  
    if (!Enslaved.canAmplify) {
-@@ -639,6 +669,7 @@ export function gameLoop(passDiff, options = {}) {
+     Enslaved.boostReality = false;
+@@ -639,6 +672,7 @@ export function gameLoop(passDiff, options = {}) {
      }
    }
  
@@ -38987,7 +39229,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d6a7b42da30c457a8a198ea64015d1e4
    EventHub.dispatch(GAME_EVENT.GAME_TICK_AFTER);
    GameUI.update();
    player.lastUpdate = thisUpdate;
-@@ -666,7 +697,7 @@ function updatePrestigeRates() {
+@@ -666,7 +700,7 @@ function updatePrestigeRates() {
  }
  
  function passivePrestigeGen() {
@@ -38996,7 +39238,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d6a7b42da30c457a8a198ea64015d1e4
    if (RealityUpgrade(14).isBought) {
      eternitiedGain = DC.D1.timesEffectsOf(
        Achievement(113),
-@@ -808,10 +839,10 @@ function laitelaBeatText(disabledDim) {
+@@ -808,10 +842,10 @@ function laitelaBeatText(disabledDim) {
  
  // This gives IP/EP/RM from the respective upgrades that reward the prestige currencies continuously
  function applyAutoprestige(diff) {
@@ -39009,7 +39251,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d6a7b42da30c457a8a198ea64015d1e4
        .times(getGameSpeedupFactor() * diff / 1000).timesEffectOf(Ra.unlocks.continuousTTBoost.effects.autoPrestige));
    }
  
-@@ -819,17 +850,17 @@ function applyAutoprestige(diff) {
+@@ -819,17 +853,17 @@ function applyAutoprestige(diff) {
      const addedRM = MachineHandler.gainedRealityMachines
        .timesEffectsOf(InfinityUpgrade.ipGen.chargedEffect)
        .times(diff / 1000);
@@ -39030,7 +39272,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d6a7b42da30c457a8a198ea64015d1e4
  }
  
  function updateTachyonGalaxies() {
-@@ -873,7 +904,7 @@ export function getTTPerSecond() {
+@@ -873,7 +907,7 @@ export function getTTPerSecond() {
      finalTT = finalTT.pow(SingularityMilestone.theoremPowerFromSingularities.effectOrDefault(1));
    }
  
@@ -39039,7 +39281,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d6a7b42da30c457a8a198ea64015d1e4
  }
  
  // eslint-disable-next-line no-unused-vars
-@@ -1084,17 +1115,41 @@ export function browserCheck() {
+@@ -1084,17 +1118,41 @@ export function browserCheck() {
  
  export function init() {
    // eslint-disable-next-line no-console
@@ -42011,12 +42253,821 @@ index 0000000000000000000000000000000000000000..f26de0feb38d70228d84dad806b93cd6
 +  observatory: "teresa", archive: "enslaved", verification: "v", memory: "ra",
 +  mutation: "effarig", unstable: "laitela", instability: "laitela", collapse: "pelle",
 +});
+diff --git a/src/own-game/ygg/actions.mjs b/src/own-game/ygg/actions.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..1c64ad987adee8f79ff714a8f70eca4fe08f3935
+--- /dev/null
++++ b/src/own-game/ygg/actions.mjs
+@@ -0,0 +1,174 @@
++// Adapter between the root circuit / research and the rest of the game.
++// Engine actions call the engine's public objects (Pelle, PelleRifts, GalaxyGeneratorUpgrades, Currency) the same
++// way the engine's own buttons do. CORE actions go through `core`: CORE registers its functions with
++// provideYggCore({ ... }) at merge. Until then each one falls back to reading the shared state contract
++// (player.yggdrasil) or is a safe no-op stub (marked TODO(core)).
++import { defaultKnobs, YGGDRASIL_SECTIONS } from "./data.mjs";
++
++export const PANEL_IDS = ["world", "cinis", "germen", "radix", "ramus", "arbor"];
++// Circuit select choices (data.mjs) to ids.
++export const PANEL_BY_LABEL = Object.freeze({
++  세계수: "world", Cinis: "cinis", Germen: "germen", Radix: "radix", Ramus: "ramus", "Arbor Mundi": "arbor",
++});
++export const RIFT_BY_LABEL = Object.freeze({ 허공: "vacuum", 부식: "decay", 혼탁: "chaos", 재귀: "recursion", 모순: "paradox" });
++export const GENERATOR_BY_LABEL = Object.freeze({
++  "기본 생성": "additive", 배율: "multiplicative", "파괴력 배율": "antimatterMult", "EX 배율": "IPMult", "BP 배율": "EPMult",
++});
++const GENERATOR_ALL = ["additive", "multiplicative", "antimatterMult", "IPMult", "EPMult"];
++const MAX_BUY_LOOPS = 1000;
++
++const D = value => (value instanceof Decimal ? value : new Decimal(value ?? 0));
++const ygg = () => globalThis.player?.yggdrasil;
++const sectionOf = id => YGGDRASIL_SECTIONS.find(section => section.id === id);
++
++// ---- CORE functions (fallbacks read the shared state contract) ----
++const fallback = {
++  knobs: () => defaultKnobs(150),
++  // Panel resource held (world = YG).
++  panelAmount: id => D(id === "world" ? ygg()?.yg : ygg()?.panels?.[id]?.amount),
++  setPanelAmount(id, value) {
++    const state = ygg();
++    if (!state) return;
++    const holder = id === "world" ? state : state.panels?.[id];
++    if (!holder) return;
++    const key = id === "world" ? "yg" : "amount";
++    holder[key] = typeof holder[key] === "number" ? value.toNumber() : value;
++  },
++  // TODO(core): panel open state is not in the contract; this reads `open`/`unlocked` if CORE adds either.
++  isPanelOpen(id) {
++    if (id === "world" || id === "cinis") return true;
++    const panel = ygg()?.panels?.[id];
++    return panel?.open === true || panel?.unlocked === true;
++  },
++  upgradeLevel(id) {
++    const panel = String(id).split("-")[0];
++    const levels = panel === "world" ? ygg()?.main?.upgrades : ygg()?.panels?.[panel]?.upgrades;
++    return Number(levels?.[id] ?? 0) || 0;
++  },
++  hasMilestone(panel, n) {
++    const list = panel === "world" ? ygg()?.main?.milestones : ygg()?.panels?.[panel]?.milestones;
++    return Array.isArray(list) && list.includes(n);
++  },
++  loops: () => Number(ygg()?.loops ?? 0) || 0,
++  // Real time of this loop and of the last finished loop, in seconds (the contract stores ms, as AD records do).
++  loopSeconds: () => (Number(ygg()?.thisLoopTime ?? 0) || 0) / 1000,
++  lastLoopSeconds: () => (Number(ygg()?.lastLoopTime ?? ygg()?.bestLoopTime ?? 0) || 0) / 1000,
++  branchStage: () => Number(ygg()?.panels?.ramus?.device?.stage ?? 0) || 0,
++  trialActive: () => Boolean(ygg()?.activeTrial),
++  // TODO(core): stubs. Each returns a safe value and changes nothing.
++  ygGain: () => new Decimal(0),
++  canYggReset: () => false,
++  yggReset: () => false,
++  canBuyAnyUpgrade: () => false,
++  buyCheapestUpgrade: () => false,
++  buyMaxRepeatables: () => false,
++  setBurial: () => false,
++  trialRunning: () => false,
++};
++// The names CORE must provide (the report lists them too).
++export const CORE_STUBS = ["ygGain", "canYggReset", "yggReset", "canBuyAnyUpgrade", "buyCheapestUpgrade",
++  "buyMaxRepeatables", "setBurial", "trialRunning", "isPanelOpen", "trialActive"];
++
++const provided = {};
++export function provideYggCore(functions) {
++  for (const [name, fn] of Object.entries(functions)) if (typeof fn === "function") provided[name] = fn;
++}
++export const core = new Proxy({}, {
++  get: (_, name) => provided[name] ?? fallback[name],
++});
++
++// ---- Engine reads ----
++const engine = () => globalThis;
++export function antimatterExponent() {
++  const value = engine().Currency?.antimatter?.value ?? engine().player?.antimatter;
++  return value ? D(D(value).max(1).log10()) : new Decimal(0);
++}
++
++// Sense block resource values (data.mjs resourceChoices). Antimatter compares by exponent.
++export function readResource(label) {
++  const { Currency, player } = engine();
++  const pelle = player?.celestials?.pelle;
++  switch (label) {
++    case "파괴력 지수": return antimatterExponent();
++    case "EX": return D(Currency?.infinityPoints?.value);
++    case "BP": return D(Currency?.eternityPoints?.value);
++    case "잔해": return D(pelle?.remnants);
++    case "현실 파편": return D(pelle?.realityShards);
++    case "YG 획득량": return D(core.ygGain());
++    case "CN": return core.panelAmount("cinis");
++    case "GM": return core.panelAmount("germen");
++    case "RX": return core.panelAmount("radix");
++    case "RU": return core.panelAmount("ramus");
++    case "MD": return core.panelAmount("arbor");
++    default: return new Decimal(0);
++  }
++}
++
++export function riftPercent(label) {
++  const rift = engine().PelleRifts?.[RIFT_BY_LABEL[label]];
++  return rift ? Number(rift.percentage) * 100 || 0 : 0;
++}
++
++export function generatorStage() {
++  return Number(engine().player?.celestials?.pelle?.galaxyGenerator?.phase ?? 0) || 0;
++}
++
++// ---- Engine actions (each mirrors the engine's own button) ----
++export const engineActions = {
++  armageddon() {
++    const { Pelle } = engine();
++    if (!Pelle?.isDoomed || !Pelle.canArmageddon) return false;
++    Pelle.armageddon(true);
++    return true;
++  },
++  // Rift buttons: PelleRiftBar.toggle (not after max or once the generator is open), 2 active at most (rifts.js:138).
++  setRift(label, on, order = []) {
++    const { PelleRifts, Pelle } = engine();
++    const rift = PelleRifts?.[RIFT_BY_LABEL[label]];
++    if (!rift || !Pelle?.isDoomed || !rift.canBeApplied || rift.isMaxed || Pelle.hasGalaxyGenerator) return false;
++    if (rift.isActive === on) return false;
++    if (on && PelleRifts.all.filter(r => r.isActive).length >= 2) return false;
++    rift.toggle();
++    const key = RIFT_BY_LABEL[label];
++    const index = order.indexOf(key);
++    if (index >= 0) order.splice(index, 1);
++    if (on) order.push(key);
++    return rift.isActive === on;
++  },
++  // Switch: turn off the rift turned on first (circuit order first, then engine order) and turn the chosen one on.
++  switchRift(label, order = []) {
++    const { PelleRifts } = engine();
++    if (!PelleRifts) return false;
++    const target = RIFT_BY_LABEL[label];
++    const active = PelleRifts.all.filter(r => r.isActive).map(r => r.config.key);
++    if (active.includes(target)) return false;
++    const oldest = order.find(key => active.includes(key)) ?? active[0];
++    if (oldest) {
++      const name = Object.keys(RIFT_BY_LABEL).find(n => RIFT_BY_LABEL[n] === oldest);
++      engineActions.setRift(name, false, order);
++    }
++    return engineActions.setRift(label, true, order);
++  },
++  // Galaxy generator upgrades: buy as many as affordable (each purchase() is the engine button).
++  buyGenerator(label) {
++    const { GalaxyGeneratorUpgrades, Pelle } = engine();
++    if (!GalaxyGeneratorUpgrades || !Pelle?.hasGalaxyGenerator) return false;
++    const ids = label === "전부" ? GENERATOR_ALL : [GENERATOR_BY_LABEL[label]].filter(Boolean);
++    let bought = 0;
++    for (const id of ids) {
++      const upgrade = GalaxyGeneratorUpgrades[id];
++      for (let i = 0; upgrade && i < MAX_BUY_LOOPS && upgrade.canBeBought; i++) {
++        if (upgrade.purchase() === false) break;
++        bought++;
++      }
++    }
++    return bought > 0;
++  },
++  notify(text) {
++    engine().GameUI?.notify?.info?.(`뿌리 회로: ${text}`);
++    return true;
++  },
++};
++
++export const panelOf = label => PANEL_BY_LABEL[label] ?? "world";
++export const sectionById = sectionOf;
+diff --git a/src/own-game/ygg/amount.mjs b/src/own-game/ygg/amount.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ca2c9eb6b2c314962f0a59e8c86684d09401dc50
+--- /dev/null
++++ b/src/own-game/ygg/amount.mjs
+@@ -0,0 +1,82 @@
++// Block amounts (circuit thresholds) over the full design range: plain "1234", scientific "9e15", nested "e1e20"
++// or "1e1e20". Settings keep the normalized text, so values the number library cannot hold yet (above e9e15 before
++// the break_eternity swap) are stored losslessly and compared in log space. Only the Decimal API is used.
++
++const PLAIN = /^(\d+(?:\.\d*)?|\.\d+)(?:e([+-]?\d+(?:\.\d+)?))?$/u;
++const NESTED = /^(\d+(?:\.\d*)?|\.\d+)?e(\d+(?:\.\d*)?(?:e[+-]?\d+)?)$/u;
++
++const logNumber = value => (typeof value === "number" ? value : Number(value?.toNumber?.() ?? value));
++const close = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b));
++
++// A Decimal for the value when the current library holds it exactly enough; null otherwise.
++function decimalFor(text, mantissa, log10) {
++  const attempts = [() => new Decimal(text), () => Decimal.pow(10, log10 - Math.log10(mantissa)).times(mantissa)];
++  for (const attempt of attempts) {
++    try {
++      const value = attempt();
++      const log = logNumber(value.log10());
++      // The library reports values past its range as Infinity / NaN (break_infinity above e9e15).
++      if (/inf|nan/iu.test(value.toString())) continue;
++      if (Number.isFinite(log) && close(log, log10)) return value;
++    } catch { /* the library cannot hold it */ }
++  }
++  return null;
++}
++
++// { text, log10, decimal } or null for unreadable input. Zero has log10 -Infinity and decimal 0.
++export function parseAmount(input) {
++  const text = String(input ?? "").trim().toLowerCase().replace(/[\s,_+]/gu, "");
++  if (!text) return null;
++  let mantissa;
++  let exponent;
++  const plain = PLAIN.exec(text);
++  const nested = plain ? null : NESTED.exec(text);
++  if (plain) {
++    mantissa = Number(plain[1]);
++    exponent = Number(plain[2] ?? 0);
++  } else if (nested) {
++    mantissa = nested[1] === undefined ? 1 : Number(nested[1]);
++    exponent = Number(nested[2]);
++  } else return null;
++  if (mantissa === 0) return { text: "0", log10: -Infinity, decimal: new Decimal(0), mantissa: 0, exponent: 0 };
++  // Mantissa 1 <= m < 10 kept apart: at exponents like 1e20 a double log10 cannot hold the mantissa.
++  const shift = Math.floor(Math.log10(mantissa));
++  mantissa /= 10 ** shift;
++  exponent += shift;
++  const log10 = exponent + Math.log10(mantissa);
++  if (!Number.isFinite(log10)) return null;
++  return { text, log10, mantissa, exponent, decimal: decimalFor(text, mantissa, log10) };
++}
++
++export const amountLog10 = setting => parseAmount(setting)?.log10 ?? -Infinity;
++
++// value (number or Decimal) >= threshold setting. Exact Decimal comparison when both fit, log space otherwise.
++export function meetsAmount(value, setting) {
++  const threshold = typeof setting === "object" && setting?.log10 !== undefined ? setting : parseAmount(setting);
++  if (!threshold) return false;
++  const decimal = value instanceof Decimal ? value : new Decimal(value ?? 0);
++  if (threshold.decimal) return decimal.gte(threshold.decimal);
++  if (decimal.lte(0)) return false;
++  return logNumber(decimal.log10()) >= threshold.log10;
++}
++
++// Clamps to [min, max] (max null = no upper limit) and returns the text to store, or null if unreadable.
++export function clampAmount(input, min = 0, max = null) {
++  const parsed = parseAmount(input);
++  if (!parsed) return null;
++  if (min !== null && parsed.log10 < (min > 0 ? Math.log10(min) : -Infinity)) return String(min);
++  if (max !== null && max !== undefined && parsed.log10 > Math.log10(max)) return String(max);
++  if (min !== null && min > 0 && parsed.decimal && parsed.decimal.lt(min)) return String(min);
++  if (max !== null && max !== undefined && parsed.decimal && parsed.decimal.gt(max)) return String(max);
++  return parsed.text;
++}
++
++// The game's notation: format() for values the library holds, nested e ("e1.00e20") above that.
++export function formatAmount(setting) {
++  const parsed = parseAmount(setting);
++  if (!parsed) return String(setting ?? "");
++  const show = typeof format === "function" ? value => format(value, 2, 0) : value => String(value);
++  if (parsed.decimal) return show(parsed.decimal);
++  const head = parsed.mantissa.toFixed(2) === "1.00" ? "" : parsed.mantissa.toFixed(2);
++  return `${head}e${show(Math.floor(parsed.exponent))}`;
++}
+diff --git a/src/own-game/ygg/circuit-session.mjs b/src/own-game/ygg/circuit-session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..4c8d12777db819f35573c2bbdf9103ada7be02bf
+--- /dev/null
++++ b/src/own-game/ygg/circuit-session.mjs
+@@ -0,0 +1,22 @@
++// Per-app-session circuit values (never saved): offline accounting, the "app opened" step, record pulses.
++// markCircuitLoad runs from the load migration, before the engine simulates the offline time.
++export const circuitSession = {
++  accumulator: 0,
++  offlineSteps: 0,
++  offlineSeconds: 0,
++  offlineResets: 0,
++  // Offline time at the last load (seconds) and whether the "app opened" step is still to come.
++  lastOfflineSeconds: 0,
++  reopenPending: false,
++  reopenUntil: -1,
++  personalBestUntil: {},
++  loads: 0,
++};
++
++export function markCircuitLoad(offlineMs) {
++  Object.assign(circuitSession, {
++    accumulator: 0, offlineSteps: 0, offlineSeconds: 0, offlineResets: 0,
++    lastOfflineSeconds: Math.max(0, Number(offlineMs) || 0) / 1000,
++    reopenPending: true, reopenUntil: -1, personalBestUntil: {}, loads: circuitSession.loads + 1,
++  });
++}
+diff --git a/src/own-game/ygg/circuit-tick.mjs b/src/own-game/ygg/circuit-tick.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..8566315803b574dfc03b67c1bc421e1040f09744
+--- /dev/null
++++ b/src/own-game/ygg/circuit-tick.mjs
+@@ -0,0 +1,87 @@
++// Connects the circuit evaluator to the game: the environment it reads and acts through, and the game tick.
++// gameLoop calls tickYggCircuit(realDiff, simulated) once per tick; `simulated` is true while the engine
++// simulates offline time (simulateTime passes its own diff), so the offline rules apply.
++import { core, engineActions, generatorStage, panelOf, readResource, riftPercent } from "./actions.mjs";
++import { advanceCircuit, createRuntime, OFFLINE_RESETS_PER_HOUR, SUBSTEPS } from "./circuit.mjs";
++import { circuitSession as session } from "./circuit-session.mjs";
++import { YGGDRASIL_CIRCUIT } from "./data.mjs";
++import { isBlockUnlocked, isCircuitOpen, ownsResearch, requestRespec } from "./research.mjs";
++
++const runtime = createRuntime();
++const BURY_TARGET = { "EX·BP 모두": "both", EX: "EX", BP: "BP" };
++const RECORD_LABEL = { loopTime: "최고 바퀴 시간", yg: "최고 YG 획득", antimatter: "최고 파괴력 지수" };
++const TRIAL_KIND = { 시련: "trial", "패널 도전": "challenge", "둘 다": "both" };
++
++function act(type, options = {}) {
++  const circuit = globalThis.player.yggdrasil.circuit;
++  switch (type) {
++    case "armageddon": return engineActions.armageddon();
++    case "ygg-reset": {
++      if (environment.offline) {
++        const hours = Math.max(1, Math.ceil(session.offlineSeconds / 3600));
++        if (session.offlineResets >= OFFLINE_RESETS_PER_HOUR * hours) return false;
++      }
++      if (!core.canYggReset()) return false;
++      const done = core.yggReset({ byCircuit: true, blocks: options.blocks }) !== false;
++      if (done && environment.offline) session.offlineResets++;
++      return done;
++    }
++    case "fill-rift": return engineActions.setRift(options.rift, options.on, circuit.riftOrder);
++    case "switch-rift": return engineActions.switchRift(options.rift, circuit.riftOrder);
++    case "buy": return core.buyCheapestUpgrade(options.panel) !== false;
++    case "buy-max": return core.buyMaxRepeatables(options.panel) !== false;
++    case "respec": return requestRespec(true);
++    case "generator": return engineActions.buyGenerator(options.target);
++    // ratio in percent (0-85); CORE clamps it to the current maximum burial share.
++    case "bury": return core.setBurial(BURY_TARGET[options.resource] ?? "both", options.ratio) !== false;
++    case "notify": return engineActions.notify(options.text);
++    default: return false;
++  }
++}
++
++export const environment = {
++  offline: false,
++  read: readResource,
++  loopSeconds: () => core.loopSeconds(),
++  ygGain: () => core.ygGain(),
++  riftPercent,
++  generatorStage,
++  hasMilestone: (panel, n) => core.hasMilestone(panel, n),
++  canBuyAnyUpgrade: panel => core.canBuyAnyUpgrade(panel) === true,
++  trialRunning: kind => core.trialRunning(TRIAL_KIND[kind] ?? "both") === true,
++  reopen: () => runtime.substep < session.reopenUntil,
++  offlineSeconds: () => session.lastOfflineSeconds,
++  personalBest: label => runtime.substep < (session.personalBestUntil[label] ?? -1),
++  panelOf,
++  isUnlocked: isBlockUnlocked,
++  owns: ownsResearch,
++  upgradeLevel: id => core.upgradeLevel(id),
++  stepSeconds: () => YGGDRASIL_CIRCUIT.stepSeconds * (ownsResearch("yr-44") ? 0.9 : 1),
++  act,
++};
++
++// CORE calls this when a loop ends with a new record: kind = loopTime | yg | antimatter. The matching
++// personal-best blocks are true for the next step.
++export function circuitPersonalBest(kind) {
++  const label = RECORD_LABEL[kind] ?? kind;
++  session.personalBestUntil[label] = runtime.substep + SUBSTEPS;
++}
++
++export function tickYggCircuit(realDiffMs, simulated) {
++  const circuit = globalThis.player?.yggdrasil?.circuit;
++  if (!circuit || !isCircuitOpen()) return 0;
++  environment.offline = simulated === true;
++  if (runtime.loads !== session.loads) {
++    Object.assign(runtime, createRuntime(), { loads: session.loads });
++  }
++  if (!environment.offline && session.reopenPending) {
++    session.reopenPending = false;
++    session.reopenUntil = runtime.substep + SUBSTEPS;
++  }
++  // The online accumulator restarts after an offline stretch and the reverse (different step lengths).
++  if (session.lastMode !== environment.offline) {
++    session.accumulator = 0;
++    session.lastMode = environment.offline;
++  }
++  return advanceCircuit(circuit, environment, runtime, session, realDiffMs / 1000);
++}
+diff --git a/src/own-game/ygg/circuit.mjs b/src/own-game/ygg/circuit.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..9ad371077712f5abd4bcfb331755e9d2bfa9139b
+--- /dev/null
++++ b/src/own-game/ygg/circuit.mjs
+@@ -0,0 +1,414 @@
++// Root circuit runtime: a deterministic, bounded evaluator for the 43 blocks (design section 13).
++// AD pattern: the automator runs one command per fixed interval (automator-backend.js:453, :741-743).
++//
++// Model
++// - Time runs in substeps of 1/6 step (step = 1 s, -10% with research yr-44). A block is evaluated once every
++//   6 substeps (once per step), every 3 next to a 키니스 파편 block (0.5 step), every 2 with a 문디 핵 block too.
++// - Outputs: sense, judge and record blocks hold a level (true = 1, false = 0, or a number). Flow blocks send
++//   pulses: a pulse is delivered once into the receiver's inbox and read at the receiver's next evaluation.
++// - Act blocks run once on each false -> true change of a level input and once per received pulse.
++// - Order: links are followed in topological order, ties broken left column first (then row, then id). In a
++//   cycle the first block reads the other's value from its previous evaluation, so each link carries at most one
++//   value per substep and a cycle can never loop within a step.
++// - Bounds: at most MAX_ONLINE_SUBSTEPS per game tick (extra time is dropped), every queue and counter capped,
++//   at most MAX_RUNS_PER_EVAL executions per act block evaluation.
++// - Offline (design section 17): one evaluation per 10 s of offline time, at most 8640 steps per absence, and
++//   at most 6 Yggdrasil resets per offline hour.
++import { meetsAmount, parseAmount } from "./amount.mjs";
++import { YGGDRASIL_CIRCUIT } from "./data.mjs";
++
++export const SUBSTEPS = 6;
++export const MAX_ONLINE_SUBSTEPS = SUBSTEPS * 30;
++export const OFFLINE_STEP_SECONDS = 10;
++export const MAX_OFFLINE_STEPS = 8640;
++export const MAX_OFFLINE_STEPS_PER_TICK = 100;
++export const OFFLINE_RESETS_PER_HOUR = 6;
++const MAX_RUNS_PER_EVAL = 8;
++const MAX_QUEUE = 16;
++const MAX_PENDING = 10000;
++const MAX_INBOX = 64;
++const NOTIFY_GAP = 10;
++
++const TYPES = new Map(YGGDRASIL_CIRCUIT.categories.flatMap(category => category.blocks.map(block => [block.id, block])));
++const BASE_BOOSTS = ["ember", "sap", "nutrient", "growth-ring", "seed"];
++const NUMERIC_SOURCES = new Set(["larger", "remember", "count", "record"]);
++const NO_OUTPUT = new Set(["notify"]);
++const familyOf = type => TYPES.get(type)?.family;
++const isBoost = type => familyOf(type) === "boost";
++const isPulseSource = type => familyOf(type) === "flow";
++const hasOutput = type => !isBoost(type) && familyOf(type) !== "action" && !NO_OUTPUT.has(type);
++const order = (a, b) => a.column - b.column || a.row - b.row || a.id - b.id;
++const D = value => (value instanceof Decimal ? value : new Decimal(value ?? 0));
++const truthyLevel = value => (value instanceof Decimal ? value.neq(0) : Boolean(value));
++const settingOf = (block, id) => block.settings?.[id] ?? TYPES.get(block.type)?.parameters.find(p => p.id === id)?.initial;
++// Bounded parameters (seconds, %, counts) are numbers clamped to their range. Unbounded amounts (max null) keep
++// their text and are compared with meetsAmount (full design range, log space above the library's limit).
++const numberSetting = (block, id = "amount") => {
++  const parameter = TYPES.get(block.type)?.parameters.find(p => p.id === id);
++  const value = Number(settingOf(block, id));
++  if (!Number.isFinite(value)) return parameter?.initial ?? 0;
++  if (!parameter) return value;
++  return Math.min(parameter.max ?? Infinity, Math.max(parameter.min, value));
++};
++const amountSetting = block => parseAmount(settingOf(block, "amount")) ?? parseAmount(TYPES.get(block.type)?.parameters
++  .find(p => p.id === "amount")?.initial);
++
++// ---- Board size and block cap (design section 13 growth) ----
++export function circuitLimits(env) {
++  let side = YGGDRASIL_CIRCUIT.columns;
++  let limit = YGGDRASIL_CIRCUIT.limit;
++  for (const growth of YGGDRASIL_CIRCUIT.growth) {
++    if (!growthMet(growth.source, env)) continue;
++    side += growth.side;
++    limit += growth.limit;
++  }
++  side = Math.min(side, YGGDRASIL_CIRCUIT.max.columns);
++  return { columns: side, rows: side, limit: Math.min(limit, YGGDRASIL_CIRCUIT.max.limit) };
++}
++function growthMet(source, env) {
++  const milestone = /^(\w+) milestone (\d+)$/u.exec(source);
++  if (milestone) return env.hasMilestone(milestone[1], Number(milestone[2]));
++  if (source.startsWith("yr-")) return env.owns(source);
++  return env.upgradeLevel(source) > 0;
++}
++
++export const linkCap = (type, boost = {}) =>
++  (type === "sequence" ? boost.sequenceOutputs ?? 4 : type === "parallel" ? 2 : hasOutput(type) ? 1 : 0);
++
++// ---- Plan: which blocks run, their boosts, links and evaluation order ----
++export function planCircuit(circuit, env) {
++  const limits = circuitLimits(env);
++  const placed = [...circuit.blocks].sort((a, b) => a.id - b.id);
++  const active = [];
++  for (const block of placed) {
++    if (active.length >= limits.limit) break;
++    if (!TYPES.has(block.type) || !env.isUnlocked(block.type)) continue;
++    if (block.column >= limits.columns || block.row >= limits.rows) continue;
++    active.push(block);
++  }
++  const byId = new Map(active.map(block => [block.id, block]));
++  const at = new Map(active.map(block => [`${block.column},${block.row}`, block]));
++  const neighbours = (block, diagonal) => {
++    const list = [];
++    for (let dx = -1; dx <= 1; dx++) {
++      for (let dy = -1; dy <= 1; dy++) {
++        if ((dx === 0 && dy === 0) || (!diagonal && dx !== 0 && dy !== 0)) continue;
++        const other = at.get(`${block.column + dx},${block.row + dy}`);
++        if (other) list.push(other);
++      }
++    }
++    return list.sort(order);
++  };
++  // Effects each cell receives: direct (orthogonal), through a diagonal block (8 cells), through a combine block.
++  const received = new Map(active.map(block => [block.id, new Set()]));
++  for (const source of active) {
++    if (BASE_BOOSTS.includes(source.type)) {
++      for (const other of neighbours(source, false)) received.get(other.id).add(source.type);
++    } else if (source.type === "diagonal") {
++      const relayed = neighbours(source, false).find(other => BASE_BOOSTS.includes(other.type));
++      if (relayed) for (const other of neighbours(source, true)) received.get(other.id).add(relayed.type);
++    } else if (source.type === "combine") {
++      const kinds = [...new Set(neighbours(source, false).filter(other => BASE_BOOSTS.includes(other.type))
++        .map(other => other.type))].slice(0, 2);
++      if (kinds.length === 2) for (const other of neighbours(source, false)) for (const kind of kinds) received.get(other.id).add(kind);
++    }
++  }
++  const amplify = env.owns("yr-46") ? 1.1 : 1;
++  const boosts = new Map(active.map(block => {
++    const kinds = received.get(block.id);
++    const strength = kind => amplify * (kind !== "seed" && kinds.has("seed") ? 1.5 : 1);
++    const boost = { kinds: [...kinds].sort(), period: SUBSTEPS, timeFactor: 1, distance: 3, repeatFactor: 1, sequenceOutputs: 4 };
++    if (kinds.has("ember")) boost.period = Math.max(1, Math.round(SUBSTEPS * 0.5 / strength("ember")));
++    if (kinds.has("sap")) boost.timeFactor = 0.5 / strength("sap");
++    if (kinds.has("nutrient")) boost.distance = Math.floor(5 * strength("nutrient"));
++    if (kinds.has("growth-ring")) {
++      boost.repeatFactor = 2 * strength("growth-ring");
++      boost.sequenceOutputs = Math.floor(6 * strength("growth-ring"));
++    }
++    return [block.id, boost];
++  }));
++  // Links: per source, in saved order, within distance and the output cap; never into a boost block.
++  const outputs = new Map(active.map(block => [block.id, []]));
++  for (const link of circuit.links) {
++    const from = byId.get(link.from);
++    const to = byId.get(link.to);
++    if (!from || !to || from === to || !hasOutput(from.type) || isBoost(to.type)) continue;
++    const list = outputs.get(from.id);
++    if (list.some(other => other.id === to.id) || list.length >= linkCap(from.type, boosts.get(from.id))) continue;
++    if (Math.abs(from.column - to.column) + Math.abs(from.row - to.row) > boosts.get(from.id).distance) continue;
++    list.push(to);
++  }
++  const inputs = new Map(active.map(block => [block.id, []]));
++  for (const [fromId, targets] of outputs) {
++    targets.forEach((to, index) => inputs.get(to.id).push({ from: byId.get(fromId), index }));
++  }
++  for (const list of inputs.values()) list.sort((a, b) => order(a.from, b.from) || a.index - b.index);
++  // Topological order (Kahn), smallest (column, row, id) first; a cycle is broken at its smallest block.
++  const indegree = new Map(active.map(block => [block.id, inputs.get(block.id).length]));
++  const done = new Set();
++  const sequence = [];
++  const pending = [...active].filter(block => !isBoost(block.type)).sort(order);
++  while (sequence.length < pending.length) {
++    const next = pending.find(block => !done.has(block.id) && indegree.get(block.id) === 0) ??
++      pending.find(block => !done.has(block.id));
++    done.add(next.id);
++    sequence.push(next);
++    for (const to of outputs.get(next.id)) indegree.set(to.id, indegree.get(to.id) - 1);
++  }
++  return { limits, active, byId, boosts, outputs, inputs, sequence };
++}
++
++// ---- Memory helpers (JSON-safe, saved with the game) ----
++function memoryOf(circuit, id) {
++  if (!circuit.memory[id] || typeof circuit.memory[id] !== "object") circuit.memory[id] = {};
++  return circuit.memory[id];
++}
++const storedValue = memory => (memory.value === undefined ? null : D(memory.value));
++
++// ---- One substep ----
++// state: transient (not saved) levels and inboxes, rebuilt from memory after a load.
++export function createRuntime() {
++  return { levels: new Map(), inbox: new Map(), substep: 0, emitted: new Map() };
++}
++
++function readInputs(plan, runtime, block, memory) {
++  const list = plan.inputs.get(block.id);
++  const box = runtime.inbox.get(block.id) ?? new Map();
++  const previous = Array.isArray(memory.last) ? memory.last : [];
++  const result = list.map(({ from, index }, i) => {
++    const pulses = box.get(`${from.id}:${index}`) ?? 0;
++    const pulse = isPulseSource(from.type);
++    const level = pulse ? (pulses > 0 ? 1 : 0) : runtime.levels.get(from.id) ?? 0;
++    const truthy = pulse ? pulses > 0 : truthyLevel(level);
++    const triggers = pulse ? pulses : (truthy && !previous[i] ? 1 : 0);
++    return { from, truthy, triggers, value: level, numeric: !pulse && NUMERIC_SOURCES.has(from.type) };
++  });
++  memory.last = result.map(input => input.truthy);
++  runtime.inbox.delete(block.id);
++  return result;
++}
++
++function emit(plan, runtime, block, linkIndexes) {
++  const targets = plan.outputs.get(block.id);
++  let sent = 0;
++  for (const index of linkIndexes) {
++    const to = targets[index];
++    if (!to) continue;
++    if (!runtime.inbox.has(to.id)) runtime.inbox.set(to.id, new Map());
++    const box = runtime.inbox.get(to.id);
++    const key = `${block.id}:${index}`;
++    box.set(key, Math.min(MAX_INBOX, (box.get(key) ?? 0) + 1));
++    sent++;
++  }
++  return sent;
++}
++
++const allLinks = (plan, block) => plan.outputs.get(block.id).map((_, index) => index);
++const triggerCount = inputs => inputs.reduce((sum, input) => sum + input.triggers, 0);
++
++function evaluateBlock(plan, runtime, circuit, env, block, seconds) {
++  const memory = memoryOf(circuit, block.id);
++  const inputs = readInputs(plan, runtime, block, memory);
++  const boost = plan.boosts.get(block.id);
++  const level = value => runtime.levels.set(block.id, value);
++  const first = inputs[0];
++  const second = inputs[1];
++  const numericInput = inputs.find(input => !isPulseSource(input.from.type));
++  const run = (fn) => {
++    let runs = 0;
++    for (let i = 0; i < Math.min(MAX_RUNS_PER_EVAL, triggerCount(inputs)); i++) {
++      if (fn()) runs++;
++    }
++    if (runs) circuit.runs[block.type] = (circuit.runs[block.type] ?? 0) + runs;
++    return runs;
++  };
++  switch (block.type) {
++    // Sense
++    case "resource": {
++      const value = D(env.read(settingOf(block, "resource")));
++      return level((numericInput ? value.gte(D(numericInput.value)) : meetsAmount(value, amountSetting(block))) ? 1 : 0);
++    }
++    case "cycle-time": {
++      const value = D(env.loopSeconds());
++      return level((numericInput ? value.gte(D(numericInput.value)) : meetsAmount(value, amountSetting(block))) ? 1 : 0);
++    }
++    case "yggdrasil-gain": return level(meetsAmount(D(env.ygGain()), amountSetting(block)) ? 1 : 0);
++    case "rift-charge": return level(env.riftPercent(settingOf(block, "rift")) >= numberSetting(block) ? 1 : 0);
++    case "generator-stage": return level(env.generatorStage() >= numberSetting(block) ? 1 : 0);
++    case "reopen": return level(env.reopen() ? 1 : 0);
++    case "milestone": return level(env.hasMilestone(env.panelOf(settingOf(block, "panel")), numberSetting(block)) ? 1 : 0);
++    case "can-upgrade": return level(env.canBuyAnyUpgrade(env.panelOf(settingOf(block, "upgrade"))) ? 1 : 0);
++    case "trial": return level(env.trialRunning(settingOf(block, "kind")) ? 1 : 0);
++    case "offline": return level(env.reopen() && meetsAmount(D(env.offlineSeconds()).div(60), amountSetting(block)) ? 1 : 0);
++    case "personal-best": return level(env.personalBest(settingOf(block, "record")) ? 1 : 0);
++    // Judge
++    case "and": return level(first?.truthy && second?.truthy ? 1 : 0);
++    case "or": return level(first?.truthy || second?.truthy ? 1 : 0);
++    case "not": return level(first?.truthy ? 0 : 1);
++    case "xor": return level(Boolean(first?.truthy) !== Boolean(second?.truthy) ? 1 : 0);
++    case "larger": return level(Decimal.max(D(first?.value ?? 0), D(second?.value ?? 0)));
++    // Flow
++    case "wait": {
++      memory.q = Array.isArray(memory.q) ? memory.q : [];
++      for (let i = triggerCount(inputs); i > 0 && memory.q.length < MAX_QUEUE; i--) {
++        memory.q.push(circuit.clock + numberSetting(block) * boost.timeFactor);
++      }
++      if (memory.q.length && circuit.clock + 1e-9 >= memory.q[0]) {
++        memory.q.shift();
++        level(1);
++        return emit(plan, runtime, block, allLinks(plan, block));
++      }
++      return level(0);
++    }
++    case "repeat": {
++      const times = Math.floor(numberSetting(block) * boost.repeatFactor);
++      memory.pending = Math.min(MAX_PENDING, (memory.pending ?? 0) + triggerCount(inputs) * times);
++      if (memory.pending > 0) {
++        memory.pending--;
++        level(1);
++        return emit(plan, runtime, block, allLinks(plan, block));
++      }
++      return level(0);
++    }
++    case "sequence": {
++      const links = plan.outputs.get(block.id).length;
++      memory.runs = Math.min(MAX_QUEUE, (memory.runs ?? 0) + triggerCount(inputs));
++      if (memory.runs > 0 && links > 0) {
++        const index = Math.min(memory.pos ?? 0, links - 1);
++        memory.pos = index + 1;
++        if (memory.pos >= links) {
++          memory.pos = 0;
++          memory.runs--;
++        }
++        level(1);
++        return emit(plan, runtime, block, [index]);
++      }
++      if (links === 0) memory.runs = 0;
++      return level(0);
++    }
++    case "parallel": {
++      memory.pending = Math.min(MAX_QUEUE, (memory.pending ?? 0) + triggerCount(inputs));
++      if (memory.pending > 0) {
++        memory.pending--;
++        level(1);
++        return emit(plan, runtime, block, allLinks(plan, block));
++      }
++      return level(0);
++    }
++    case "every": {
++      const period = numberSetting(block) * 60 * boost.timeFactor;
++      const running = inputs.length === 0 || inputs.some(input => input.truthy);
++      if (running) memory.t = (memory.t ?? 0) + seconds;
++      if (running && memory.t + 1e-9 >= period) {
++        memory.t = Math.min(memory.t - period, period);
++        level(1);
++        return emit(plan, runtime, block, allLinks(plan, block));
++      }
++      return level(0);
++    }
++    case "wait-until": {
++      if (first?.triggers) memory.held = 1;
++      if (memory.held && second?.truthy) {
++        memory.held = 0;
++        level(1);
++        return emit(plan, runtime, block, allLinks(plan, block));
++      }
++      return level(0);
++    }
++    // Act
++    case "armageddon": return run(() => env.act("armageddon"));
++    case "ygg-reset": return run(() => env.act("ygg-reset", { blocks: plan.active.length }));
++    case "fill-rift": return run(() => env.act("fill-rift", { rift: settingOf(block, "rift"), on: settingOf(block, "mode") !== "멈추기" }));
++    case "switch-rift": return run(() => env.act("switch-rift", { rift: settingOf(block, "rift") }));
++    case "buy": return run(() => env.act("buy", { panel: env.panelOf(settingOf(block, "upgrade")) }));
++    case "buy-max": return run(() => env.act("buy-max", { panel: env.panelOf(settingOf(block, "upgrade")) }));
++    case "respec": return run(() => env.act("respec"));
++    case "generator": return run(() => env.act("generator", { target: settingOf(block, "target") }));
++    case "bury": return run(() => env.act("bury", { resource: settingOf(block, "resource"), ratio: numberSetting(block) }));
++    case "pause": return run(() => {
++      circuit.paused = Math.max(circuit.paused, numberSetting(block));
++      return true;
++    });
++    // Record
++    case "remember": {
++      const trigger = inputs.filter(input => !input.numeric);
++      const source = inputs.find(input => input.numeric);
++      const store = trigger.length ? triggerCount(trigger) > 0 : Boolean(source);
++      if (store) memory.value = (source ? D(source.value) : D(env.read(settingOf(block, "resource")))).toString();
++      return level(storedValue(memory) ?? new Decimal(0));
++    }
++    case "count": {
++      memory.n = Math.min(Number.MAX_SAFE_INTEGER, (memory.n ?? 0) + (first?.triggers ?? 0));
++      if (second?.triggers) memory.n = 0;
++      return level(new Decimal(memory.n));
++    }
++    case "record": {
++      const value = D(env.read(settingOf(block, "resource")));
++      const stored = storedValue(memory);
++      if (stored === null || value.gt(stored)) memory.value = value.toString();
++      return level(storedValue(memory));
++    }
++    case "notify": {
++      if (triggerCount(inputs) > 0 && circuit.clock - (memory.shown ?? -Infinity) >= NOTIFY_GAP) {
++        memory.shown = circuit.clock;
++        if (!env.offline) env.act("notify", { text: settingOf(block, "text") });
++        circuit.runs.notify = (circuit.runs.notify ?? 0) + 1;
++      }
++      return level(0);
++    }
++    default: return level(0);
++  }
++}
++
++// One substep: blocks due this substep are evaluated in plan order. Offline every block is due.
++export function substep(plan, runtime, circuit, env, seconds) {
++  for (const block of plan.sequence) {
++    const period = env.offline ? 1 : plan.boosts.get(block.id).period;
++    if (runtime.substep % period !== 0) continue;
++    const blockSeconds = env.offline ? seconds : seconds * period;
++    evaluateBlock(plan, runtime, circuit, env, block, blockSeconds);
++    if (circuit.paused > 0) break;
++  }
++  runtime.substep++;
++  circuit.clock += seconds;
++}
++
++// Advances the circuit by `seconds` of real time. Returns the number of substeps run.
++// session: { accumulator, offlineSteps, offlineSeconds, offlineResets } (transient, per app session).
++export function advanceCircuit(circuit, env, runtime, session, seconds) {
++  if (!(seconds > 0)) return 0;
++  const plan = planCircuit(circuit, env);
++  circuit.grid = { columns: plan.limits.columns, rows: plan.limits.rows };
++  if (env.offline) {
++    session.offlineSeconds += seconds;
++    session.accumulator += seconds;
++    let steps = 0;
++    while (session.accumulator >= OFFLINE_STEP_SECONDS && steps < MAX_OFFLINE_STEPS_PER_TICK) {
++      session.accumulator -= OFFLINE_STEP_SECONDS;
++      if (session.offlineSteps >= MAX_OFFLINE_STEPS) continue;
++      if (pausedFor(circuit, OFFLINE_STEP_SECONDS)) continue;
++      session.offlineSteps++;
++      substep(plan, runtime, circuit, env, OFFLINE_STEP_SECONDS);
++      steps++;
++    }
++    session.accumulator = Math.min(session.accumulator, OFFLINE_STEP_SECONDS * MAX_OFFLINE_STEPS_PER_TICK);
++    return steps;
++  }
++  const length = env.stepSeconds() / SUBSTEPS;
++  session.accumulator = Math.min(session.accumulator + seconds, length * MAX_ONLINE_SUBSTEPS);
++  let steps = 0;
++  while (session.accumulator + 1e-9 >= length && steps < MAX_ONLINE_SUBSTEPS) {
++    session.accumulator -= length;
++    if (pausedFor(circuit, length)) continue;
++    substep(plan, runtime, circuit, env, length);
++    env.afterSubstep?.();
++    steps++;
++  }
++  return steps;
++}
++
++function pausedFor(circuit, seconds) {
++  if (!(circuit.paused > 0)) return false;
++  circuit.paused = Math.max(0, circuit.paused - seconds);
++  return true;
++}
 diff --git a/src/own-game/ygg/core-state.mjs b/src/own-game/ygg/core-state.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..10a7f354b146ff1054a9cf9cc9b0545943760284
+index 0000000000000000000000000000000000000000..fb339464495fdaf51cb5ae2b7b9410214369e6a4
 --- /dev/null
 +++ b/src/own-game/ygg/core-state.mjs
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,124 @@
 +// Persistent core state of the post-ending system, stored at player.yggdrasil (core keys only; research and extras
 +// add their own sub-objects through research-state.mjs and extras-state.mjs).
 +// Big amounts are Decimals so the engine's deepmerge restores them from a save string (utility/deepmerge.js).
@@ -42061,6 +43112,13 @@ index 0000000000000000000000000000000000000000..10a7f354b146ff1054a9cf9cc9b05459
 +    auto: {},
 +    // Last loop summary for the screens (gains of the last reset).
 +    lastLoop: { yg: D(0), time: 0, x: 0 },
++    // Best single loop (the circuit's personal-best blocks compare with these): YG of one reset, x reached.
++    records: { yg: D(0), x: 0 },
++    // log10 of the YG of each of the last 10 resets with gains (world-34 average rule; 0 YG = null).
++    recentYg: [],
++    // world-14 automatic Armageddon and world-19 / world-34 automatic Yggdrasil reset (AD autobuyer amount modes).
++    // Amounts are text ("1e10", "e1e20") compared in log space (amount.mjs); times = the x of the average rule.
++    autoRun: { armageddon: false, remnants: "1", reset: false, mode: "amount", yg: "1", times: 1 },
 +  };
 +}
 +
@@ -42120,14 +43178,26 @@ index 0000000000000000000000000000000000000000..10a7f354b146ff1054a9cf9cc9b05459
 +  arbor.trialBest = isObject(arbor.trialBest) ? arbor.trialBest : {};
 +  state.lastLoop = isObject(state.lastLoop) ? state.lastLoop : fresh.lastLoop;
 +  state.lastLoop.yg = decimal(state.lastLoop.yg);
++  state.records = isObject(state.records) ? state.records : fresh.records;
++  state.records.yg = decimal(state.records.yg);
++  state.records.x = Math.max(0, finite(state.records.x));
++  state.recentYg = Array.isArray(state.recentYg)
++    ? state.recentYg.map(value => (Number.isFinite(value) ? value : null)).slice(-10) : [];
++  const auto = { ...fresh.autoRun, ...(isObject(state.autoRun) ? state.autoRun : {}) };
++  auto.armageddon = auto.armageddon === true;
++  auto.reset = auto.reset === true;
++  auto.mode = auto.mode === "average" ? "average" : "amount";
++  for (const key of ["remnants", "yg"]) auto[key] = typeof auto[key] === "string" && auto[key] ? auto[key] : "1";
++  auto.times = Math.min(1e6, Math.max(0, finite(Number(auto.times), 1)));
++  state.autoRun = auto;
 +  return state;
 +}
 diff --git a/src/own-game/ygg/core.mjs b/src/own-game/ygg/core.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..d044c79c76bbe856419f1563f09fe4419fe56809
+index 0000000000000000000000000000000000000000..3b5ffe60f05234bf57d7448deba989b0c7111391
 --- /dev/null
 +++ b/src/own-game/ygg/core.mjs
-@@ -0,0 +1,683 @@
+@@ -0,0 +1,758 @@
 +// Core of the post-ending system: gain formulas, the reset, panel resources, devices, upgrades, milestones, panel
 +// challenges and trials. All numbers come from data.mjs (the design's data file, one source of truth).
 +//
@@ -42140,6 +43210,7 @@ index 0000000000000000000000000000000000000000..d044c79c76bbe856419f1563f09fe441
 +  ENDING_EXPONENT, POUR, TRIAL_TIERS, YGGDRASIL_CAP_RAISES, YGGDRASIL_DEVICE, YGGDRASIL_FORMULAS,
 +  YGGDRASIL_SCALE, YGGDRASIL_SECTIONS, YGGDRASIL_TRIALS, YG_BASE, amountAt, defaultKnobs, trialGoal,
 +} from "./data.mjs";
++import { meetsAmount, parseAmount } from "./amount.mjs";
 +import { YGG_PANELS } from "./core-state.mjs";
 +import { isYggUnlocked, registerYggEffect, setYggRestrictionReader, yggBonus, yggEffectLog } from "./effects.mjs";
 +
@@ -42249,7 +43320,8 @@ index 0000000000000000000000000000000000000000..d044c79c76bbe856419f1563f09fe441
 +  if (!share) return 0;
 +  const best = s.bestLoopTime / 1000;
 +  const record = has("ramus-15") && best > 0 ? Math.min(2, (HOUR / best) ** 0.1) : 1;
-+  const strength = share * (1 + 0.25 * lv("ramus-2")) * record * 10 ** yggEffectLog("branchEffect");
++  const strength = share * (1 + 0.25 * lv("ramus-2")) * record *
++    10 ** (yggEffectLog("branchEffect") + yggEffectLog(`branchEffect.${id}`));
 +  const ru = log1p(amountOf("ramus"));
 +  return id === "RM" ? lg(1 + ru / 10 * strength) : lg(1 + 0.002 * ru * strength);
 +}
@@ -42301,7 +43373,7 @@ index 0000000000000000000000000000000000000000..d044c79c76bbe856419f1563f09fe441
 +  },
 +  panelRepeatCost: () => (ms("world", 14) ? -1 : 0) + (ms("arbor", 13) ? -2 : 0),
 +  branchEffect: () => 0,
-+  amExponent: () => lv("world-2") * lg(1.03) + lv("arbor-5") * lg(1.1) +
++  antimatterExponent: () => lv("world-2") * lg(1.03) + lv("arbor-5") * lg(1.1) +
 +    (ms("world", 12) ? lg(1.25) : 0) + (ms("germen", 6) ? lg(1.2) : 0) + (ms("arbor", 18) ? lg(1.5) : 0) +
 +    (ms("cinis", 1) ? conversion(cinisRemnantLog(), 2.9) : 0) +
 +    (ms("germen", 1) ? conversion(germenReplicantiLog(), 1.9) : 0) +
@@ -42327,6 +43399,8 @@ index 0000000000000000000000000000000000000000..d044c79c76bbe856419f1563f09fe441
 +  tt: ramusTheoremLog,
 +  galaxyGen: () => lv("world-7") * lg(1.5) + lv("arbor-6") + (ms("arbor", 7) ? 4 : 0) + (ms("arbor", 11) ? 5 : 0),
 +  riftCharge: () => (has("world-23") ? lg(2) : 0) + (has("radix-12") ? 0.1 * log1p(amountOf("radix")) : 0),
++  // radix-14: every rift effect x(1 + log10(RX + 1) / 20).
++  riftEffect: () => (has("radix-14") ? lg(1 + log1p(amountOf("radix")) / 20) : 0),
 +  pelleCost: () => (ms("world", 2) ? -lg(2) : 0) + (ms("cinis", 4) ? -1 : 0),
 +};
 +const CORE_BONUS = {
@@ -42419,7 +43493,7 @@ index 0000000000000000000000000000000000000000..d044c79c76bbe856419f1563f09fe441
 +  if (share <= 0 || env.exLog <= 0 || env.bpLog <= 0) return D(0);
 +  const power = 0.25 + 0.01 * lv("radix-2");
 +  const log = lg(10 * share) + power * (Math.log10(env.exLog / 3e13) + Math.log10(env.bpLog / 1e11)) +
-+    pourMultiplierLog(s) + effectLog("rx");
++    pourMultiplierLog(s) + effectLog("rx") + effectLog("burialRx");
 +  return pow10(log);
 +}
 +
@@ -42457,7 +43531,8 @@ index 0000000000000000000000000000000000000000..d044c79c76bbe856419f1563f09fe441
 +}
 +export function upgradeCostLog(id, level = lv(id)) {
 +  const { section, row, l0, dl } = UPGRADES[id];
-+  const discount = row.repeating && ["cinis", "germen", "radix"].includes(section) ? effectLog("panelRepeatCost") : 0;
++  const discount = row.repeating && ["cinis", "germen", "radix"].includes(section)
++    ? effectLog("panelRepeatCost") + effectLog(`repeatPrice.${section}`) : 0;
 +  return l0 + level * dl + discount;
 +}
 +export const upgradeCost = (id, level) => pow10(upgradeCostLog(id, level));
@@ -42557,6 +43632,10 @@ index 0000000000000000000000000000000000000000..d044c79c76bbe856419f1563f09fe441
 +export function setPouring(on) {
 +  pouring = on === true;
 +  if (!pouring) pourHeldSeconds = 0;
++}
++export const isPouring = () => pouring;
++export function canPour(s = state()) {
++  return isPanelOpen("radix", s) && s.rmPoured < pourCapLog() && globalThis.player.reality.realityMachines.gt(0);
 +}
 +export function pourStep(dtSeconds, s = state()) {
 +  const machines = globalThis.player.reality.realityMachines;
@@ -42697,15 +43776,29 @@ index 0000000000000000000000000000000000000000..d044c79c76bbe856419f1563f09fe441
 +    addAmount("world", summary.yg, s);
 +    for (const [id, key] of [["radix", "rx"], ["ramus", "ru"], ["arbor", "md"]]) addAmount(id, summary[key], s);
 +  }
++  // New loop records (the circuit's personal-best blocks): loopTime, yg, antimatter.
++  summary.records = { loopTime: false, yg: false, antimatter: false };
 +  if (gains) {
 +    s.loops++;
 +    const time = s.thisLoopTime;
 +    if (time > 0) {
-+      if (!s.bestLoopTime || time < s.bestLoopTime) s.bestLoopTime = time;
++      if (!s.bestLoopTime || time < s.bestLoopTime) {
++        s.bestLoopTime = time;
++        summary.records.loopTime = true;
++      }
 +      const device = s.panels.ramus.device;
 +      const best = device.stageBest[device.stage];
 +      if (!best || time < best) device.stageBest = { ...device.stageBest, [device.stage]: time };
 +    }
++    if (summary.yg.gt(s.records.yg)) {
++      s.records.yg = summary.yg;
++      summary.records.yg = true;
++    }
++    if (env.x > s.records.x) {
++      s.records.x = env.x;
++      summary.records.antimatter = true;
++    }
++    s.recentYg = [...s.recentYg, summary.yg.gt(0) ? summary.yg.log10() : null].slice(-10);
 +    s.lastLoop = { yg: summary.yg, time, x: env.x };
 +  }
 +  s.active = "";
@@ -42810,14 +43903,66 @@ index 0000000000000000000000000000000000000000..d044c79c76bbe856419f1563f09fe441
 +  checkRun(env, s);
 +  tickAutobuyers(realDiff, s);
 +  syncMilestones(s);
++  tickAutomation(env, s);
++}
++
++// ---------------------------------------------------------------------------------------------------------------
++// world-14 / world-19 / world-34 automation (AD autobuyer "amount" mode; world-34 adds an "x times the average" mode
++// like the eternity autobuyer's "x highest")
++// ---------------------------------------------------------------------------------------------------------------
++// Average YG of the last 10 resets with gains (Decimal; 0 before the first).
++export function averageRecentYg(s = state()) {
++  if (!s.recentYg.length) return D(0);
++  const sum = s.recentYg.reduce((total, log) => (log === null ? total : total.plus(pow10(log))), D(0));
++  return sum.div(s.recentYg.length);
++}
++export const autoArmageddonUnlocked = () => has("world-14");
++export const autoResetUnlocked = () => has("world-19");
++export const autoAverageUnlocked = () => has("world-34");
++// The YG an automatic reset waits for, or null for an unreadable setting.
++export function autoResetTarget(s = state()) {
++  const auto = s.autoRun;
++  if (auto.mode === "average" && has("world-34")) {
++    const average = averageRecentYg(s).times(auto.times);
++    return { log10: average.gt(0) ? average.log10() : -Infinity, decimal: average };
++  }
++  return parseAmount(auto.yg);
++}
++// Settings changed by the screen (only known keys; amounts are kept as text when readable).
++export function setAutoRun(changes, s = state()) {
++  const auto = { ...s.autoRun };
++  for (const key of ["armageddon", "reset"]) if (typeof changes[key] === "boolean") auto[key] = changes[key];
++  if (changes.mode === "amount" || changes.mode === "average") auto.mode = changes.mode;
++  for (const key of ["remnants", "yg"]) {
++    if (changes[key] === undefined) continue;
++    const parsed = parseAmount(changes[key]);
++    if (parsed) auto[key] = parsed.text;
++  }
++  if (changes.times !== undefined && Number.isFinite(Number(changes.times))) {
++    auto.times = Math.min(1e6, Math.max(0, Number(changes.times)));
++  }
++  s.autoRun = auto;
++  return auto;
++}
++function tickAutomation(env, s) {
++  const auto = s.autoRun;
++  const Pelle = globalThis.Pelle;
++  if (auto.armageddon && has("world-14") && Pelle?.isDoomed && Pelle.canArmageddon &&
++    meetsAmount(Pelle.remnantsGain, auto.remnants)) {
++    Pelle.armageddon(true);
++    return;
++  }
++  if (!auto.reset || !has("world-19") || s.active || env.x < resetThreshold(s)) return;
++  const target = autoResetTarget(s);
++  if (target && meetsAmount(ygGain(env, s), target)) yggReset();
 +}
 diff --git a/src/own-game/ygg/data.mjs b/src/own-game/ygg/data.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..9f9600436cf946f7a39db62da83d99cb92d28b44
+index 0000000000000000000000000000000000000000..33b438b03c5cdd392a03195f246061f9c6f982f8
 --- /dev/null
 +++ b/src/own-game/ygg/data.mjs
-@@ -0,0 +1,1019 @@
-+// Copied verbatim from the final design (yggdrasil-data.mjs). Keep this file the one source of truth for data.
+@@ -0,0 +1,1021 @@
++// Copied from the final design (yggdrasil-data.mjs); circuit amount fields have no upper limit (research build). One source of truth for data.
 +// Yggdrasil design draft: data and formulas only (no Vue, no engine imports).
 +// Same exported names and record shapes as src/own-game/yggdrasil-mock.mjs (fd84f0b), so it can replace the mock.
 +// Extra fields and exports are additions; nothing the mock screens read was removed or renamed.
@@ -43080,7 +44225,9 @@ index 0000000000000000000000000000000000000000..9f9600436cf946f7a39db62da83d99cb
 +// ---------------------------------------------------------------------------------------------------------------
 +// Root circuit: 43 blocks in 6 kinds. Free blocks have unlock null; the others name the research node above.
 +// ---------------------------------------------------------------------------------------------------------------
-+const number = (label, initial, unit = "", min = 0, max = 1e9) =>
++// max null = no upper limit: amounts cover the whole design range (antimatter ~e1e25, EX ~e3.5e22, BP ~e1e20,
++// exponent thresholds such as 9e15) and are entered as "9e15", "e1e20" or "1e1e20".
++const number = (label, initial, unit = "", min = 0, max = null) =>
 +  ({ id: "amount", label, initial, unit, min, max, kind: "number" });
 +const select = (id, label, choices) => ({ id, label, choices, initial: choices[0], kind: "select" });
 +const resourceChoices = ["파괴력 지수", "EX", "BP", "잔해", "현실 파편", "YG 획득량", "CN", "GM", "RX", "RU", "MD"];
@@ -43838,10 +44985,10 @@ index 0000000000000000000000000000000000000000..9f9600436cf946f7a39db62da83d99cb
 +};
 diff --git a/src/own-game/ygg/effects.mjs b/src/own-game/ygg/effects.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..32e03cde662c12ab431c356cc6f1148c50284c8b
+index 0000000000000000000000000000000000000000..9964d4597dfce309596d81b57cd5512b4344c5af
 --- /dev/null
 +++ b/src/own-game/ygg/effects.mjs
-@@ -0,0 +1,113 @@
+@@ -0,0 +1,117 @@
 +// Effect registry of the post-ending system. Engine hooks ask yggEffect(name) for the current multiplier of a named
 +// hook. Core, research and extras each register a provider with registerYggEffect(source, fn); fn(name) returns a
 +// multiplier (Number, Decimal or { log: log10 value }; undefined, null or 1 = no effect). Every provider is folded in log10 space, so huge
@@ -43851,12 +44998,14 @@ index 0000000000000000000000000000000000000000..32e03cde662c12ab431c356cc6f1148c
 +// provider, and yggTimes / yggPow return the very value they were given (no arithmetic at all), so locked play stays
 +// byte-for-byte the same.
 +//
-+// Multiplier names (engine hooks): "antimatter" (antimatter dimension multiplier), "amExponent" (power on the antimatter
-+// dimension multiplier, the "antimatter exponent"), "remnants", "realityShards", "ip", "ipExponent", "ep",
-+// "epExponent", "replicanti", "tachyons", "dilatedTime", "tt", "gameSpeed", "galaxyGen", "riftCharge", "pelleCost"
-+// (Armageddon upgrade price factor, below 1 = cheaper).
-+// Multiplier names read by the core itself: "yg", "cn", "cnCap", "gm", "rx", "ru", "md", "panelRepeatCost",
-+// "branchEffect", "atCost".
++// Multiplier names (engine hooks): "antimatter" (antimatter dimension multiplier), "antimatterExponent" (power on the
++// antimatter dimension multiplier), "remnants", "realityShards", "ip", "ipExponent", "ep", "epExponent" (exponent names
++// are the factor on the exponent: x1.1 = ^1.1), "replicanti", "tachyons", "dilatedTime", "tt", "gameSpeed",
++// "galaxyGen", "riftCharge", "riftEffect" (strength of every rift effect), "generatorPrice" (galaxy generator upgrade
++// price factor), "pelleCost" (Armageddon upgrade price factor; below 1 = cheaper).
++// Multiplier names read by the core itself: "yg", "cn", "cnCap", "gm", "rx", "burialRx", "ru", "md",
++// "panelRepeatCost", "repeatPrice.cinis" / ".germen" / ".radix" (repeatable upgrade price factors), "branchEffect",
++// "branchEffect.EX" / ".BP" / ".RM", "atCost".
 +// Additive names (yggBonus): "cnCapGrowth", "gmTimeMax", "burialMax" (percent points), "offlineEfficiency",
 +// "blockLimit". For an additive name a provider returns the amount to add, so it must return undefined (not 1) for
 +// every name it does not change.
@@ -43876,6 +45025,8 @@ index 0000000000000000000000000000000000000000..32e03cde662c12ab431c356cc6f1148c
 +export function isYggUnlocked() {
 +  return globalThis.player?.yggdrasil?.unlocked === true;
 +}
++// The name research and circuit use (the review lane always plays an unlocked loop, so no lane check is needed).
++export const yggUnlocked = isYggUnlocked;
 +
 +function logOf(value) {
 +  if (value === undefined || value === null) return 0;
@@ -43957,13 +45108,13 @@ index 0000000000000000000000000000000000000000..32e03cde662c12ab431c356cc6f1148c
 +}
 diff --git a/src/own-game/ygg/hooks.mjs b/src/own-game/ygg/hooks.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..a740d71748d8ee35139a953b81c427de8dcb14e9
+index 0000000000000000000000000000000000000000..e19f1cc94b456dd9624a29398beafb53e13af6ff
 --- /dev/null
 +++ b/src/own-game/ygg/hooks.mjs
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,47 @@
 +// Engine hook helpers for gains that combine a multiplier, a power and run restrictions. Each one returns the value it
 +// was given, untouched, while the post-ending system is locked (no arithmetic at all).
-+import { isYggUnlocked, yggPow, yggRestriction, yggTimes } from "./effects.mjs";
++import { isYggUnlocked, yggEffectLog, yggPow, yggRestriction, yggTimes } from "./effects.mjs";
 +
 +// EX (IP) and BP (EP) gain: multiplier, exponent, then the trial restrictions (Omen ^0.55, Fames ^0.5, last ^0.75).
 +export function yggPrestigeGain(value, kind) {
@@ -43992,18 +45143,405 @@ index 0000000000000000000000000000000000000000..a740d71748d8ee35139a953b81c427de
 +  if (yggRestriction("exBpDt05")) gain = gain.pow(0.5);
 +  return gain;
 +}
++
++// Rift effects (rifts.js effectValue) times "riftEffect": multiplier rifts (vacuum IP, decay replicanti, chaos time
++// dimensions) take it as a power on the multiplier; paradox (a power 1 + x) scales its bonus part; recursion (the EP
++// formula offset 308 -> 308 - x) scales the offset, kept at 154 or less so the formula stays positive.
++const RECURSION_MAX = 154;
++export function yggRiftEffect(value, key) {
++  if (!isYggUnlocked()) return value;
++  const log = yggEffectLog("riftEffect");
++  if (log === 0) return value;
++  const strength = 10 ** log;
++  const Decimal = globalThis.Decimal;
++  const v = value instanceof Decimal ? value : new Decimal(value);
++  if (key === "paradox") return v.minus(1).times(strength).plus(1);
++  if (key === "recursion") return Decimal.min(v.times(strength), Math.max(RECURSION_MAX, v.toNumber()));
++  return v.pow(strength);
++}
+diff --git a/src/own-game/ygg/research-state.mjs b/src/own-game/ygg/research-state.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ab0262bc5454d24eb847178af68fb778c98f9eb2
+--- /dev/null
++++ b/src/own-game/ygg/research-state.mjs
+@@ -0,0 +1,143 @@
++// Saved state owned by research + circuit: player.yggdrasil.research and player.yggdrasil.circuit.
++// yggResearchDefaults() is spread into the player defaults; migrateYggResearch(player) runs on every load and
++// repairs anything an old or damaged save holds (unknown ids dropped, numbers clamped). A save without
++// player.yggdrasil (every save before this system) only gets the defaults.
++import { markCircuitLoad } from "./circuit-session.mjs";
++import { YGGDRASIL_CIRCUIT, YGGDRASIL_RESEARCH } from "./data.mjs";
++
++export const AT_RESOURCES = ["CN", "GM", "RX", "RU", "MD"];
++const nodeIds = new Set(YGGDRASIL_RESEARCH.nodes.map(node => node.id));
++const blockTypes = new Set(YGGDRASIL_CIRCUIT.categories.flatMap(category => category.blocks.map(block => block.id)));
++const MAX_SIDE = YGGDRASIL_CIRCUIT.max.columns;
++
++export function yggResearchDefaults() {
++  return {
++    research: {
++      bought: [...YGGDRASIL_RESEARCH.seed],
++      // at = all AT ever gained (bought with panel resources or granted); spentAt = AT in bought research.
++      at: 0,
++      spentAt: 0,
++      // AT bought with each panel resource (each has its own price track).
++      atBought: Object.fromEntries(AT_RESOURCES.map(code => [code, 0])),
++      respecPending: false,
++      respecs: 0,
++      // AT granted by world-32 (one per Yggdrasil reset, at most 50).
++      loopAt: 0,
++      reviewSeeded: false,
++    },
++    circuit: {
++      grid: { columns: YGGDRASIL_CIRCUIT.columns, rows: YGGDRASIL_CIRCUIT.rows },
++      blocks: [],
++      links: [],
++      // Seconds the circuit stays paused (pause block); cleared when the app is opened again.
++      paused: 0,
++      // Per-block memory (timers, queues, stored values) keyed by block id. Survives Yggdrasil resets.
++      memory: {},
++      // Rift keys in the order the circuit turned them on (switch-rift turns off the oldest).
++      riftOrder: [],
++      // Executions per block type (stats).
++      runs: {},
++      clock: 0,
++    },
++  };
++}
++
++// Keeps only research whose requirements hold, one node per split (nodes are listed parents first).
++export function consistentBought(wanted) {
++  const kept = new Set();
++  const forks = new Set();
++  for (const node of YGGDRASIL_RESEARCH.nodes) {
++    if (!wanted.has(node.id) || !nodeIds.has(node.id)) continue;
++    if (node.fork && forks.has(node.fork)) continue;
++    if (!node.requirements.every(group => group.some(id => kept.has(id)))) continue;
++    kept.add(node.id);
++    if (node.fork) forks.add(node.fork);
++  }
++  return [...kept];
++}
++
++const count = (value, max = 1e9) => (Number.isFinite(Number(value)) ? Math.min(max, Math.max(0, Math.floor(Number(value)))) : 0);
++
++function cleanResearch(saved) {
++  const fresh = yggResearchDefaults().research;
++  if (!saved || typeof saved !== "object") return fresh;
++  const wanted = new Set([...YGGDRASIL_RESEARCH.seed, ...(Array.isArray(saved.bought) ? saved.bought : [])]);
++  const research = {
++    ...fresh,
++    bought: consistentBought(wanted),
++    at: count(saved.at),
++    atBought: Object.fromEntries(AT_RESOURCES.map(code => [code, count(saved.atBought?.[code], 1e6)])),
++    respecPending: saved.respecPending === true,
++    respecs: count(saved.respecs),
++    loopAt: count(saved.loopAt, 50),
++    reviewSeeded: saved.reviewSeeded === true,
++  };
++  return research;
++}
++
++function cleanCircuit(saved) {
++  const fresh = yggResearchDefaults().circuit;
++  if (!saved || typeof saved !== "object") return fresh;
++  const blocks = [];
++  for (const block of Array.isArray(saved.blocks) ? saved.blocks : []) {
++    if (!block || !blockTypes.has(block.type) || !Number.isSafeInteger(block.id) || block.id < 1) continue;
++    if (!Number.isInteger(block.column) || block.column < 0 || block.column >= MAX_SIDE ||
++      !Number.isInteger(block.row) || block.row < 0 || block.row >= MAX_SIDE) continue;
++    if (blocks.some(item => item.id === block.id || (item.column === block.column && item.row === block.row))) continue;
++    const settings = block.settings && typeof block.settings === "object" ? { ...block.settings } : {};
++    blocks.push({ id: block.id, type: block.type, column: block.column, row: block.row, settings });
++    if (blocks.length >= YGGDRASIL_CIRCUIT.max.limit) break;
++  }
++  const ids = new Set(blocks.map(block => block.id));
++  const links = (Array.isArray(saved.links) ? saved.links : [])
++    .filter(link => link && ids.has(link.from) && ids.has(link.to) && link.from !== link.to)
++    .filter((link, index, all) => all.findIndex(other => other.from === link.from && other.to === link.to) === index)
++    .map(link => ({ from: link.from, to: link.to }));
++  const memory = {};
++  for (const id of ids) {
++    const entry = saved.memory?.[id];
++    if (entry && typeof entry === "object") memory[id] = entry;
++  }
++  return {
++    ...fresh,
++    grid: { columns: count(saved.grid?.columns, MAX_SIDE) || fresh.grid.columns, rows: count(saved.grid?.rows, MAX_SIDE) || fresh.grid.rows },
++    blocks,
++    links,
++    // The pause ends when the app is opened again (design: pause block).
++    paused: 0,
++    memory,
++    riftOrder: (Array.isArray(saved.riftOrder) ? saved.riftOrder : []).filter(key => typeof key === "string").slice(0, 5),
++    runs: Object.fromEntries(Object.entries(saved.runs ?? {}).filter(([type]) => blockTypes.has(type))
++      .map(([type, n]) => [type, count(n, Number.MAX_SAFE_INTEGER)])),
++    clock: Number.isFinite(Number(saved.clock)) ? Math.max(0, Number(saved.clock)) : 0,
++  };
++}
++
++// spentAt is always rebuilt from the bought list, so the two can never disagree.
++export function spentOf(bought) {
++  const costs = new Map(YGGDRASIL_RESEARCH.nodes.map(node => [node.id, node.cost]));
++  return bought.reduce((sum, id) => sum + (costs.get(id) ?? 0), 0);
++}
++
++function isReviewLane() {
++  try {
++    return typeof location !== "undefined" && new URLSearchParams(location.search).get("review") === "yggdrasil";
++  } catch {
++    return false;
++  }
++}
++
++export function migrateYggResearch(player) {
++  if (!player.yggdrasil || typeof player.yggdrasil !== "object") player.yggdrasil = {};
++  const ygg = player.yggdrasil;
++  ygg.research = cleanResearch(ygg.research);
++  ygg.research.spentAt = spentOf(ygg.research.bought);
++  // Preview lane only (?review=yggdrasil): the preview AT once, so the tree can be tried without panel resources.
++  if (isReviewLane() && !ygg.research.reviewSeeded) {
++    ygg.research.at += YGGDRASIL_RESEARCH.budget;
++    ygg.research.reviewSeeded = true;
++  }
++  ygg.circuit = cleanCircuit(ygg.circuit);
++  markCircuitLoad(Date.now() - (Number(player.lastUpdate) || Date.now()));
++  return ygg;
++}
+diff --git a/src/own-game/ygg/research.mjs b/src/own-game/ygg/research.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c6629f32c3d68fc91b4fb7ff1434620e024dc13c
+--- /dev/null
++++ b/src/own-game/ygg/research.mjs
+@@ -0,0 +1,215 @@
++// Research tree (60 nodes, 4 three-way splits) and 아르보르 정리 (AT).
++// AD patterns: AT is bought with panel resources on separate price tracks, like time theorems with AM / IP / EP
++// (time-theorems.js:79-107); a split locks the other two choices, like the dimension and pace paths
++// (time-study-tree.js:288-303); respec refunds 100% at the next Yggdrasil reset (time-studies.js:139-150).
++import { core } from "./actions.mjs";
++import { LEAF_TRACKS, YGGDRASIL_CIRCUIT, YGGDRASIL_RESEARCH } from "./data.mjs";
++import { registerYggEffect, yggUnlocked } from "./effects.mjs";
++import { AT_RESOURCES, consistentBought, spentOf } from "./research-state.mjs";
++
++export const RESEARCH_NODES = YGGDRASIL_RESEARCH.nodes;
++const nodeById = new Map(RESEARCH_NODES.map(node => [node.id, node]));
++const blockTypes = YGGDRASIL_CIRCUIT.categories.flatMap(category => category.blocks);
++const blockById = new Map(blockTypes.map(block => [block.id, block]));
++// AT resource code to the panel whose resource pays for it.
++export const AT_PANEL = Object.freeze(Object.fromEntries(AT_RESOURCES.map(code => [code, LEAF_TRACKS[code].panel])));
++const MAX_AT_PER_CLICK = 10000;
++const LOOP_AT_MAX = 50; // world-32: +1 AT per Yggdrasil reset, at most 50
++
++export const isReviewLane = () => {
++  try {
++    return typeof location !== "undefined" && new URLSearchParams(location.search).get("review") === "yggdrasil";
++  } catch {
++    return false;
++  }
++};
++const state = () => globalThis.player?.yggdrasil?.research;
++const owns = id => state()?.bought?.includes(id) === true;
++export const ownsResearch = owns;
++
++// World milestone 1 opens research, milestone 3 the circuit. The preview lane opens both.
++export const isResearchOpen = () => yggUnlocked() && (isReviewLane() || core.hasMilestone("world", 1));
++export const isCircuitOpen = () => yggUnlocked() && (isReviewLane() || core.hasMilestone("world", 3));
++
++export const availableAt = () => {
++  const research = state();
++  return research ? Math.max(0, research.at - research.spentAt) : 0;
++};
++
++export function forkTaken(node, bought = state()?.bought ?? []) {
++  return node.fork > 0 && RESEARCH_NODES.some(other => other.fork === node.fork && other.id !== node.id && bought.includes(other.id));
++}
++export const requirementsMet = (node, bought = state()?.bought ?? []) =>
++  node.requirements.every(group => group.some(id => bought.includes(id)));
++
++// owned | ready | locked, plus the reason a node cannot be bought.
++export function nodeStatus(id) {
++  const node = nodeById.get(id);
++  if (!node) return { state: "locked", reason: "missing" };
++  if (owns(id)) return { state: "owned", reason: "owned" };
++  if (forkTaken(node)) return { state: "locked", reason: "fork" };
++  if (!requirementsMet(node)) return { state: "locked", reason: "requirements" };
++  if (availableAt() < node.cost) return { state: "locked", reason: "at" };
++  return { state: "ready", reason: "ready" };
++}
++
++export function buyNode(id) {
++  if (!isResearchOpen() || nodeStatus(id).state !== "ready") return false;
++  const research = state();
++  research.bought.push(id);
++  research.spentAt = spentOf(research.bought);
++  return true;
++}
++
++// Every bought node goes back except the seed, with all its AT.
++export function respecNow() {
++  const research = state();
++  if (!research) return false;
++  research.bought = consistentBought(new Set(YGGDRASIL_RESEARCH.seed));
++  research.spentAt = spentOf(research.bought);
++  research.respecPending = false;
++  research.respecs++;
++  return true;
++}
++
++export const instantRespec = () => core.upgradeLevel("arbor-15") > 0;
++
++// The respec button (and the circuit's respec block): marks a respec for the next Yggdrasil reset, like AD's
++// respec toggle. With Arbor "즉시 다시 고르기" it happens at once. `on` = undefined toggles.
++export function requestRespec(on) {
++  const research = state();
++  if (!research || !isResearchOpen()) return false;
++  if (instantRespec()) return on === false ? false : respecNow();
++  research.respecPending = on === undefined ? !research.respecPending : on;
++  return true;
++}
++
++// CORE calls this from its Yggdrasil reset (after it grants the reset rewards).
++export function onYggResetResearch() {
++  const research = state();
++  if (!research) return;
++  if (research.respecPending) respecNow();
++  if (core.upgradeLevel("world-32") > 0 && (research.loopAt ?? 0) < LOOP_AT_MAX) {
++    research.loopAt = (research.loopAt ?? 0) + 1;
++    research.at++;
++  }
++}
++
++// ---- AT prices ----
++// n-th AT with a resource: base x 10^(kappa x step x n) (design section 12), then research discounts.
++export function atPriceLog10(code, n = state()?.atBought?.[code] ?? 0) {
++  const track = LEAF_TRACKS[code];
++  const knobs = core.knobs();
++  let log = Math.log10(track.base) + knobs[track.panel] * track.step * n;
++  if (owns("yr-18")) log -= 1; // 연구 갈래: all AT prices / 10
++  if (owns("yr-29") && (code === "CN" || code === "GM")) log -= Math.log10(2); // CN and GM prices / 2
++  return log;
++}
++export const atPrice = (code, n) => Decimal.pow(10, atPriceLog10(code, n));
++
++export const isAtResourceOpen = code => core.isPanelOpen(AT_PANEL[code]);
++export const canBuyAt = code => isResearchOpen() && isAtResourceOpen(code) &&
++  core.panelAmount(AT_PANEL[code]).gte(atPrice(code));
++
++export function buyAt(code, max = false) {
++  if (!canBuyAt(code)) return 0;
++  const research = state();
++  const panel = AT_PANEL[code];
++  let amount = core.panelAmount(panel);
++  let bought = 0;
++  while (bought < (max ? MAX_AT_PER_CLICK : 1)) {
++    const price = atPrice(code);
++    if (amount.lt(price)) break;
++    amount = amount.minus(price);
++    research.atBought[code]++;
++    research.at++;
++    bought++;
++  }
++  if (bought) core.setPanelAmount(panel, amount);
++  return bought;
++}
++
++// ---- Circuit blocks ----
++export const blockUnlockNode = typeId => blockById.get(typeId)?.unlock ?? null;
++export const isBlockUnlocked = typeId => blockById.has(typeId) && (!blockUnlockNode(typeId) || owns(blockUnlockNode(typeId)));
++
++// ---- Effects ----
++// Multipliers CORE and extras read with yggEffect(name). Names: antimatterExponent, gameSpeed, yg, riftCharge,
++// cnCap, cn, remnants, gm, realityShards, ipExponent, epExponent, galaxyGen, rx, ru, md, burialRx, riftEffect,
++// generatorPrice, repeatPrice.cinis / .germen / .radix, branchEffect, branchEffect.EX / .BP / .RM.
++// Exponent names are the factor on the exponent (x1.1 = ^1.1; "+0.5%" = 1.005).
++const D = value => (value instanceof Decimal ? value : new Decimal(value ?? 0));
++const MULTIPLIERS = {
++  antimatterExponent: () => [["yr-2", 1.1], ["yr-41", 1.1], ["yr-58", core.trialActive() ? 1.25 : 1]],
++  gameSpeed: () => [["yr-3", 2], ["yr-42", 3]],
++  yg: () => [["yr-4", 1.5], ["yr-5", 1.1], ["yr-16", 1.2], ["yr-19", loopShortness()],
++    ["yr-28", 1 + core.loops() / 1000], ["yr-45", 1.5], ["yr-60", 2]],
++  riftCharge: () => [["yr-6", 1.25]],
++  cnCap: () => [["yr-7", 2]],
++  cn: () => [["yr-8", 1.5], ["yr-32", 3], ["yr-48", 3]],
++  remnants: () => [["yr-9", 1.2], ["yr-27", 1.5], ["yr-37", 2], ["yr-59", () => core.panelAmount("arbor").plus(1).pow(0.5)]],
++  gm: () => [["yr-11", 1.5], ["yr-25", 2], ["yr-48", 3]],
++  realityShards: () => [["yr-12", 10], ["yr-24", 100], ["yr-43", 1e4]],
++  ipExponent: () => [["yr-14", 1.005], ["yr-53", 1.01]],
++  epExponent: () => [["yr-26", 1.005], ["yr-49", 1.01]],
++  galaxyGen: () => [["yr-15", 2], ["yr-21", 3], ["yr-47", 10]],
++  rx: () => [["yr-23", 1.5], ["yr-30", 2], ["yr-48", 3]],
++  ru: () => [["yr-38", 1.5], ["yr-39", 1 + core.branchStage()], ["yr-55", 2]],
++  md: () => [["yr-54", 1.5], ["yr-56", 2], ["yr-57", () => 1 + D(core.panelAmount("ramus")).plus(1).log10()], ["yr-60", 2]],
++  burialRx: () => [["yr-31", 2]],
++  riftEffect: () => [["yr-36", 1.1]],
++  generatorPrice: () => [["yr-22", 0.1]],
++  "repeatPrice.cinis": () => [["yr-20", 0.5]],
++  "repeatPrice.germen": () => [["yr-20", 0.5]],
++  "repeatPrice.radix": () => [["yr-20", 0.5]],
++  branchEffect: () => [["yr-40", 1.1]],
++  "branchEffect.EX": () => [["yr-50", 2]],
++  "branchEffect.BP": () => [["yr-51", 2]],
++  "branchEffect.RM": () => [["yr-52", 2]],
++};
++// Additive values (not multipliers): researchAdd(name).
++const ADDITIONS = {
++  offlineEfficiency: [["yr-10", 0.1]],
++  gmTimeBonusMax: [["yr-13", 0.5], ["yr-34", 2]],
++  blockCap: [["yr-17", 4]],
++  cnCapGrowth: [["yr-33", 0.1]],
++  burialMax: [["yr-35", 0.15]],
++};
++
++// yr-19: x(1 hour / last loop time)^0.25, at most x4 (no finished loop yet: x1).
++function loopShortness() {
++  const seconds = core.lastLoopSeconds();
++  if (!(seconds > 0)) return 1;
++  return Math.min(4, Math.max(1, (3600 / seconds) ** 0.25));
++}
++
++export function researchMult(name) {
++  const rows = MULTIPLIERS[name];
++  if (!rows) return new Decimal(1);
++  let product = new Decimal(1);
++  for (const [id, value] of rows()) {
++    if (owns(id)) product = product.times(typeof value === "function" ? value() : value);
++  }
++  return product;
++}
++
++export function researchAdd(name) {
++  return (ADDITIONS[name] ?? []).reduce((sum, [id, value]) => sum + (owns(id) ? value : 0), 0);
++}
++
++export const RESEARCH_EFFECT_NAMES = Object.freeze([...Object.keys(MULTIPLIERS)]);
++export const RESEARCH_ADDITION_NAMES = Object.freeze([...Object.keys(ADDITIONS)]);
++
++// Registry provider. Multiplier names give researchMult; additive names (yggBonus, effects.mjs) give researchAdd in the
++// registry's units (percent points for burialMax and offlineEfficiency); every other name gives undefined (no effect).
++// The circuit block cap (blockCap) is read by circuit.mjs from the growth table, so it is not passed on here.
++const BONUS_NAMES = Object.freeze({
++  cnCapGrowth: ["cnCapGrowth", 1], gmTimeMax: ["gmTimeBonusMax", 1], burialMax: ["burialMax", 100],
++  offlineEfficiency: ["offlineEfficiency", 100],
++});
++registerYggEffect("research", name => {
++  if (!isResearchOpen()) return undefined;
++  const bonus = BONUS_NAMES[name];
++  if (bonus) return researchAdd(bonus[0]) * bonus[1];
++  return MULTIPLIERS[name] ? researchMult(name) : undefined;
++});
 diff --git a/src/own-game/ygg/view.mjs b/src/own-game/ygg/view.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..ead059fd3ec632271a20785f4ac02679c49393f7
+index 0000000000000000000000000000000000000000..094ffaef79b921fda6a588120aeac1b3c670bdef
 --- /dev/null
 +++ b/src/own-game/ygg/view.mjs
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,108 @@
 +// Read-only view of the real post-ending state in the shape the screens were built on (the mock's `play` object), so
 +// the panels keep their markup. Numbers here are for display only (toNumber of Decimals; every panel amount of the
 +// design stays far below 1e300). Actions go through core.mjs.
-+import { YGGDRASIL_DEVICE, YGGDRASIL_SECTIONS } from "./data.mjs";
++import { YGGDRASIL_DEVICE, YGGDRASIL_FORMULAS, YGGDRASIL_SECTIONS } from "./data.mjs";
 +import {
-+  CHALLENGES, SECTION, TRIALS, amountOf, autobuyerUnlocked, branchSwitchCost, burialLoss, burialMax, canBuyUpgrade, canStartRun, canYggReset, challengeDone,
++  CHALLENGES, SECTION, TRIALS, autoArmageddonUnlocked, autoAverageUnlocked, autoResetUnlocked, averageRecentYg, canPour,
++  canRaiseStage, isPouring, pourCapLog, pourMultiplierLog, amountOf, autobuyerUnlocked, branchSwitchCost, burialLoss, burialMax, canBuyUpgrade, canStartRun, canYggReset, challengeDone,
 +  cnCap, cnRate, gmRate, isPanelOpen, mdGain, readEnv, ruGain, rxGain, state, timeBonus as coreTimeBonus, totalOf,
 +  upgradeCap, upgradeCost, upgradeLevel, ygGain, ygGainLog,
 +} from "./core.mjs";
@@ -44049,6 +45587,22 @@ index 0000000000000000000000000000000000000000..ead059fd3ec632271a20785f4ac02679
 +    burial: { ...s.panels.radix.device.burial },
 +    burialMax: burialMax(),
 +    rmPoured: s.rmPoured,
++    // RM pour (log10 values): poured, cap, the RX multiplier it gives, held RM.
++    pour: {
++      poured: s.rmPoured, cap: pourCapLog(), multiplier: 10 ** pourMultiplierLog(s), pouring: isPouring(), can: canPour(s),
++      held: globalThis.player.reality.realityMachines.gt(0) ? globalThis.player.reality.realityMachines.log10() : 0,
++    },
++    // Ramus stage (Iudicium tiers): best loop time of this stage in seconds (0 = none), exponent factor now and next.
++    stage: {
++      now: s.panels.ramus.device.stage, max: YGGDRASIL_DEVICE.stage.max, canRaise: canRaiseStage(s),
++      best: (s.panels.ramus.device.stageBest[s.panels.ramus.device.stage] || 0) / 1000,
++      factor: s.panels.ramus.device.stage ? YGGDRASIL_FORMULAS.stageRestriction(s.panels.ramus.device.stage) : 1,
++      next: YGGDRASIL_FORMULAS.stageRestriction(Math.min(YGGDRASIL_DEVICE.stage.max, s.panels.ramus.device.stage + 1)),
++    },
++    automation: {
++      ...s.autoRun, average: num(averageRecentYg(s)), loopsCounted: s.recentYg.length,
++      unlocked: { armageddon: autoArmageddonUnlocked(), reset: autoResetUnlocked(), average: autoAverageUnlocked() },
++    },
 +    branch: s.panels.ramus.device.branch,
 +    branchPrice: num(branchSwitchCost()),
 +    // Best values the branches act on: this loop's EX / BP record exponents and the poured RM (log10).
@@ -44089,6 +45643,72 @@ index 0000000000000000000000000000000000000000..ead059fd3ec632271a20785f4ac02679
 +  };
 +}
 +export const sectionById = id => SECTION[id];
+diff --git a/src/own-game/ygg/wire.mjs b/src/own-game/ygg/wire.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..236ef09a78953d189670b48f22f0a4d0a86667d4
+--- /dev/null
++++ b/src/own-game/ygg/wire.mjs
+@@ -0,0 +1,60 @@
++// Connects the core to research and the root circuit: the real CORE functions behind actions.mjs `core`, the
++// research reset step and the circuit's personal-best blocks. Imported once by game.js (and by the node checks).
++import { core, provideYggCore } from "./actions.mjs";
++import { circuitPersonalBest } from "./circuit-tick.mjs";
++import {
++  KNOBS, SECTION, TRIALS, CHALLENGES, amountOf, buyUpgrade, buyMaxRepeatables, canBuyUpgrade, canYggReset,
++  isPanelOpen, milestoneReached, registerYggResetHook, setBurial, state, upgradeCostLog, upgradeLevel, yggReset, ygGain,
++} from "./core.mjs";
++import { onYggResetResearch } from "./research.mjs";
++
++const D = value => new globalThis.Decimal(value);
++const buyableIn = panel => (SECTION[panel]?.upgrades ?? []).filter(row => canBuyUpgrade(row.id));
++const runKind = id => (TRIALS[id] ? "trial" : CHALLENGES[id] ? "challenge" : "");
++
++provideYggCore({
++  knobs: () => KNOBS,
++  panelAmount: id => amountOf(id),
++  setPanelAmount(id, value) {
++    const s = state();
++    const amount = D(value).max(0);
++    if (id === "world") s.yg = amount;
++    else if (s.panels[id]) s.panels[id].amount = amount;
++  },
++  isPanelOpen: id => isPanelOpen(id),
++  upgradeLevel: id => upgradeLevel(id),
++  hasMilestone: (panel, n) => milestoneReached(panel, n),
++  loops: () => state().loops,
++  loopSeconds: () => state().thisLoopTime / 1000,
++  lastLoopSeconds: () => state().lastLoop.time / 1000,
++  branchStage: () => state().panels.ramus.device.stage,
++  trialActive: () => runKind(state().active) === "trial",
++  // kind: trial | challenge | both.
++  trialRunning(kind = "both") {
++    const running = runKind(state().active);
++    return running !== "" && (kind === "both" || kind === running);
++  },
++  ygGain: () => ygGain(),
++  canYggReset: () => canYggReset(),
++  yggReset: () => (canYggReset() ? yggReset() : false),
++  canBuyAnyUpgrade: panel => buyableIn(panel).length > 0,
++  buyCheapestUpgrade(panel) {
++    const ready = buyableIn(panel).sort((a, b) => upgradeCostLog(a.id) - upgradeCostLog(b.id));
++    return ready.length ? buyUpgrade(ready[0].id) : false;
++  },
++  buyMaxRepeatables: panel => buyMaxRepeatables(panel) > 0,
++  // resource: both | EX | BP; ratio in percent (setBurial clamps it to the current maximum).
++  setBurial(resource, ratio) {
++    const targets = resource === "both" ? ["EX", "BP"] : [resource];
++    if (!targets.every(key => key === "EX" || key === "BP") || !Number.isFinite(Number(ratio))) return false;
++    for (const key of targets) setBurial(key, Number(ratio));
++    return true;
++  },
++});
++
++registerYggResetHook("research", summary => {
++  if (summary.gains) onYggResetResearch();
++  for (const kind of ["loopTime", "yg", "antimatter"]) if (summary.records?.[kind]) circuitPersonalBest(kind);
++});
++
++export const wiredCore = core;
 diff --git a/src/own-game/yggdrasil-mock.mjs b/src/own-game/yggdrasil-mock.mjs
 new file mode 100644
 index 0000000000000000000000000000000000000000..b85504ccf87338f951c31fff99fc3ea03abf6681
