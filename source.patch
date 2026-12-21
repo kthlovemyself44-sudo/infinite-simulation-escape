@@ -10914,6 +10914,112 @@ index 0000000000000000000000000000000000000000..85317d86f1d5efe82f7c96f2ddd56d21
 +.ops-main-heading { display:grid; grid-template-rows:24px 16px 16px; flex:1 1 145px; overflow:hidden; }
 +.ops-main-heading > :is(p,small), .ops-compress button { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 +</style>
+diff --git a/src/components/own-game/OwnAwayProgress.vue b/src/components/own-game/OwnAwayProgress.vue
+new file mode 100644
+index 0000000000000000000000000000000000000000..bb5133814be917ba9ee59709a84278de04314b25
+--- /dev/null
++++ b/src/components/own-game/OwnAwayProgress.vue
+@@ -0,0 +1,100 @@
++<script>
++// The engine's offline summary (Modal.awayProgress, opened by game.js afterSimulation) in our shell's dialog style.
++// The engine's modal layer is not part of this shell, so the queued modal is drawn here from its props and taken out
++// of the engine's queue on close. Rows, their rules and options: own-game/away-summary.mjs.
++import { awayRows } from "@/own-game/away-summary.mjs";
++import { timeText } from "@/own-game/achievement-tiers.mjs";
++
++export default {
++  name: "OwnAwayProgress",
++  data: () => ({ title: "", rows: [], hidden: {}, shownId: -1 }),
++  computed: {
++    pending() {
++      return this.$viewModel.modal.queue.find(modal => modal === Modal.awayProgress) ?? null;
++    },
++  },
++  watch: {
++    pending: { handler: "sync", immediate: true },
++  },
++  methods: {
++    sync() {
++      const modal = this.pending;
++      if (!modal || modal._uniqueID === this.shownId) return;
++      const { playerBefore, playerAfter, seconds } = modal.props || {};
++      if (!playerBefore || !playerAfter) {
++        modal.removeFromQueue();
++        return;
++      }
++      this.shownId = modal._uniqueID;
++      this.title = `오프라인이었던 ${timeText(Math.max(0, seconds) * 1000)} 동안`;
++      this.rows = awayRows(AwayProgressTypes, playerBefore, playerAfter);
++      this.hidden = {};
++      // As in the engine: a summary with nothing in it earns the secret achievement.
++      if (this.rows.length === 0) SecretAchievement(36).unlock();
++      this.$nextTick(() => {
++        const dialog = this.$refs.dialog;
++        if (dialog && !dialog.open) dialog.showModal();
++      });
++    },
++    // The engine's "click an entry to hide it in the future": toggles that row's option.
++    toggle(row) {
++      const item = AwayProgressTypes.all[row.name];
++      item.option = !item.option;
++      this.$set(this.hidden, row.name, !item.option);
++    },
++    // 확인, Esc: close the dialog and take the summary out of the engine's queue here (the dialog's close event is
++    // not fired in every browser shell, so it is only a fallback).
++    close() {
++      const dialog = this.$refs.dialog;
++      if (dialog?.open) dialog.close();
++      this.closed();
++    },
++    closed() {
++      if (this.pending) this.pending.removeFromQueue();
++    },
++  },
++};
++</script>
++
++<template>
++  <dialog ref="dialog" class="own-away" aria-labelledby="own-away-title"
++          @cancel.prevent="close" @keydown.esc.prevent="close" @close="closed">
++    <h2 id="own-away-title">{{ title }}</h2>
++    <ul v-if="rows.length" class="own-away__list">
++      <li v-for="row in rows" :key="row.name" :data-away="row.name" :style="{ '--away-color': row.color }">
++        <button type="button" :aria-pressed="hidden[row.name] ? 'true' : 'false'" @click="toggle(row)">
++          <b>{{ row.label }}<template v-if="row.exponent"> 지수</template></b>
++          <span>{{ row.text }}</span>
++        </button>
++      </li>
++    </ul>
++    <p v-else class="own-away__empty">늘어난 자원이 없습니다.</p>
++    <small v-if="rows.length" class="own-away__note">항목을 누르면 다음부터 숨깁니다.</small>
++    <button type="button" class="own-away__ok" autofocus @click="close">확인</button>
++  </dialog>
++</template>
++
++<style>
++.own-away { box-sizing:border-box; width:min(420px,calc(100% - 20px)); max-height:calc(100dvh - 24px); padding:12px;
++  display:none; color:var(--ink,#f3f1f4); background:var(--face,#1b1a1e); border:1px solid var(--patina,#79d695);
++  border-radius:5px; overflow:hidden; }
++.own-away[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto auto; gap:8px; }
++.own-away::backdrop { background:rgb(0 0 0 / 67%); }
++.own-away *, .own-away *::before, .own-away *::after { box-sizing:border-box; }
++.own-away h2 { margin:0; font-size:15px; line-height:1.35; text-align:center; overflow-wrap:anywhere; word-break:keep-all; }
++.own-away__list { display:grid; align-content:start; gap:4px; min-height:0; max-height:min(58dvh,460px); margin:0; padding:0 2px 0 0;
++  list-style:none; overflow-y:auto; overscroll-behavior:contain; }
++.own-away__list button { display:grid; gap:1px; width:100%; min-height:40px; padding:6px 8px; color:var(--sub,#d5cfd9);
++  background:var(--raised,#242329); border:1px solid var(--soft-rule,#38353e); border-left:3px solid var(--away-color);
++  border-radius:4px; font:500 13px/1.4 system-ui,sans-serif; text-align:start; overflow-wrap:anywhere; word-break:keep-all;
++  cursor:pointer; touch-action:manipulation; }
++.own-away__list b { color:var(--away-color); font-weight:750; }
++.own-away__list span { font-variant-numeric:tabular-nums; }
++.own-away__list button[aria-pressed="true"] { opacity:.55; }
++.own-away__list button[aria-pressed="true"] :is(b,span) { text-decoration:line-through; }
++.own-away__list button:focus-visible, .own-away__ok:focus-visible { outline:2px solid var(--patina,#79d695); outline-offset:1px; }
++.own-away__empty { margin:0; color:var(--sub,#d5cfd9); font-size:13px; text-align:center; }
++.own-away__note { color:var(--muted,#b2afb7); font-size:11px; text-align:center; }
++.own-away__ok { justify-self:center; min-width:120px; min-height:38px; padding:6px 16px; color:var(--ink,#f3f1f4);
++  background:#111115; border:1px solid var(--patina,#79d695); border-radius:4px; font:650 14px/1.2 system-ui,sans-serif; }
++</style>
 diff --git a/src/components/own-game/OwnEndSequence.vue b/src/components/own-game/OwnEndSequence.vue
 new file mode 100644
 index 0000000000000000000000000000000000000000..949e1577cca56ba82468869b925d0db06cbd19f2
@@ -11160,10 +11266,10 @@ index 0000000000000000000000000000000000000000..949e1577cca56ba82468869b925d0db0
 +</style>
 diff --git a/src/components/own-game/OwnGameShell.vue b/src/components/own-game/OwnGameShell.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..7cb23819118a8602ccf660c05192b35a801959f7
+index 0000000000000000000000000000000000000000..a9261798a45af653cd91efd5a80609f0f9d703c5
 --- /dev/null
 +++ b/src/components/own-game/OwnGameShell.vue
-@@ -0,0 +1,788 @@
+@@ -0,0 +1,790 @@
 +<script>
 +import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import OperationsPanel from "./OperationsPanel";
@@ -11186,6 +11292,7 @@ index 0000000000000000000000000000000000000000..7cb23819118a8602ccf660c05192b35a
 +import YggdrasilEnding from "./YggdrasilEnding";
 +import OwnEndSequence from "./OwnEndSequence";
 +import OwnQuote from "./OwnQuote";
++import OwnAwayProgress from "./OwnAwayProgress";
 +import { endInteractivityOff, endingStage, endLabel, endTabHidden } from "@/own-game/end-sequence.mjs";
 +import { secondEndingProgress } from "@/own-game/ygg/ending.mjs";
 +import { yggLive } from "@/own-game/ygg/flag.mjs";
@@ -11233,7 +11340,7 @@ index 0000000000000000000000000000000000000000..7cb23819118a8602ccf660c05192b35a
 +  components: {
 +    OperationsPanel, AutomationPanel, ShopTab, ExpansionPanels, SealPanels,
 +    ControlPanels, UtilityPanels, RegionFirstPanels, RegionFinalPanels, TimeOperations, RealityEntry, RunRecords, SaveSlots,
-+    InstallGame, StageProgress, YggdrasilReview, YggdrasilEnding, OwnEndSequence, OwnQuote
++    InstallGame, StageProgress, YggdrasilReview, YggdrasilEnding, OwnEndSequence, OwnQuote, OwnAwayProgress
 +  },
 +  beforeCreate() {
 +    // Non-reactive helpers for steady visuals (owner flicker report, 2026-12-21).
@@ -11948,6 +12055,7 @@ index 0000000000000000000000000000000000000000..7cb23819118a8602ccf660c05192b35a
 +      </nav>
 +    </footer>
 +    <OwnQuote />
++    <OwnAwayProgress />
 +    <OwnEndSequence />
 +    <YggdrasilEnding v-if="yggLive" />
 +  </div>
@@ -17256,10 +17364,10 @@ index 0000000000000000000000000000000000000000..d82bb4e893c2a711fe0097100767c4d7
 +</style>
 diff --git a/src/components/own-game/UtilityPanels.vue b/src/components/own-game/UtilityPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..aa22d608b13d77159931563934d5ad795b7979ff
+index 0000000000000000000000000000000000000000..47dcae3e1861996eea608eb62fd098a395f94c99
 --- /dev/null
 +++ b/src/components/own-game/UtilityPanels.vue
-@@ -0,0 +1,817 @@
+@@ -0,0 +1,848 @@
 +<script>
 +import * as ADNotations from "@antimatter-dimensions/notations";
 +import { DC } from "@/core/constants";
@@ -17278,6 +17386,7 @@ index 0000000000000000000000000000000000000000..aa22d608b13d77159931563934d5ad79
 +import { startTierTracking } from "@/own-game/achievement-tiers-run.mjs";
 +import AchievementTierSheet from "./AchievementTierSheet";
 +import { yggLive } from "@/own-game/ygg/flag.mjs";
++import { awayOptions } from "@/own-game/away-summary.mjs";
 +import { YGG_ACHIEVEMENTS, YGG_HELP } from "@/own-game/ygg/extras-data.mjs";
 +import { yggAchievementEarned } from "@/own-game/ygg/achievements.mjs";
 +import { recentLoopsOpen, yggStats } from "@/own-game/ygg/records.mjs";
@@ -17446,7 +17555,7 @@ index 0000000000000000000000000000000000000000..aa22d608b13d77159931563934d5ad79
 +      story: STORY,
 +      flags: normalizeUtility(null), internal: {}, flash: "", storageIssue: false,
 +      stat: {}, nativeRuns: [], trials: [], factors: null, sectionMetric: "AM", breakdownTargets: [],
-+      yggHelp: YGG_HELP, yggOpen: false, circuitGlitch: true, yggStat: null, yggLoops: null, yggFactors: null, endingsSeen: [false, false],
++      yggHelp: YGG_HELP, yggOpen: false, circuitGlitch: true, awayOptions: [], yggStat: null, yggLoops: null, yggFactors: null, endingsSeen: [false, false],
 +      nativeAchieved: [], selectedMarkId: "", settings: opts, digits: { comma: 5, notation: 9 },
 +      // Rows in the graph's visible window (ResourceGraph reports it; the "emptyplot" mark reads it).
 +      chart: { count: 0 },
@@ -17502,6 +17611,19 @@ index 0000000000000000000000000000000000000000..aa22d608b13d77159931563934d5ad79
 +  },
 +  methods: {
 +    // Root circuit glitch effect (saved in the Yggdrasil circuit, shown only after the unlock).
++    // The engine's offline summary options (player.options.awayProgress), unlocked ones only, as its options modal.
++    refreshAwayOptions() {
++      const list = awayOptions(AwayProgressTypes);
++      const key = list.map(o => `${o.name}:${o.on}`).join();
++      if (key !== this.awayKey) {
++        this.awayKey = key;
++        this.awayOptions = list;
++      }
++    },
++    setAway(name, on) {
++      AwayProgressTypes.all[name].option = on;
++      this.refreshAwayOptions();
++    },
 +    setCircuitGlitch(event) {
 +      setGlitchEnabled(event.target.checked);
 +      this.circuitGlitch = glitchEnabled();
@@ -17592,6 +17714,7 @@ index 0000000000000000000000000000000000000000..aa22d608b13d77159931563934d5ad79
 +      }
 +      if (this.panel === "settings") this.yggOpen = yggUnlocked();
 +      if (this.panel === "settings" && this.yggOpen) this.circuitGlitch = glitchEnabled();
++      if (this.panel === "settings" && this.page === "game") this.refreshAwayOptions();
 +      if (this.panel === "settings") this.stat = {
 +        speed: fmt(["real-time","ending","waiting"].includes(gameProductionPause()) ? 0 : speed), offline: !!player.options.offlineProgress,
 +        inputs: this.page === "visual" ? {
@@ -17817,6 +17940,17 @@ index 0000000000000000000000000000000000000000..aa22d608b13d77159931563934d5ad79
 +          </li>
 +          <li v-if="page === 'game'"><label><input type="checkbox" :checked="stat.offline" @change="setOffline">
 +            <span><b>오프라인 진행</b><small>게임을 닫은 사이의 시간을 돌아왔을 때 계산합니다.</small></span></label></li>
++          <li v-if="page === 'game' && awayOptions.length" class="utils-away">
++            <details>
++              <summary><b>오프라인 요약 항목</b><small>돌아왔을 때 요약에 보일 자원을 고릅니다. 늘어난 자원만 보입니다.</small></summary>
++              <ul class="utils-switches utils-away-list">
++                <li v-for="option in awayOptions" :key="option.name">
++                  <label><input type="checkbox" :checked="option.on" @change="setAway(option.name, $event.target.checked)">
++                    <span><b :style="{ color: option.color }">{{ option.label }}</b></span></label>
++                </li>
++              </ul>
++            </details>
++          </li>
 +          <li v-if="page === 'visual' && yggOpen"><label><input type="checkbox" :checked="circuitGlitch" @change="setCircuitGlitch">
 +            <span><b>회로 글리치 효과</b><small>광폭 모드에서 회로판 글자가 잠깐 흐트러지는 효과를 켭니다. 실제 효과는 바뀌지 않습니다.</small></span></label></li>
 +          <li v-for="[id, label, note] in page === 'visual' ? settings.slice(0,2) : settings.slice(2)" :key="id">
@@ -17967,6 +18101,11 @@ index 0000000000000000000000000000000000000000..aa22d608b13d77159931563934d5ad79
 +.utils-switches input,.utils-options input { margin:0; flex:0 0 auto; width:1.15rem; height:1.15rem; accent-color:#7be2c1; }
 +.utils-switches small,.utils-buttons small,.utils-mark small,.utils-history small { display:block; color:var(--muted,#c5d7cd); }
 +.utils-switches label { cursor:pointer; }
++.utils-away details { padding:8px; border:1px solid var(--utils-line); border-radius:3px; }
++.utils-away summary { display:grid; gap:2px; min-height:28px; cursor:pointer; }
++.utils-away summary small { color:var(--muted,#c5d7cd); }
++.utils-away-list { grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr)); margin-top:8px; }
++.utils-away-list label { min-height:38px; padding:6px 8px; gap:8px; }
 +.utils-file { position:relative; display:inline-grid; place-items:center; min-height:44px; padding:6px 9px; border:1px solid var(--utils-line); background:#213733; border-radius:3px; }
 +.utils-file:focus-within { outline:3px solid #fff0bf; outline-offset:2px; }
 +.utils-file input { position:absolute; cursor:pointer; inset:0; opacity:0; width:100%; }
@@ -33933,6 +34072,33 @@ index 002a7c84e6f7424fbe9b54b756952f9ae7f37d1d..fbb9e10ddf13aa05767c16e1ed83c882
    }
  
    tick() {
+diff --git a/src/core/away-progress.js b/src/core/away-progress.js
+index bbda59bbd6a0268af603f7f36e73512b833c43ee..003127e9837c1d162786efa56a48c31e3a4e9046 100644
+--- a/src/core/away-progress.js
++++ b/src/core/away-progress.js
+@@ -4,7 +4,9 @@ class AwayProgress {
+   constructor(config) {
+     this.name = config.name;
+     this.forcedName = config.forcedName;
+-    this.isUnlocked = () => config.isUnlocked() || player.records.fullGameCompletions > 0;
++    // Entries of the post-ending system (ignoreCompletions) follow their own gate only (own-game/ygg/away.mjs).
++    this.isUnlocked = () => config.isUnlocked() ||
++      (!config.ignoreCompletions && player.records.fullGameCompletions > 0);
+     this.awayOption = config.awayOption ?? this.name;
+     this.showOption = config.showOption ?? true;
+     // This is an array of strings, each one the name of the next entry in the player object to navigate to
+@@ -17,8 +19,10 @@ class AwayProgress {
+     this.appearsInAwayModal = config.appearsInAwayModal ?? true;
+   }
+ 
++  // A key the save does not have yet (entries added after the save was made) counts as shown, as a new key from
++  // the defaults would; the key is written only when the player changes it, so old saves keep their shape.
+   get option() {
+-    return player.options.awayProgress[this.awayOption];
++    return player.options.awayProgress[this.awayOption] ?? true;
+   }
+ 
+   set option(value) {
 diff --git a/src/core/big-crunch.js b/src/core/big-crunch.js
 index f176fc4abc759d1c2403227ad936b1a193795d70..322a647b8206265867a6218bb65a0e71e0b7ae96 100644
 --- a/src/core/big-crunch.js
@@ -37576,6 +37742,28 @@ index d676e2b997d4cf6e659c4784520cf32cde10d80f..e04bde689fe9db0dde45c8596ba21e92
 +    displayName: "스택 오버플로",
 +    description: "자동화 스크립트의 줄 수보다 많은 오류를 내세요."
    },
+ ];
+diff --git a/src/core/secret-formula/away-progress-types.js b/src/core/secret-formula/away-progress-types.js
+index dac9d946141b0e442105a548d6ee1f5b001d2877..82c3a201a2287c61cdba402d36fae1228f907160 100644
+--- a/src/core/secret-formula/away-progress-types.js
++++ b/src/core/secret-formula/away-progress-types.js
+@@ -1,3 +1,5 @@
++import { yggAwayProgressTypes } from "@/own-game/ygg/away.mjs";
++
+ export const awayProgressTypes = [
+   {
+     name: "antimatter",
+@@ -130,5 +132,11 @@ export const awayProgressTypes = [
+     name: "realityShards",
+     reference: ["celestials", "pelle", "realityShards"],
+     isUnlocked: () => Pelle.isDoomed,
++  }, {
++    // Remnants gained by Armageddons while away (not an engine row; own option key, shown by default).
++    name: "remnants",
++    reference: ["celestials", "pelle", "remnants"],
++    isUnlocked: () => Pelle.isDoomed,
+   },
++  ...yggAwayProgressTypes,
  ];
 diff --git a/src/core/secret-formula/catchup-resources.js b/src/core/secret-formula/catchup-resources.js
 index 7a21becc844942de7fee3ebdc212a1e4c6487c4c..c9ec02679c92b5dc55520842cadb80e83133ffb5 100644
@@ -41543,7 +41731,7 @@ index 0000000000000000000000000000000000000000..8a4da02dd5d3eecbf8c46e27b8b8d1fa
 +  Laitela.setContinuum(true);
 +}
 diff --git a/src/game.js b/src/game.js
-index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..a56315f9413e699a66e38d37b2b2e1ee5b815686 100644
+index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856997872de 100644
 --- a/src/game.js
 +++ b/src/game.js
 @@ -1,15 +1,25 @@
@@ -41854,15 +42042,18 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..a56315f9413e699a66e38d37b2b2e1ee
  }
  
  // eslint-disable-next-line no-unused-vars
-@@ -884,6 +935,7 @@ function recursiveTimeOut(fn, iterations, endFn) {
+@@ -884,7 +935,9 @@ function recursiveTimeOut(fn, iterations, endFn) {
  }
  
  function afterSimulation(seconds, playerBefore) {
+-  if (seconds > 600) {
 +  yggOfflineEnd();
-   if (seconds > 600) {
++  // The summary shows after a minute away (the engine waited 10 minutes); our shell draws it (OwnAwayProgress.vue).
++  if (seconds > 60) {
      const playerAfter = deepmergeAll([{}, player]);
      Modal.awayProgress.show({ playerBefore, playerAfter, seconds });
-@@ -892,14 +944,16 @@ function afterSimulation(seconds, playerBefore) {
+   }
+@@ -892,14 +945,16 @@ function afterSimulation(seconds, playerBefore) {
    GameUI.notify.showBlackHoles = true;
  }
  
@@ -41881,7 +42072,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..a56315f9413e699a66e38d37b2b2e1ee
    let ticks = Math.floor(seconds * 20);
    GameUI.notify.showBlackHoles = false;
  
-@@ -1084,17 +1138,41 @@ export function browserCheck() {
+@@ -1084,17 +1139,41 @@ export function browserCheck() {
  
  export function init() {
    // eslint-disable-next-line no-console
@@ -42418,6 +42609,130 @@ index 0000000000000000000000000000000000000000..73cf1cc6e2d2503fcb96f7ae20ce912b
 +      pet.memories = 1e9;
 +    }
 +  }
++}
+diff --git a/src/own-game/away-summary.mjs b/src/own-game/away-summary.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..85ed1f520669ea893a4b706ba9c8abad8b642221
+--- /dev/null
++++ b/src/own-game/away-summary.mjs
+@@ -0,0 +1,118 @@
++// The engine's offline summary ("while you were away", components/modals/AwayProgressEntry.vue) on our shell:
++// the same rows (GameDatabase.awayProgressTypes through AwayProgressTypes), the same rules (a row shows when its
++// value went up, its option is on and it is unlocked; equal displayed values count as no change), with our resource
++// names and colours. OwnAwayProgress.vue draws it; UtilityPanels.vue lists the options (player.options.awayProgress).
++import { YGGDRASIL_CODES, YGGDRASIL_LEAF, YGGDRASIL_SECTIONS } from "./ygg/data.mjs";
++import { YGG_AWAY_PANELS } from "./ygg/away.mjs";
++import { MEMORY } from "./final-region-rules.mjs";
++import { formatWallet } from "./production-status.mjs";
++
++const AM = "var(--own-energy-color, var(--color-antimatter))";
++const IP = "var(--own-ex-color, var(--color-infinity))";
++const EP = "var(--own-ep-color, var(--color-eternity))";
++const DIL = "var(--color-dilation)";
++const RM = "var(--color-reality)";
++const REP = "var(--own-replicanti)";
++const DOOM = "var(--color-pelle--base)";
++const DARK = "var(--color-laitela--accent)";
++const HOLE = "#ef8a3c";
++const section = id => YGGDRASIL_SECTIONS.find(s => s.id === id);
++
++// Unit: "회" or "개" for counts ("N회에서 M회로 증가"), none for amounts. Option-only rows (blackHole,
++// celestialMemories) have a label for the settings list.
++export const AWAY_LOOK = Object.freeze({
++  antimatter: { label: "파괴력", color: AM },
++  dimensionBoosts: { label: "재점화", color: AM, unit: "회" },
++  antimatterGalaxies: { label: "연쇄", color: AM, unit: "개" },
++  infinities: { label: "폭발", color: IP, unit: "회" },
++  infinityPoints: { label: "폭발 포인트 (EX)", color: IP },
++  replicanti: { label: "증식체", color: REP },
++  replicantiGalaxies: { label: "증식 연쇄", color: REP, unit: "개" },
++  eternities: { label: "대폭발", color: EP, unit: "회" },
++  eternityPoints: { label: "대폭발 포인트 (BP)", color: EP },
++  tachyonParticles: { label: "붕괴 입자", color: DIL },
++  dilatedTime: { label: "붕괴된 시간", color: DIL },
++  timeTheorems: { label: "설계점", color: EP },
++  tachyonGalaxies: { label: "무료 연쇄", color: DIL, unit: "개" },
++  achievementAmount: { label: "업적", color: RM, unit: "개" },
++  realities: { label: "초신성", color: RM, unit: "회" },
++  realityMachines: { label: "초신성 핵 (RM)", color: RM },
++  blackHole: { label: "블랙홀 작동", color: HOLE },
++  firstBlackHole: { label: "블랙홀 1번 작동", color: HOLE, unit: "회" },
++  secondBlackHole: { label: "블랙홀 2번 작동", color: HOLE, unit: "회" },
++  relicShards: { label: "잔해 조각", color: MEMORY.effarig[2] },
++  celestialMemories: { label: "세계 기억", color: MEMORY.teresa[2] },
++  teresaMemories: { label: `${MEMORY.teresa[0]} 기억`, color: MEMORY.teresa[2] },
++  effarigMemories: { label: `${MEMORY.effarig[0]} 기억`, color: MEMORY.effarig[2] },
++  enslavedMemories: { label: `${MEMORY.enslaved[0]} 기억`, color: MEMORY.enslaved[2] },
++  vMemories: { label: `${MEMORY.v[0]} 기억`, color: MEMORY.v[2] },
++  imaginaryMachines: { label: "가상 파괴력", color: "var(--color-reality-light)" },
++  darkMatter: { label: "암흑 물질", color: DARK },
++  darkEnergy: { label: "암흑 에너지", color: DARK },
++  singularities: { label: "특이점", color: DARK },
++  realityShards: { label: "현실 파편", color: DOOM },
++  remnants: { label: "잔해", color: DOOM },
++  // Yggdrasil: names and colours of the Yggdrasil screens (ygg/data.mjs sections, YggdrasilResearch.vue AT).
++  yggdrasil: { label: `이그드라실 ${YGGDRASIL_CODES.world}`, color: section("world").color },
++  ...Object.fromEntries(Object.entries(YGG_AWAY_PANELS).map(([name, id]) => [name,
++    { label: `${section(id).resource} ${YGGDRASIL_CODES[id]}`, color: section(id).color }])),
++  yggLeaf: { label: `${YGGDRASIL_LEAF.name} ${YGGDRASIL_LEAF.code}`, color: "#d0aff5" },
++  yggResets: { label: "이그드라실 초기화", color: section("world").color, unit: "회" },
++  armageddons: { label: "Armageddon", color: DOOM, unit: "회" },
++  yggTrials: { label: "시련 완료", color: section("arbor").color, unit: "회" },
++});
++
++export const awayLabel = item => AWAY_LOOK[item.name]?.label ?? item.formatName;
++
++const isDecimal = value => value instanceof Decimal;
++const gt = (a, b) => (isDecimal(a) || isDecimal(b) ? Decimal.gt(a, b) : a > b);
++
++// The engine's formatPseudo: whole numbers below 1e9, the notation above, the exponent past 1e(1e9).
++function formatValue(value, veryLarge, unit) {
++  if (value === undefined) return "";
++  if (veryLarge) return formatInt(Math.floor(Decimal.log10(value)));
++  const text = Decimal.lt(value, 1e9) ? formatInt(Decimal.floor(value)) : formatWallet(value, 2, 2);
++  return unit ? `${text}${unit}` : text;
++}
++
++// One row of the summary, or null when the engine would hide it (no visible increase, option off, locked).
++export function awayRow(item, playerBefore, playerAfter) {
++  if (!item.appearsInAwayModal) return null;
++  let before, after;
++  try {
++    before = item.navigateTo(playerBefore);
++    after = item.navigateTo(playerAfter);
++  } catch {
++    return null;
++  }
++  if (before === undefined || after === undefined) return null;
++  const look = AWAY_LOOK[item.name] ?? {};
++  const veryLarge = !look.unit && Decimal.gt(before, Decimal.pow10(1e9));
++  const from = formatValue(before, veryLarge, look.unit);
++  const to = formatValue(after, veryLarge, look.unit);
++  if (from === to || !gt(after, before)) return null;
++  if (!item.option || !item.isUnlocked()) return null;
++  return {
++    name: item.name,
++    label: awayLabel(item),
++    color: look.color ?? "var(--ink)",
++    exponent: veryLarge,
++    text: `${from}에서 ${to}로 증가`,
++  };
++}
++
++export function awayRows(types, playerBefore, playerAfter) {
++  return types.appearsInAwayModal
++    .map(name => awayRow(types.all[name], playerBefore, playerAfter))
++    .filter(Boolean);
++}
++
++// Options the settings screen lists: the engine's visible options that are unlocked now.
++export function awayOptions(types) {
++  return types.showOption
++    .map(name => types.all[name])
++    .filter(item => item.isUnlocked())
++    .map(item => ({
++      name: item.name, label: awayLabel(item), color: AWAY_LOOK[item.name]?.color ?? "var(--ink)", on: item.option,
++    }));
 +}
 diff --git a/src/own-game/black-hole-status.mjs b/src/own-game/black-hole-status.mjs
 new file mode 100644
@@ -45356,6 +45671,73 @@ index 0000000000000000000000000000000000000000..ca2c9eb6b2c314962f0a59e8c86684d0
 +  const head = parsed.mantissa.toFixed(2) === "1.00" ? "" : parsed.mantissa.toFixed(2);
 +  return `${head}e${show(Math.floor(parsed.exponent))}`;
 +}
+diff --git a/src/own-game/ygg/away.mjs b/src/own-game/ygg/away.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..4b668fbbf99800c52e07a491b22cd6f154f3183e
+--- /dev/null
++++ b/src/own-game/ygg/away.mjs
+@@ -0,0 +1,61 @@
++// Yggdrasil rows of the engine's offline summary (core/away-progress.js, GameDatabase.awayProgressTypes): YG, the
++// panel resources, AT, resets done while away, Armageddons and trial completions. Each row reads its value from the
++// player snapshots taken before and after the offline simulation, exactly like the engine's own rows; the summary
++// shows a row only when its value went up. Every row is gated on player.yggdrasil.unlocked (never on a finished
++// game, ignoreCompletions), a panel row also on that panel being open. Texts and colours: own-game/away-summary.mjs.
++// No engine imports (the engine's database loads this early): the player is read from the global at call time.
++import { TRIAL_TIERS } from "./data.mjs";
++
++const ygg = () => globalThis.player?.yggdrasil;
++const unlocked = () => ygg()?.unlocked === true;
++const panelOpen = id => unlocked() && ygg()?.panels?.[id]?.open === true;
++
++export const YGG_AWAY_PANELS = Object.freeze({
++  yggCinis: "cinis", yggGermen: "germen", yggRadix: "radix", yggRamus: "ramus", yggArbor: "arbor",
++});
++
++// Same sums as research.mjs availableAt and progress.mjs trialCompletions, on a snapshot instead of the live player.
++export const availableAtOf = research =>
++  (research ? Math.max(0, (Number(research.at) || 0) - (Number(research.spentAt) || 0)) : 0);
++export const trialCompletionsOf = trials => Object.values(trials ?? {})
++  .reduce((sum, n) => sum + Math.min(TRIAL_TIERS, Math.max(0, Math.floor(Number(n) || 0))), 0);
++
++export const yggAwayProgressTypes = [
++  {
++    name: "yggdrasil",
++    reference: ["yggdrasil", "yg"],
++    isUnlocked: unlocked,
++    ignoreCompletions: true,
++  },
++  ...Object.entries(YGG_AWAY_PANELS).map(([name, id]) => ({
++    name,
++    reference: ["yggdrasil", "panels", id, "amount"],
++    isUnlocked: () => panelOpen(id),
++    ignoreCompletions: true,
++  })),
++  {
++    name: "yggLeaf",
++    reference: ["yggdrasil", "research"],
++    applyFn: availableAtOf,
++    isUnlocked: unlocked,
++    ignoreCompletions: true,
++  }, {
++    name: "yggResets",
++    reference: ["yggdrasil", "loops"],
++    isUnlocked: unlocked,
++    ignoreCompletions: true,
++  }, {
++    // Counted by extras.mjs on every Armageddon with a reward while yggdrasil is open (the key is written then).
++    name: "armageddons",
++    reference: ["yggdrasil", "extras", "stats"],
++    applyFn: stats => Number(stats?.armageddons) || 0,
++    isUnlocked: unlocked,
++    ignoreCompletions: true,
++  }, {
++    name: "yggTrials",
++    reference: ["yggdrasil", "trials"],
++    applyFn: trialCompletionsOf,
++    isUnlocked: unlocked,
++    ignoreCompletions: true,
++  },
++];
 diff --git a/src/own-game/ygg/circuit-guide.mjs b/src/own-game/ygg/circuit-guide.mjs
 new file mode 100644
 index 0000000000000000000000000000000000000000..60d13e06eca39b5fc3d5b87e8f117b9c9bf9b2cf
@@ -49122,10 +49504,10 @@ index 0000000000000000000000000000000000000000..68631351e0569748a37d0e247ddff2a3
 +});
 diff --git a/src/own-game/ygg/extras-state.mjs b/src/own-game/ygg/extras-state.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..64564924c9ec55ac56a3429a78442dfca265ca15
+index 0000000000000000000000000000000000000000..d03a95e56174c176174ec5ff657b71885d9e33a4
 --- /dev/null
 +++ b/src/own-game/ygg/extras-state.mjs
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,73 @@
 +// Defaults and load repair of player.yggdrasil.extras (owned by EXTRAS; CORE owns the rest of player.yggdrasil).
 +//   revived: ids of the revive items now active (C1 ... A5), refreshed by revive.mjs;
 +//   endingSeen / secondEndingSeen: the two endings played;
@@ -49187,6 +49569,8 @@ index 0000000000000000000000000000000000000000..64564924c9ec55ac56a3429a78442dfc
 +      pelleBranch: int(stats.pelleBranch, 1000),
 +      replicantiBestLoop: Math.max(0, num(stats.replicantiBestLoop)),
 +      replicantiBestLastLoop: Math.max(0, num(stats.replicantiBestLastLoop)),
++      // Armageddons with a reward while yggdrasil is open (extras.mjs); absent until the first one.
++      ...(num(stats.armageddons) > 0 ? { armageddons: int(stats.armageddons, 1e15) } : {}),
 +    },
 +  };
 +}
@@ -49199,10 +49583,10 @@ index 0000000000000000000000000000000000000000..64564924c9ec55ac56a3429a78442dfc
 +}
 diff --git a/src/own-game/ygg/extras.mjs b/src/own-game/ygg/extras.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..13aab138528cd3f3cc97f6c9e229df98e1def81c
+index 0000000000000000000000000000000000000000..7a136da8ffbb2dbdf039b6b029c23a209ceb877d
 --- /dev/null
 +++ b/src/own-game/ygg/extras.mjs
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,67 @@
 +// Entry point of the extras: the per-tick work, the event hooks and the registered effect contributions.
 +// Engine call sites: gameLoop (yggExtrasTick), GameEnd.gameLoop (yggEndingTick, ending.mjs), simulateTime and
 +// afterSimulation (records.mjs offline), the eternity / Armageddon events below.
@@ -49232,8 +49616,13 @@ index 0000000000000000000000000000000000000000..13aab138528cd3f3cc97f6c9e229df98
 +  EventHub.logic.on(GAME_EVENT.ETERNITY_RESET_AFTER, () => {
 +    if (yggUnlocked()) oldScreensOnEternity();
 +  });
-+  EventHub.logic.on(GAME_EVENT.ARMAGEDDON_AFTER, () => {
-+    if (yggUnlocked()) oldScreensAfterArmageddon();
++  EventHub.logic.on(GAME_EVENT.ARMAGEDDON_AFTER, args => {
++    if (!yggUnlocked()) return;
++    oldScreensAfterArmageddon();
++    // Armageddons with a reward, for the offline summary (ygg/away.mjs). The key is written on the first one, so a
++    // save that never had one keeps its shape (extras-state.mjs keeps it on load).
++    const stats = player.yggdrasil.extras?.stats;
++    if (Array.isArray(args) && args[0] && stats) stats.armageddons = (Number(stats.armageddons) || 0) + 1;
 +  });
 +  EventHub.logic.on(GAME_EVENT.GAME_LOAD, () => refreshRevives());
 +}
