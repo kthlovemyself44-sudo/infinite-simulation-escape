@@ -87,10 +87,10 @@ const data = await ygg("data.mjs");
 const knobs = data.defaultKnobs();
 const expected = (code, n) => {
   const track = data.LEAF_TRACKS[code];
-  return track.base * 10 ** (knobs[track.panel] * track.step * n);
+  return track.base * 10 ** (knobs[track.panel] * track.step * n + data.AT_SCALING[code] * n * n);
 };
 for (const code of ["CN", "GM", "RX", "RU", "MD"]) {
-  check(`${code} AT prices follow base x 10^(kappa x step x n) (1st ${expected(code, 0)}, 30th ${expected(code, 29).toPrecision(4)})`,
+  check(`${code} AT prices follow base x 10^(kappa x step x n + q x n^2) (1st ${expected(code, 0)}, 30th ${expected(code, 29).toPrecision(4)})`,
     [0, 9, 29].every(n => near(price(code, n), expected(code, n), 1e-6)));
 }
 player = freshPlayer();

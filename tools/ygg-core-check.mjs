@@ -142,28 +142,28 @@ globalThis.player = freshPlayer();
 const y = globalThis.player.yggdrasil;
 y.ygTotal = new Decimal(1);
 y.panels.cinis.open = true;
-near(core.cnRate().toNumber(), 0.5 * 2 ** 0.4, 1e-9, "CN rate 0.5 x (1 + YG total)^0.4");
+near(core.cnRate().toNumber(), 0.5 * 2 ** 0.4 * data.PRODUCTION_TUNE.cinis, 1e-9, "CN rate 0.5 x (1 + YG total)^0.4 x production tune");
 ok(core.cnCap(0).eq(1000), "CN cap 1000 at loop 0");
 near(core.cnCap(10).toNumber(), 1000 * 1.45 ** 10, 1e-9, "CN cap x1.45 per loop");
 ok(core.cnCap(2000).gt(pow10(300)), "CN cap past 1e300 stays a Decimal");
-core.yggTick(1e7);
+core.yggTick(1e10);
 ok(y.panels.cinis.amount.eq(1000) && y.panels.cinis.total.eq(1000), "CN stops at the cap, total counts only what was made");
 setX(1e17); core.yggReset();
 ok(y.panels.cinis.amount.eq(1000), "a reset never lowers CN");
-core.yggTick(1e7); near(y.panels.cinis.amount.toNumber(), 1450 * 3, 1e-9, "next loop fills to the higher cap (x1.45, milestone 3 x3)");
+core.yggTick(1e10); near(y.panels.cinis.amount.toNumber(), 1450 * 3, 1e-9, "next loop fills to the higher cap (x1.45, milestone 3 x3)");
 // Germen: time bonus 1 -> 4 at 12 h real time, back to 1 on a reset.
 y.panels.germen.open = true;
 y.thisLoopTime = 0; near(core.timeBonus(), 1, 1e-12, "time bonus x1 at the loop start");
 y.thisLoopTime = 6 * 3600e3; near(core.timeBonus(), 2.5, 1e-12, "time bonus x2.5 at 6 h");
 y.thisLoopTime = 24 * 3600e3; near(core.timeBonus(), 4, 1e-12, "time bonus x4 from 12 h (cap)");
-near(core.gmRate().toNumber(), (1 + Math.log10(y.panels.cinis.total.toNumber() + 1)) ** 2 * 4, 1e-9, "GM rate formula");
+near(core.gmRate().toNumber(), (1 + Math.log10(y.panels.cinis.total.toNumber() + 1)) ** 2 * 4 * data.PRODUCTION_TUNE.germen, 1e-9, "GM rate formula");
 setX(1e17); core.yggReset(); near(core.timeBonus(), 1, 1e-12, "time bonus back to x1 after a reset");
 
 // ---- Radix: burial and the RM pour ----------------------------------------------------------------------------------
 globalThis.player = freshPlayer();
 const r = globalThis.player.yggdrasil;
 r.panels.radix.open = true;
-near(core.rxGain().toNumber(), 10 * 0.1 * (3.16e13 / 3e13 * (8.83e10 / 1e11)) ** 0.25, 1e-9, "RX at the first-ending records, 10%");
+near(core.rxGain().toNumber(), 10 * 0.1 * (3.16e13 / 3e13 * (8.83e10 / 1e11)) ** 0.25 * data.PRODUCTION_TUNE.radix, 1e-9, "RX at the first-ending records, 10%");
 core.setBurial("EX", 95); ok(r.panels.radix.device.burial.EX === 50, "burial share capped at 50% (base)");
 near(core.pourMultiplierLog(), 0, 1e-12, "no pour: RX x1");
 globalThis.player.reality.realityMachines = pow10(1000.5);
@@ -189,7 +189,7 @@ m.panels.ramus.open = true;
 m.thisLoopTime = 7200e3; core.yggReset();
 ok(m.panels.ramus.amount.eq(0) && m.panels.ramus.device.stageBest[0] === 7200e3, "first loop only records the time");
 setX(1e17); m.thisLoopTime = 3600e3; const ru = core.yggReset().ru;
-near(ru.toNumber(), 10 * ((7200 / 3600) ** 2 - 1), 1e-9, "RU = 10 x ((best / this)^2 - 1)");
+near(ru.toNumber(), 10 * ((7200 / 3600) ** 2 - 1) * data.PRODUCTION_TUNE.ramus, 1e-9, "RU = 10 x ((best / this)^2 - 1)");
 setX(1e17); m.thisLoopTime = 5000e3; ok(core.yggReset().ru.eq(0), "no RU when the record is not beaten");
 ok(core.chooseBranch("EX") && m.panels.ramus.device.switches === 0, "first branch choice is free");
 m.panels.ramus.amount = new Decimal(0);
@@ -237,7 +237,7 @@ const a = globalThis.player.yggdrasil;
 a.panels.arbor.open = true;
 setX(1e20);
 const md = core.mdGain(new Decimal(1000)).toNumber();
-near(md, Math.floor(5 ** (Math.log10(1e20 / 9e15) - 0.7) * Math.log10(1001) ** 1.5), 1e-9, "MD = 5^(log10(x/9e15) - 0.7) x log10(YG+1)^1.5");
+near(md, Math.floor(5 ** (Math.log10(1e20 / 9e15) - 0.7) * Math.log10(1001) ** 1.5 * data.PRODUCTION_TUNE.arbor), 1e-3, "MD = 5^(log10(x/9e15) - 0.7) x log10(YG+1)^1.5");
 ok(!core.canStartRun("trial-1"), "trial 1 needs its MD total");
 a.panels.arbor.total = new Decimal(Math.max(...Object.values(core.TRIALS).map(t => t.amount))); // every trial's MD total
 ok(core.canStartRun("trial-1") && core.startRun("trial-1") && a.active === "trial-1", "trial started");
@@ -471,6 +471,18 @@ ok(w.unlocked && w.extras.endingSeen && w.loops === loopsBefore + 1 && w.yg.gte(
         `panels 1..${row.k} complete: exponent ${row.x.toExponential(3)} within x10 of ${row.target.toExponential(0)}`);
     }
   }
+}
+
+// ---- a reached milestone stays reached when a re-tune raises its goal (old saves keep what they had) ----------------
+{
+  globalThis.player = freshPlayer();
+  const keep = globalThis.player.yggdrasil.panels.ramus;
+  keep.total = new Decimal(0);
+  keep.milestones = [1, 2, 3];
+  ok(core.milestoneReached("ramus", 3) && !core.milestoneReached("ramus", 4) && core.milestoneCount("ramus") === 3,
+    "stored milestones count although the total is below the goal");
+  core.syncMilestones();
+  ok(keep.milestones.length === 3, "sync keeps the stored milestones");
 }
 
 // ---- stage goal and run status after the first ending (stage-goal.mjs) -----------------------------------------

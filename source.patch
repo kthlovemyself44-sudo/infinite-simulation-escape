@@ -47611,10 +47611,10 @@ index 0000000000000000000000000000000000000000..fb339464495fdaf51cb5ae2b7b941021
 +}
 diff --git a/src/own-game/ygg/core.mjs b/src/own-game/ygg/core.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..943b03ddd678ecd802b6035250e2935633b080ea
+index 0000000000000000000000000000000000000000..fd80eb599e7b68ea0fde8eaf79ecf20155137edf
 --- /dev/null
 +++ b/src/own-game/ygg/core.mjs
-@@ -0,0 +1,786 @@
+@@ -0,0 +1,788 @@
 +// Core of the post-ending system: gain formulas, the reset, panel resources, devices, upgrades, milestones, panel
 +// challenges and trials. All numbers come from data.mjs (the design's data file, one source of truth).
 +//
@@ -47624,7 +47624,7 @@ index 0000000000000000000000000000000000000000..943b03ddd678ecd802b6035250e29356
 +// can drive this module with a stub player.
 +
 +import {
-+  CONVERSION_POWERS, ENDING_EXPONENT, MD_GAIN, MD_GROWTH, POUR, TRIAL_TIERS, YGGDRASIL_CAP_RAISES, YGGDRASIL_DEVICE, YGGDRASIL_FORMULAS,
++  CONVERSION_POWERS, ENDING_EXPONENT, MD_GAIN, MD_GROWTH, POUR, PRODUCTION_TUNE, TRIAL_TIERS, YGGDRASIL_CAP_RAISES, YGGDRASIL_DEVICE, YGGDRASIL_FORMULAS,
 +  YGGDRASIL_SCALE, YGGDRASIL_SECTIONS, YGGDRASIL_TRIALS, YG_BASE, amountAt, defaultKnobs, trialGoal,
 +} from "./data.mjs";
 +import { meetsAmount, parseAmount } from "./amount.mjs";
@@ -47686,13 +47686,15 @@ index 0000000000000000000000000000000000000000..943b03ddd678ecd802b6035250e29356
 +  return id === "world" ? s.unlocked : s.unlocked && s.panels[id].open;
 +}
 +
++// A milestone once reached stays reached (the stored list), so a later price or goal re-tune never takes one away.
++const bookOf = (sectionId, s) => (sectionId === "world" ? s.main : s.panels[sectionId]);
 +export function milestoneReached(sectionId, n, s = state()) {
 +  const goal = SECTION[sectionId].goals[n - 1];
-+  return Boolean(goal) && totalOf(sectionId, s).gte(goal.amount);
++  return Boolean(goal) && (totalOf(sectionId, s).gte(goal.amount) || bookOf(sectionId, s)?.milestones?.includes(n) === true);
 +}
 +const ms = milestoneReached;
 +export function milestoneCount(sectionId, s = state()) {
-+  return SECTION[sectionId].goals.filter(goal => totalOf(sectionId, s).gte(goal.amount)).length;
++  return SECTION[sectionId].goals.filter((_, i) => milestoneReached(sectionId, i + 1, s)).length;
 +}
 +
 +export function challengeDone(id, s = state()) {
@@ -47888,7 +47890,7 @@ index 0000000000000000000000000000000000000000..943b03ddd678ecd802b6035250e29356
 +
 +export function cnRate(s = state()) {
 +  return D(YGGDRASIL_FORMULAS.emRate({ ygTotal: 0 })).times(totalOf("world", s).plus(1).pow(0.4))
-+    .times(pow10(effectLog("cn")));
++    .times(pow10(effectLog("cn"))).times(PRODUCTION_TUNE.cinis);
 +}
 +export function cnCap(loops = state().loops) {
 +  const growth = 1.45 + yggBonus("cnCapGrowth");
@@ -47896,7 +47898,7 @@ index 0000000000000000000000000000000000000000..943b03ddd678ecd802b6035250e29356
 +}
 +export function gmRate(s = state()) {
 +  const base = (1 + log1p(totalOf("cinis", s))) ** 2 * timeBonus(s);
-+  return D(base).times(pow10(effectLog("gm")));
++  return D(base).times(pow10(effectLog("gm"))).times(PRODUCTION_TUNE.germen);
 +}
 +
 +export function pourCapLog() {
@@ -47912,7 +47914,7 @@ index 0000000000000000000000000000000000000000..943b03ddd678ecd802b6035250e29356
 +  if (share <= 0 || env.exLog <= 0 || env.bpLog <= 0) return D(0);
 +  const power = 0.25 + 0.01 * lv("radix-2");
 +  const log = lg(10 * share) + power * (Math.log10(env.exLog / 3e13) + Math.log10(env.bpLog / 1e11)) +
-+    pourMultiplierLog(s) + effectLog("rx") + effectLog("burialRx");
++    pourMultiplierLog(s) + effectLog("rx") + effectLog("burialRx") + lg(PRODUCTION_TUNE.radix);
 +  return pow10(log);
 +}
 +
@@ -47925,7 +47927,7 @@ index 0000000000000000000000000000000000000000..943b03ddd678ecd802b6035250e29356
 +  const time = Math.max(s.thisLoopTime, YGGDRASIL_FORMULAS.stageFloorSeconds(device.stage) * 1000);
 +  if (!best || !(s.thisLoopTime > 0) || time >= best) return D(0);
 +  const stageLog = 2 * device.stage + (device.stage && ms("ramus", 8) ? lg(2) : 0);
-+  return pow10(lg(10 * ((best / time) ** 2 - 1)) + stageLog + effectLog("ru"));
++  return pow10(lg(10 * ((best / time) ** 2 - 1)) + stageLog + effectLog("ru") + lg(PRODUCTION_TUNE.ramus));
 +}
 +
 +export function mdGain(ygGained, env = readEnv(), s = state()) {
@@ -47936,7 +47938,7 @@ index 0000000000000000000000000000000000000000..943b03ddd678ecd802b6035250e29356
 +  const trialLog = YGGDRASIL_TRIALS.reduce((sum, trial) =>
 +    sum + lg(trial.reward(tiers[trial.id] || 0, { ...context, totalCompletions: trialCompletions(s) })), 0);
 +  const log = (Math.log10(env.x / ENDING_EXPONENT) - MD_GAIN.offset) * Math.log10(base) +
-+    MD_GAIN.ygPower * Math.log10(log1p(ygGained)) + trialLog + effectLog("md");
++    MD_GAIN.ygPower * Math.log10(log1p(ygGained)) + trialLog + effectLog("md") + lg(PRODUCTION_TUNE.arbor);
 +  return pow10(log).plus(mdInterest(s)).floor();
 +}
 +
@@ -48403,10 +48405,10 @@ index 0000000000000000000000000000000000000000..943b03ddd678ecd802b6035250e29356
 +}
 diff --git a/src/own-game/ygg/data.mjs b/src/own-game/ygg/data.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..082f8fa384bbb2b97c81cba7b20b3a2152c130da
+index 0000000000000000000000000000000000000000..d6e4d347d20a06757be46303ac58fa8a65379991
 --- /dev/null
 +++ b/src/own-game/ygg/data.mjs
-@@ -0,0 +1,1077 @@
+@@ -0,0 +1,1094 @@
 +// Copied from the final design (yggdrasil-data.mjs); circuit amount fields have no upper limit (research build). One source of truth for data.
 +// Yggdrasil design draft: data and formulas only (no Vue, no engine imports).
 +// Same exported names and record shapes as src/own-game/yggdrasil-mock.mjs (fd84f0b), so it can replace the mock.
@@ -48430,7 +48432,8 @@ index 0000000000000000000000000000000000000000..082f8fa384bbb2b97c81cba7b20b3a21
 +export const DESIGN_T = 50;
 +// Per-panel curve scale on top of T / 150 (pace-model tuned: tools/ygg-pace-model.mjs). It scales the log10 span of the
 +// panel's goals and first prices.
-+export const YGGDRASIL_CURVE = Object.freeze({ world: 1, cinis: 2.1, germen: 3.7, radix: 2.2, ramus: 10, arbor: 7 });
++// 2026-12-21 continuous-spending re-tune (pace model --buys): cinis 2.1 -> 2.182, radix 2.2 -> 2.179, ramus 10 -> 11.66.
++export const YGGDRASIL_CURVE = Object.freeze({ world: 1, cinis: 2.182, germen: 3.7, radix: 2.179, ramus: 11.66, arbor: 7 });
 +export function defaultKnobs(T = DESIGN_T) {
 +  const k = T / 150;
 +  const knobs = { T, lowThreshold: 1 / 3 };
@@ -48448,8 +48451,17 @@ index 0000000000000000000000000000000000000000..082f8fa384bbb2b97c81cba7b20b3a21
 +//   arbor  Pelle rebuyables         core/secret-formula/celestials/pelle-upgrades.js:24-56  x1e3 per level -> 1e3^1.5
 +export const AD_PRICE_GROWTH = Object.freeze({ world: 50, cinis: 2, germen: 1.15, radix: 5, ramus: 10, arbor: 1000 });
 +export const PACE_SLOWDOWN = 1.5;
-+export const YGGDRASIL_PRICE_TUNE = Object.freeze({ world: 1, cinis: 1, germen: 1, radix: 1, ramus: 1, arbor: 1 });
++// Germen x4.35: its production upgrade (x1.5 a level) outgrew its price (x1.23 a level) and was maxed in minutes.
++export const YGGDRASIL_PRICE_TUNE = Object.freeze({ world: 1, cinis: 1, germen: 4.35, radix: 1, ramus: 0.904, arbor: 1.837 });
 +export const EXPONENT_ROWS = Object.freeze({ "world-2": 0.0125, "arbor-5": 0.008 });
++// Continuous spending re-tune (owner, 2026-12-21: resources are earned and spent continuously, as in AD; only CN has a
++// holding cap). PRODUCTION_TUNE scales each panel resource's income (CN and GM per second, RX / RU / MD per reset);
++// PRICE_SHAPE bends each panel's upgrade price positions (price position = position ^ shape), so with continuous
++// buying each upgrade is first bought near its designed share of the panel's time (tools/ygg-pace-model.mjs --buys).
++export const PRODUCTION_TUNE = Object.freeze({ cinis: 0.00866, germen: 1.24, radix: 1, ramus: 1.155, arbor: 3.16 });
++export const PRICE_SHAPE = Object.freeze({ world: 1, cinis: 1.103, germen: 0.876, radix: 0.736, ramus: 1.541, arbor: 0.736 });
++export const pricePosition = (id, position) => position ** PRICE_SHAPE[id];
++const tuneText = value => String(Number(value.toPrecision(3)));
 +export const priceGrowthLog = id => PACE_SLOWDOWN * Math.log10(AD_PRICE_GROWTH[id]) * YGGDRASIL_PRICE_TUNE[id];
 +// base: the first goal (kappa-free). span: log10 from the first to the last milestone at kappa = 1.
 +export const YGGDRASIL_SCALE = Object.freeze({
@@ -48608,12 +48620,18 @@ index 0000000000000000000000000000000000000000..082f8fa384bbb2b97c81cba7b20b3a21
 +      trialRewardMult(tiers, context) * mult);
 +  },
 +  // 아르보르 정리 (AT) price tracks, like Time Theorems bought with AM / IP / EP: the n-th AT bought with that resource.
-+  leafPrice: (resource, n, knobs = defaultKnobs()) => {
-+    const track = LEAF_TRACKS[resource];
-+    return track.base * 10 ** (knobs[track.panel] * track.step * n);
-+  },
++  leafPrice: (resource, n, knobs = defaultKnobs()) => 10 ** leafPriceLog(resource, n, knobs),
 +  branchSwitchPrice: (switches, knobs = defaultKnobs()) => amountAt("ramus", 0.2, knobs) * 2 ** switches,
 +});
++// Increasing cost scaling on top (AD's time-theorem and dilation-upgrade shape): log10 price + q x n^2, so AT bought
++// with a resource that grows without bound late (CN after many loops) cannot run away (2026-12-21 re-tune).
++// Tuned so AT at the panel ends is about 15 / 65 / 120 / 280 / 480 in all (pace model: AT bought with at most 10% of
++// the resource held), aiming at 80 / 80 / 120 / 120 / 100 per track at the second ending.
++export const AT_SCALING = Object.freeze({ CN: 0.0067, GM: 0.0036, RX: 0.0016, RU: 0.00002, MD: 0.0007 });
++export function leafPriceLog(resource, n, knobs = defaultKnobs()) {
++  const track = LEAF_TRACKS[resource];
++  return Math.log10(track.base) + knobs[track.panel] * track.step * n + AT_SCALING[resource] * n * n;
++}
 +export const LEAF_TRACKS = Object.freeze({
 +  CN: { panel: "cinis", base: 10, step: 0.1 }, GM: { panel: "germen", base: 100, step: 0.12 },
 +  RX: { panel: "radix", base: 100, step: 0.12 }, RU: { panel: "ramus", base: 10, step: 0.12 },
@@ -49253,7 +49271,8 @@ index 0000000000000000000000000000000000000000..082f8fa384bbb2b97c81cba7b20b3a21
 +    const kappa = knobs[section.id];
 +    const upgrades = section.upgrades.map(([name, repeating, position, g, effect, spec], number) => {
 +      const id = `${section.id}-${number + 1}`;
-+      const price = round3(amountAt(section.id, position, knobs));
++      const shaped = pricePosition(section.id, position);
++      const price = round3(amountAt(section.id, shaped, knobs));
 +      // The antimatter-exponent repeatables (world-2, arbor-5) have an increasing price scale (AD's increasing cost
 +      // scaling, as the EP multiplier and Pelle rebuyables): log10 price grows by q x level^2, so their levels stay
 +      // near the exponent budget each panel end is built on (YGGDRASIL_EXPONENT_BUDGET) however large YG and MD get.
@@ -49261,7 +49280,7 @@ index 0000000000000000000000000000000000000000..082f8fa384bbb2b97c81cba7b20b3a21
 +      const growthLog = !repeating || quadratic ? 0 : priceGrowthLog(section.id);
 +      const growth = repeating ? round3(10 ** growthLog) : 1;
 +      return {
-+        id, name, repeating,
++        id, name, repeating, position,
 +        cap: repeating ? section.cap ?? null : 1,
 +        capRaisedBy: repeating && section.cap ? YGGDRASIL_CAP_RAISES.filter(raise => raise[section.id]).map(raise => raise.by) : [],
 +        price, growth,
@@ -49271,12 +49290,12 @@ index 0000000000000000000000000000000000000000..082f8fa384bbb2b97c81cba7b20b3a21
 +        effectAt: level => effectAt(spec, level),
 +        // log10 of the price (never overflows at high levels).
 +        costLogAt: (level, k = knobs) => Math.log10(YGGDRASIL_SCALE[section.id].base) +
-+          k[section.id] * span * position + (repeating ? growthLog * level + quadratic * level * level : 0),
++          k[section.id] * span * shaped + (repeating ? growthLog * level + quadratic * level * level : 0),
 +        costAt: (level, k = knobs) => YGGDRASIL_SCALE[section.id].base *
-+          10 ** (k[section.id] * span * position + (repeating ? growthLog * level + quadratic * level * level : 0)),
++          10 ** (k[section.id] * span * shaped + (repeating ? growthLog * level + quadratic * level * level : 0)),
 +        formula: repeating ?
-+          `${YGGDRASIL_SCALE[section.id].base} × 10^(κ × ${span} × ${position}) × ${round3(10 ** growthLog)}^레벨` :
-+          `${YGGDRASIL_SCALE[section.id].base} × 10^(κ × ${span} × ${position})`,
++          `${YGGDRASIL_SCALE[section.id].base} × 10^(κ × ${span} × ${round3(shaped)}) × ${round3(10 ** growthLog)}^레벨` :
++          `${YGGDRASIL_SCALE[section.id].base} × 10^(κ × ${span} × ${round3(shaped)})`,
 +      };
 +    });
 +    const goals = section.goals.map((effect, n) => ({
@@ -49431,15 +49450,15 @@ index 0000000000000000000000000000000000000000..082f8fa384bbb2b97c81cba7b20b3a21
 +  YG: ["기본 5^(log10(지수 ÷ 9e15))", "세계수 반복(YG 획득)", "세계수 단발(바퀴 배율, 바퀴 기록 연결, 최종 배율)",
 +    "세계수 이정표", "Cinis YG 배율 I", "Germen YG 배율 II", "Radix YG 배율 III", "Ramus YG 배율 IV",
 +    "Arbor YG 배율 V·새로운 시작", "패널 이정표", "연구", "업적", "시련 보상", "묻기 감소 (1 − 비율)", "뿌리 회로 배치"],
-+  CN: ["기본 0.5 × (1 + YG 누적)^0.4", "Cinis CN 생산", "Germen CN 생산 촉진", "Ramus CN·GM 촉진",
++  CN: [`기본 ${tuneText(0.5 * PRODUCTION_TUNE.cinis)} × (1 + YG 누적)^0.4`, "Cinis CN 생산", "Germen CN 생산 촉진", "Ramus CN·GM 촉진",
 +    "Arbor 앞 패널 촉진", "세계수 CN 공급", "이정표", "연구", "도전 보상", "상한(바퀴 수, 증가율, 배율)", "뿌리 회로 배치"],
-+  GM: ["기본 (1 + log10(CN 누적 + 1))^2", "시간 보너스", "Germen GM 생산", "Radix GM 생산 촉진",
++  GM: [`기본 ${tuneText(PRODUCTION_TUNE.germen)} × (1 + log10(CN 누적 + 1))^2`, "시간 보너스", "Germen GM 생산", "Radix GM 생산 촉진",
 +    "Ramus CN·GM 촉진", "Arbor 앞 패널 촉진", "세계수 GM 공급", "이정표", "연구", "도전 보상", "뿌리 회로 배치"],
 +  RX: ["기본 10 × 비율 × (EX 지수 ÷ 3e13 × BP 지수 ÷ 1e11)^q", "RM 붓기 배율(상한, RM 가지)", "Radix RX 획득", "Radix 묻기 효율", "Ramus RX 획득 촉진",
 +    "Arbor 앞 패널 촉진", "세계수 RX 공급", "이정표", "연구", "도전 보상", "뿌리 회로 배치"],
-+  RU: ["기본 10 × ((최고 ÷ 이번)^2 − 1)", "가지 단계 100^단계", "Ramus RU 획득", "Arbor RU 획득 촉진",
++  RU: [`기본 ${tuneText(10 * PRODUCTION_TUNE.ramus)} × ((최고 ÷ 이번)^2 − 1)`, "가지 단계 100^단계", "Ramus RU 획득", "Arbor RU 획득 촉진",
 +    "세계수 RU 공급", "이정표", "연구", "도전·시련 보상", "뿌리 회로 배치"],
-+  MD: ["기본 (5 + 0.5 × Fames 시련 완료)^(log10(지수 ÷ 9e15) − 0.7) × log10(YG 획득 + 1)^1.5", "Omen 시련 보상", "Mors 시련 보상", "Pestis 시련 보상", "마지막 시련 보상", "Arbor MD 생산", "시련 기록", "세계수 MD 공급", "이정표", "연구", "도전 보상", "뿌리 회로 배치"],
++  MD: [`기본 ${tuneText(PRODUCTION_TUNE.arbor)} × (5 + 0.5 × Fames 시련 완료)^(log10(지수 ÷ 9e15) − 0.7) × log10(YG 획득 + 1)^1.5`, "Omen 시련 보상", "Mors 시련 보상", "Pestis 시련 보상", "마지막 시련 보상", "Arbor MD 생산", "시련 기록", "세계수 MD 공급", "이정표", "연구", "도전 보상", "뿌리 회로 배치"],
 +};
 +
 +export const YGGDRASIL_HELP = {
@@ -49450,7 +49469,7 @@ index 0000000000000000000000000000000000000000..082f8fa384bbb2b97c81cba7b20b3a21
 +  radix: "이그드라실 초기화 때 EX·BP 기록의 일부(기본 10%)를 묻어 RX를 얻습니다. 묻은 비율만큼 그 초기화의 YG가 줄어듭니다. RM은 버튼을 누르고 있는 동안 부어 넣고(돌려받지 못함), 부은 총량이 RX 획득 배율이 됩니다(기본 최대 ×250). 부은 총량은 이그드라실 초기화에도 남습니다.",
 +  ramus: "바퀴 시간이 최고 기록보다 짧으면 RU를 얻습니다. EX·BP·RM 가지 중 하나를 고르고, 바꾸려면 RU를 냅니다.",
 +  arbor: "이그드라실 초기화마다 MD를 얻습니다. 시련 5개는 각각 5단계이고, 단계가 오를수록 목표 파괴력이 높아집니다. 단계를 끝낼 때마다 MD 획득이 영구히 늘고, 25단계를 모두 끝내면 두 번째 엔딩을 봅니다.",
-+  leaf: "AT는 패널 자원으로 삽니다. 자원마다 가격이 따로 오릅니다. 연구를 사는 데 쓰고, 다시 고르면 다음 이그드라실 초기화 때 모두 돌려받습니다.",
++  leaf: "AT는 패널 자원으로 삽니다. 자원마다 가격이 따로 오르고, 많이 살수록 더 가파르게 오릅니다. 연구를 사는 데 쓰고, 다시 고르면 다음 이그드라실 초기화 때 모두 돌려받습니다.",
 +  research: "연구 60개. 갈림길 4곳에서는 셋 중 하나만 고릅니다. 일부 연구는 회로 블록을 엽니다.",
 +  circuit: "블록을 놓고 연결하면 1초마다 왼쪽 입력부터 평가합니다. 감지·판단은 참/거짓이나 숫자를 보내고, 실행 블록은 입력이 참으로 바뀌는 순간 한 번 실행합니다. 증폭 블록은 붙어 있는 블록만 강화합니다.",
 +  challenges: "패널 도전은 제한을 건 Armageddon에서 정해진 파괴력에 닿는 도전입니다. 시작하면 이그드라실 초기화가 일어나고 YG는 받지 않습니다. 완료 보상은 영구입니다.",
@@ -49809,7 +49828,7 @@ index 0000000000000000000000000000000000000000..f05bbc8acb0c401e44c11a1f0f0773f0
 +}
 diff --git a/src/own-game/ygg/extras-data.mjs b/src/own-game/ygg/extras-data.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..1b2ef66687ca41203486f1a7c1d146c5c80c3344
+index 0000000000000000000000000000000000000000..de52cacf3906ca19df340cd8fb98e2764f5774e8
 --- /dev/null
 +++ b/src/own-game/ygg/extras-data.mjs
 @@ -0,0 +1,79 @@
@@ -49862,7 +49881,7 @@ index 0000000000000000000000000000000000000000..1b2ef66687ca41203486f1a7c1d146c5
 +  ["Radix (RX)", "이그드라실 초기화 때 EX·BP 기록의 일부(기본 10%)를 묻어 RX를 얻습니다. 묻은 비율만큼 그 초기화의 YG가 줄어듭니다. RM은 버튼을 누르고 있는 동안 부어 넣고(돌려받지 못함), 부은 총량이 RX 획득 배율이 됩니다(기본 최대 ×250). 부은 총량은 이그드라실 초기화에도 남습니다."],
 +  ["Ramus (RU)", "바퀴 시간이 최고 기록보다 짧으면 RU를 얻습니다. EX·BP·RM 가지 중 하나를 고르고, 바꾸려면 RU를 냅니다."],
 +  ["Arbor Mundi (MD)", "이그드라실 초기화마다 MD를 얻습니다. 시련 5개는 각각 5단계이고, 단계가 오를수록 목표 파괴력이 높아집니다. 단계를 끝낼 때마다 MD 획득이 영구히 늘고, 25단계를 모두 끝내면 두 번째 엔딩을 봅니다. MD 누적에는 이자처럼 붙는 몫도 있습니다: 실제 시간 1시간마다 누적의 약 4.7%(끝낸 시련 단계마다 4%씩 빨라짐)가 붙고, 이그드라실 초기화 때 함께 받습니다. 초기화를 자주 해도 이 몫은 늘지 않습니다."],
-+  ["아르보르 정리 (AT)", "AT는 패널 자원으로 삽니다. 자원마다 가격이 따로 오릅니다. 연구를 사는 데 쓰고, 다시 고르면 다음 이그드라실 초기화 때 모두 돌려받습니다."],
++  ["아르보르 정리 (AT)", "AT는 패널 자원으로 삽니다. 자원마다 가격이 따로 오르고, 많이 살수록 더 가파르게 오릅니다. 연구를 사는 데 쓰고, 다시 고르면 다음 이그드라실 초기화 때 모두 돌려받습니다."],
 +  ["연구", "연구 60개. 갈림길 4곳에서는 셋 중 하나만 고릅니다. 일부 연구는 회로 블록을 엽니다."],
 +  ["뿌리 회로", "블록을 놓고 연결하면 1초마다 왼쪽 입력부터 평가합니다. 감지·판단은 참/거짓이나 숫자를 보내고, 실행 블록은 입력이 참으로 바뀌는 순간 한 번 실행합니다. 증폭 블록은 붙어 있는 블록만 강화합니다."],
 +  ["패널 도전", "패널 도전은 제한을 건 Armageddon에서 정해진 파괴력에 닿는 도전입니다. 시작하면 이그드라실 초기화가 일어나고 YG는 받지 않습니다. 완료 보상은 영구입니다."],
@@ -52765,16 +52784,16 @@ index 0000000000000000000000000000000000000000..61d10340db56744371b2c2c9abe86e88
 +}
 diff --git a/src/own-game/ygg/research.mjs b/src/own-game/ygg/research.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..ad7d14c31c68a47106b2918eec10a0a7340a7654
+index 0000000000000000000000000000000000000000..a2c1b760fdda69f5b617a3f60f5ccf5e1039184b
 --- /dev/null
 +++ b/src/own-game/ygg/research.mjs
-@@ -0,0 +1,215 @@
+@@ -0,0 +1,213 @@
 +// Research tree (60 nodes, 4 three-way splits) and 아르보르 정리 (AT).
 +// AD patterns: AT is bought with panel resources on separate price tracks, like time theorems with AM / IP / EP
 +// (time-theorems.js:79-107); a split locks the other two choices, like the dimension and pace paths
 +// (time-study-tree.js:288-303); respec refunds 100% at the next Yggdrasil reset (time-studies.js:139-150).
 +import { core } from "./actions.mjs";
-+import { LEAF_TRACKS, YGGDRASIL_CIRCUIT, YGGDRASIL_RESEARCH } from "./data.mjs";
++import { LEAF_TRACKS, YGGDRASIL_CIRCUIT, YGGDRASIL_RESEARCH, leafPriceLog } from "./data.mjs";
 +import { registerYggEffect, yggEffectLog, yggUnlocked } from "./effects.mjs";
 +import { AT_RESOURCES, consistentBought, spentOf } from "./research-state.mjs";
 +
@@ -52869,9 +52888,7 @@ index 0000000000000000000000000000000000000000..ad7d14c31c68a47106b2918eec10a0a7
 +// ---- AT prices ----
 +// n-th AT with a resource: base x 10^(kappa x step x n) (design section 12), then research discounts.
 +export function atPriceLog10(code, n = state()?.atBought?.[code] ?? 0) {
-+  const track = LEAF_TRACKS[code];
-+  const knobs = core.knobs();
-+  let log = Math.log10(track.base) + knobs[track.panel] * track.step * n;
++  let log = leafPriceLog(code, n, core.knobs());
 +  if (owns("yr-18")) log -= 1; // 연구 갈래: all AT prices / 10
 +  if (owns("yr-29") && (code === "CN" || code === "GM")) log -= Math.log10(2); // CN and GM prices / 2
 +  return log + yggEffectLog("atCost"); // root circuit placement (a negative log: price divided)

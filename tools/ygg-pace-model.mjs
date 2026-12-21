@@ -13,7 +13,12 @@
 //   stage's loop-time floor (record chasing).
 // - Without the root circuit the player resets when back online (+4 h per loop on average) and buys at the reset.
 //   With the circuit (from world milestone 3) the loop resets itself at the best YG/min (no idle time), rift
-//   switching and auto Armageddon make the loop 20% shorter, and purchases are bought every 1/12 of the loop.
+//   switching and auto Armageddon make the loop 20% shorter.
+// - Spending is continuous (owner, 2026-12-21: resources are earned continuously, as in AD, with a holding cap on CN
+//   only): while online the player buys every affordable upgrade every STEP_SECONDS of the loop (at most MAX_STEPS
+//   steps a loop), so the CN holding cap binds only when nothing is affordable. Away time (no circuit) is one step.
+// - AT (아르보르 정리): bought with what is left after the upgrades, one at a time while its price is at most
+//   AT_SHARE of the resource held (small change; research effects are not modelled, AT is a spending sink here).
 // - Purchases: every affordable upgrade, single upgrades first, then cheapest first (all panels), panels open as soon as they can, Radix burial
 //   10% EX + 10% BP and RM pour on (RM held e1100), Ramus stage raised when it can be. A panel challenge or trial
 //   tier is done in one loop once the loop's exponent reaches its goal (restrictions not modelled). Research and
@@ -29,12 +34,18 @@ const load = file => import(pathToFileURL(path.join(root, file)).href);
 const SRC = pathToFileURL(path.join(root, "engine/src") + "/").href;
 // --knob NAME.key=factor or NAME=factor: multiplies one number of engine/src/own-game/ygg/data.mjs as it loads
 // (NAME = an exported Object.freeze table or an exported number). Used by --sensitivity.
-const knobArg = (() => {
-  const i = process.argv.indexOf("--knob");
-  if (i < 0) return null;
-  const [name, factor] = process.argv[i + 1].split("=");
-  return { name, factor: Number(factor) };
+// --knobs "A.b=f,C=g": several at once (the re-tune search).
+const knobArgs = (() => {
+  const list = [];
+  process.argv.forEach((arg, i) => {
+    if (arg === "--knob" || arg === "--knobs") list.push(...process.argv[i + 1].split(",").filter(Boolean));
+  });
+  return list.map(item => {
+    const [name, factor] = item.split("=");
+    return { name, factor: Number(factor) };
+  });
 })();
+let knobArg = null;
 function applyKnob(source) {
   const [table, key] = knobArg.name.split(".");
   const num = "(-?\\d+(?:\\.\\d+)?(?:e[-+]?\\d+)?)";
@@ -55,8 +66,13 @@ function applyKnob(source) {
 registerHooks({
   load(url, ctx, next) {
     const result = next(url, ctx);
-    if (!knobArg || !url.endsWith("/own-game/ygg/data.mjs")) return result;
-    return { ...result, source: applyKnob(String(result.source)) };
+    if (!knobArgs.length || !url.endsWith("/own-game/ygg/data.mjs")) return result;
+    let source = String(result.source);
+    for (const knob of knobArgs) {
+      knobArg = knob;
+      source = applyKnob(source);
+    }
+    return { ...result, source };
   },
   resolve(spec, ctx, next) {
     if (spec === "@/continuation") {
@@ -69,6 +85,8 @@ registerHooks({
 const { default: Decimal } = await load("engine/node_modules/break_infinity.js/dist/break_infinity.esm.js");
 globalThis.Decimal = Decimal;
 const { yggCoreDefaults } = await load("engine/src/own-game/ygg/core-state.mjs");
+const { yggResearchDefaults, AT_RESOURCES } = await load("engine/src/own-game/ygg/research-state.mjs");
+const research = await load("engine/src/own-game/ygg/research.mjs");
 const effects = await load("engine/src/own-game/ygg/effects.mjs");
 const core = await load("engine/src/own-game/ygg/core.mjs");
 const data = await load("engine/src/own-game/ygg/data.mjs");
@@ -97,11 +115,17 @@ const trace = Number(opt("trace", 0)) || 0;
 // Design loop lengths per stage (design doc section 4): the loop of the newest open panel.
 const LOOP_HOURS = { cinis: 24, germen: 12, radix: 6, ramus: 2, arbor: 1 };
 const DAY = 86400;
+const STEP_SECONDS = Number(opt("step", 120));
+const MAX_STEPS = 720;
+const AT_SHARE = 0.1;
+// Model clock (seconds) and the first purchase time of every upgrade (for the per-purchase table).
+let clock = 0;
+const firstBuy = {};
 const pow10 = x => Decimal.pow10(x);
 globalThis.PelleUpgrade = { singles: [] };
 
 function freshPlayer() {
-  const ygg = yggCoreDefaults();
+  const ygg = { ...yggCoreDefaults(), ...yggResearchDefaults() };
   ygg.unlocked = true;
   return {
     yggdrasil: ygg,
@@ -138,8 +162,17 @@ function buyAll(s) {
     }
     if (!best) break;
     core.buyUpgrade(best.id, s);
+    if (!(best.id in firstBuy)) firstBuy[best.id] = clock;
   }
   while (core.canRaiseStage(s)) core.raiseStage(s);
+  for (const code of AT_RESOURCES) {
+    for (let guard = 0; guard < 1000; guard++) {
+      if (!research.canBuyAt(code)) break;
+      const held = core.amountOf(research.AT_PANEL[code], s);
+      if (research.atPrice(code).gt(held.times(AT_SHARE))) break;
+      research.buyAt(code);
+    }
+  }
 }
 
 // Breakdown of the YG multiplier (log10) by source: each source is taken out and the total read again.
@@ -192,7 +225,8 @@ function run(circuitOn) {
     ends.push({ label, day: time / DAY, x, loops, lastYg: lastYg.toNumber(), ygTotal: s.ygTotal.toNumber(),
       ygLog: effects.yggEffectLog("yg"), parts: ygBreakdown(s, x), power: exponentPower(),
       world1: core.upgradeLevel("world-1", s), world2: core.upgradeLevel("world-2", s),
-      arbor5: core.upgradeLevel("arbor-5", s), stage: s.panels.ramus.device.stage, mdTotal: s.panels.arbor.total.toString() });
+      arbor5: core.upgradeLevel("arbor-5", s), stage: s.panels.ramus.device.stage, mdTotal: s.panels.arbor.total.toString(),
+      at: { ...s.research.atBought } });
   };
   s.panels.cinis.open = true;
   const buyAndNote = () => {
@@ -233,21 +267,26 @@ function run(circuitOn) {
       core.yggTick(1000, 1000, s);
       if (s.active) s.active = "";
       time += length + (circuit ? 0 : 4 * HOUR);
+      clock = time;
       loops++;
       buyAndNote();
       continue;
     }
     core.setPouring(core.canPour(s));
-    const parts = circuit ? 12 : 1;
+    const parts = Math.min(MAX_STEPS, Math.max(1, Math.ceil(length / STEP_SECONDS)));
     for (let i = 0; i < parts; i++) {
       core.yggTick(length * 1000 / parts, length * 1000 / parts, s);
-      if (circuit) buyAndNote();
+      time += length / parts;
+      clock = time;
+      buyAndNote();
     }
+    if (!circuit) core.yggTick(4 * HOUR * 1000, 4 * HOUR * 1000, s);
     setRecords(x);
     const summary = core.yggReset();
     lastYg = summary.yg;
     loops++;
-    time += length + (circuit ? 0 : 4 * HOUR);
+    time += circuit ? 0 : 4 * HOUR;
+    clock = time;
     buyAndNote();
     if (trace && circuitOn && s.panels.arbor.open && loops % trace === 0) {
       process.stderr.write(`trace d${(time / DAY).toFixed(2)} L${loops} x=e${loopX().toExponential(3)} md=${s.panels.arbor.total.toExponential(2)} ` +
@@ -270,7 +309,16 @@ function run(circuitOn) {
     const next = index < 4 ? opened[PANEL_ORDER[index + 1]] : ends.find(e => e.label === "second ending") && time;
     return start === undefined || next === undefined || next === false ? null : (next - start) / DAY;
   });
-  return { days, total: time / DAY, loops, ends };
+  // First purchase of each upgrade: day after its panel opened, and the share of that panel's time.
+  const buys = Object.fromEntries(Object.entries(firstBuy).map(([id, t]) => {
+    const panel = core.UPGRADES[id].section;
+    const index = PANEL_ORDER.indexOf(panel);
+    const start = panel === "world" ? 0 : opened[panel];
+    const length = index < 0 ? null : days[index];
+    return [id, { day: (t - (start ?? 0)) / DAY, share: length ? (t - start) / DAY / length : null }];
+  }));
+  for (const key of Object.keys(firstBuy)) delete firstBuy[key];
+  return { days, total: time / DAY, loops, ends, buys };
 }
 
 // --sensitivity: every Arbor Mundi knob x0.98 and x1.02 (circuit on), Arbor days against the base run. The rule
@@ -280,6 +328,28 @@ export const ARBOR_KNOBS = [
   "YGGDRASIL_SHARES.arbor", "EXPONENT_ROWS.arbor-5", "MD_GAIN.base", "MD_GAIN.perFames", "MD_GAIN.offset",
   "MD_GAIN.ygPower", "MD_GROWTH.perHour", "MD_GROWTH.perCompletion", "TRIAL_FIRST_GOAL", "TRIAL_GOAL_INCREASE",
 ];
+// --sensitivity-all (2026-12-21 re-tune rule): every panel knob x0.98 and x1.02; each panel's days may move 5% at most.
+const PANEL_KNOBS = ["YGGDRASIL_CURVE", "YGGDRASIL_PRICE_TUNE", "PRODUCTION_TUNE", "PRICE_SHAPE", "AD_PRICE_GROWTH"]
+  .flatMap(table => PANEL_ORDER.map(panel => `${table}.${panel}`));
+if (args.includes("--sensitivity-all")) {
+  const { execFileSync } = await import("node:child_process");
+  const self = new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+  const runWith = knob => JSON.parse(execFileSync(process.execPath, [self, "--circuit", "on", "--json",
+    ...(knob ? ["--knob", knob] : [])], { encoding: "utf8", maxBuffer: 1 << 27 }).trim().split("\n").at(-1)).with;
+  const base = runWith(null);
+  process.stdout.write(`base days ${base.days.map(d => d?.toFixed(2)).join(" / ")}\n| knob | worst panel change x0.98 | x1.02 |\n|---|---|---|\n`);
+  let worst = 0;
+  for (const knob of [...PANEL_KNOBS, ...ARBOR_KNOBS.filter(k => !PANEL_KNOBS.includes(k))]) {
+    const cells = [0.98, 1.02].map(f => {
+      const r = runWith(`${knob}=${f}`);
+      return Math.max(...r.days.map((d, i) => (d === null ? Infinity : Math.abs(d / base.days[i] - 1))));
+    });
+    worst = Math.max(worst, ...cells);
+    process.stdout.write(`| ${knob} | ${(100 * cells[0]).toFixed(1)}% | ${(100 * cells[1]).toFixed(1)}% |\n`);
+  }
+  process.stdout.write(`worst ${(100 * worst).toFixed(1)}% (rule: 5% or less)\n`);
+  process.exit(worst <= 0.05 ? 0 : 1);
+}
 if (args.includes("--sensitivity")) {
   const { execFileSync } = await import("node:child_process");
   const self = new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
@@ -320,6 +390,16 @@ process.stdout.write("\n| point | day | loops | x of a loop | exponent power | Y
 for (const e of w.ends) {
   process.stdout.write(`| ${e.label} | ${e.day.toFixed(1)} | ${e.loops} | ${e.x.toExponential(2)} | x${e.power.toPrecision(3)} | ` +
     `${e.lastYg.toPrecision(3)} | ${e.ygTotal.toPrecision(3)} | x${(10 ** e.ygLog).toPrecision(3)} | ${e.world1} / ${e.world2} / ${e.arbor5} | ${e.stage} / ${data.RAMUS_STAGE.max} |\n`);
+}
+process.stdout.write("\n| panel end | AT bought (CN / GM / RX / RU / MD) |\n|---|---|\n");
+for (const e of w.ends) process.stdout.write(`| ${e.label} | ${AT_RESOURCES.map(c => e.at[c]).join(" / ")} |\n`);
+if (args.includes("--buys")) {
+  process.stdout.write("\n| upgrade | name | designed share | measured share | day in panel |\n|---|---|---|---|---|\n");
+  for (const id of PANEL_ORDER.flatMap(p => core.SECTION[p].upgrades.map(u => u.id))) {
+    const b = w.buys[id];
+    const row = core.UPGRADES[id].row;
+    process.stdout.write(`| ${id} | ${row.name} | ${row.position ?? "-"} | ${b?.share == null ? "-" : b.share.toFixed(2)} | ${b ? b.day.toFixed(2) : "never"} |\n`);
+  }
 }
 process.stdout.write("\nYG multiplier by source (log10; base = 5^log10(x / 9e15)):\n");
 for (const e of w.ends) {
