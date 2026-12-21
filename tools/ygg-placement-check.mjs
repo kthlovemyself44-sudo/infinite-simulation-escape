@@ -103,17 +103,25 @@ for (const stage of ["cinis", "radix", "ramus", "arbor"]) {
   check("Pestis: a layout made for it gets back above 75%", back >= 0.75, `(${(100 * back).toFixed(0)}%)`);
 }
 {
-  // Wild: Radix naive about 20-25% (decision 5), best under the lowered ceiling.
-  const naive = [];
-  for (let s = 1; s <= 20; s++) {
-    const n = L.naiveCells("radix", 300 + s);
-    naive.push(L.ratioOf("radix", n.cells, n.facings, { wild: true }).ratio);
+  // Wild: careless layouts keep a floor of about 20% in every wild panel (saturating penalties, 2026-12-21), and the
+  // best stays under the lowered ceiling (decision 6, about 140%).
+  for (const stage of ["radix", "ramus", "arbor"]) {
+    const naive = [];
+    for (let s = 1; s <= (quick ? 8 : 20); s++) {
+      const n = L.naiveCells(stage, 300 + s);
+      naive.push(L.ratioOf(stage, n.cells, n.facings, { wild: true }).ratio);
+    }
+    check(`wild ${stage}: naive layouts about 20% (15-32%)`, avg(naive) >= 0.15 && avg(naive) <= 0.32, `(${(100 * avg(naive)).toFixed(0)}%)`);
   }
-  check("wild Radix: naive layouts about 20-25% (15-32%)", avg(naive) >= 0.15 && avg(naive) <= 0.32, `(${(100 * avg(naive)).toFixed(0)}%)`);
   const wbest = L.bestLayout("radix", { wild: true }, { seeds: [1, 2], steps: STEPS + 1000 });
   const w = L.ratioOf("radix", wbest.cells, wbest.facings, { wild: true });
   check("wild Radix: the best layout is above 110% and under the ceiling", w.ratio >= 1.1 && w.ratio <= P.SOFTCAPS.wild.ceiling,
     `(${(100 * w.ratio).toFixed(0)}%)`);
+  if (!quick) {
+    const abest = L.bestLayout("arbor", { wild: true }, { seeds: [1], steps: STEPS + 1000 });
+    const a = L.ratioOf("arbor", abest.cells, abest.facings, { wild: true }).ratio;
+    check("wild Arbor: the best layout stays about 140% (125-145%)", a >= 1.25 && a <= 1.45, `(${(100 * a).toFixed(0)}%)`);
+  }
   const asNormal = L.ratioOf("radix", best.radix.cells, best.radix.facings, { wild: true }).ratio;
   check("wild: the normal best layout loses value in wild mode", asNormal < 1, `(${(100 * asNormal).toFixed(0)}%)`);
 }
@@ -219,6 +227,37 @@ for (const stage of ["cinis", "radix", "ramus", "arbor"]) {
   check("save cleaning: damaged placement fields repaired", d.wild.on === false && d.presets[1] === null &&
     Array.isArray(d.presets[0].blocks) && !d.fired[99]);
   check("save cleaning: facing and wild blocks kept", d.blocks.every(b => b.facing) && d.blocks.some(b => b.type === "cooler"));
+  // Story clues: opened by progress, read = seen, unknown ids dropped by the save cleaning.
+  check("story clues: none open at the start", pl.storyClues("arbor").length === 0 && pl.storyClues("ramus").length === 0);
+  d.wild.loops = 5;
+  const open = pl.storyClues("arbor").map(clue => clue.id);
+  check("story clues: 5 wild loops open the first lock clue", open.join(",") === "clue-lock-1", `(${open.join(",")})`);
+  d.wild.best.wild = 1;
+  check("story clues: wild records open more", pl.storyClues("arbor").length === 3);
+  check("story clues: reading marks them seen once", pl.markCluesSeen(["clue-lock-1", "clue-lock-1", "nope"]) === 1 &&
+    d.codex.seen.join(",") === "clue-lock-1");
+  globalThis.player.yggdrasil.circuit = { ...d, codex: { ...d.codex, seen: ["clue-lock-1", "x"] } };
+  state.migrateYggResearch(globalThis.player);
+  check("save cleaning: unknown seen clues dropped", globalThis.player.yggdrasil.circuit.codex.seen.join(",") === "clue-lock-1");
   stop();
+}
+// ---- story clues: data ----
+{
+  const { YGGDRASIL_CIRCUIT } = await ygg("data.mjs");
+  const names = YGGDRASIL_CIRCUIT.categories.flatMap(c => c.blocks.map(b => b.name));
+  const shapeLabels = { ring: "고리", fullRing: "완전 고리", butterfly: "나비", star: "별" };
+  const targets = { pair: Object.keys(P.AMP_PAIRS), shape: Object.keys(shapeLabels), lock: P.COMBO_LOCKS.map(l => l.id) };
+  check("story clues: every target exists", P.PLACEMENT_CLUES.every(c => targets[c.about.kind]?.includes(c.about.id)));
+  check("story clues: every combo lock has one", P.COMBO_LOCKS.every(l => P.PLACEMENT_CLUES.some(c => c.about.id === l.id)));
+  const named = P.PLACEMENT_CLUES.filter(c => {
+    const label = c.about.kind === "pair" ? P.PLACEMENT_CHANNELS[P.AMP_PAIRS[c.about.id]].label
+      : c.about.kind === "lock" ? P.COMBO_LOCKS.find(l => l.id === c.about.id).name : shapeLabels[c.about.id];
+    return names.some(n => c.text.includes(n)) || c.text.includes(label);
+  });
+  check("story clues: no block name, result or lock name stated (indirect)", named.length === 0, named.map(c => c.id).join(" "));
+  const tree = ["나무", "뿌리", "가지", "잎", "줄기", "씨앗", "열매", "숲", "세계수"];
+  check("story clues: plain wording, no tree theme", P.PLACEMENT_CLUES.every(c => !tree.some(w => c.text.includes(w))));
+  check("story clues: unlock kinds are progress (milestones, loops, wild loops, wild records)",
+    P.PLACEMENT_CLUES.every(c => ["milestone", "loops", "wildLoops", "wildBest"].includes(c.unlock.kind)));
 }
 finish();

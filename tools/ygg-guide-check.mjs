@@ -155,8 +155,9 @@ const leaks = [];
 const LOCKS = P ? P.COMBO_LOCKS : [];
 for (const lock of LOCKS) {
   if (joined.includes(lock.name)) leaks.push(`lock name ${lock.name}`);
-  if (joined.includes(lock.hint)) leaks.push(`lock hint ${lock.id}`);
 }
+// Story clue quotes (placement-data PLACEMENT_CLUES) are the only hints; no guide text repeats one.
+for (const clue of P?.PLACEMENT_CLUES ?? []) if (joined.includes(clue.text.slice(0, 20))) leaks.push(`story clue ${clue.id}`);
 for (const name of ["불씨 계단", "멈춘 시계", "세 갈래 RX", "RU 기록 탑", "다섯 번째 MD", "나비", "완전 고리", "고리"]) {
   if (joined.includes(name)) leaks.push(name);
 }

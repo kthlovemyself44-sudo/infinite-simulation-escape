@@ -18087,10 +18087,10 @@ index 0000000000000000000000000000000000000000..aa22d608b13d77159931563934d5ad79
 +</style>
 diff --git a/src/components/own-game/YggdrasilCircuit.vue b/src/components/own-game/YggdrasilCircuit.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..bc7a1d4e9622582f9c8dd61b7bcf9358376543f2
+index 0000000000000000000000000000000000000000..64bf3b42e4976ac9ddcdf0cb430c88dd6e5695ca
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilCircuit.vue
-@@ -0,0 +1,919 @@
+@@ -0,0 +1,922 @@
 +<script>
 +import { YGGDRASIL_CIRCUIT, YGGDRASIL_RESEARCH } from "@/own-game/ygg/data.mjs";
 +import { circuitLimits, linkCap, planCircuit } from "@/own-game/ygg/circuit.mjs";
@@ -18178,6 +18178,8 @@ index 0000000000000000000000000000000000000000..bc7a1d4e9622582f9c8dd61b7bcf9358
 +  computed: {
 +    available() { return new Set(this.unlockedTypes); },
 +    commands() { return this.wild.on ? [...commands, ROTATE] : commands; },
++    // The cooldown keeps its place whether shown or not, so the label never moves.
++    waitText() { return this.wait > 0 ? `${Math.floor(this.wait / 60)}:${String(this.wait % 60).padStart(2, "0")}` : "0:00"; },
 +    normalCount() { return this.circuit.blocks.filter(block => !typeById.get(block.type)?.wild).length; },
 +    wildCount() { return this.circuit.blocks.filter(block => typeById.get(block.type)?.wild).length; },
 +    openRules() { return new Set(this.pv?.rules ?? []); },
@@ -18746,7 +18748,7 @@ index 0000000000000000000000000000000000000000..bc7a1d4e9622582f9c8dd61b7bcf9358
 +      </span>
 +      <button type="button" class="ygg-control yc-analyse" :disabled="wait > 0 || !pv || Boolean(burst) || searching"
 +              @click="runHint('analyse')">
-+        {{ wait > 0 ? `분석 ${Math.floor(wait / 60)}:${String(wait % 60).padStart(2, "0")}` : "분석" }}
++        분석<span class="yc-wait" :style="{ visibility: wait > 0 ? 'visible' : 'hidden' }">{{ waitText }}</span>
 +      </button>
 +    </div>
 +    <div class="yc-tools" role="group" aria-label="회로 편집 도구" :data-count="commands.length">
@@ -18900,6 +18902,7 @@ index 0000000000000000000000000000000000000000..bc7a1d4e9622582f9c8dd61b7bcf9358
 +.yc-wild[aria-pressed="true"] { color:#f6c08c; border-color:#f0a35e; }
 +.yc-pending { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#f0a35e; font-size:11px; }
 +.yc-analyse { grid-column:3; width:11ch; font-variant-numeric:tabular-nums; white-space:nowrap; }
++.yc-wait { display:inline-block; width:5ch; margin-left:3px; text-align:left; }
 +/* Placement layers (7.1, 7.2): absolutely placed inside each cell, fixed sizes, no layout shift. */
 +.yc-cell { position:relative; background:var(--pv, transparent); }
 +.yc-cell[data-zone="edge"] { box-shadow:inset -1px -1px #36343e, inset 0 0 0 1px rgb(158 210 227 / 18%); }
@@ -19690,13 +19693,14 @@ index 0000000000000000000000000000000000000000..8e166679ef79825caa3c07f5b941b638
 +</style>
 diff --git a/src/components/own-game/YggdrasilPanel.vue b/src/components/own-game/YggdrasilPanel.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..5203ec64332013552abf0ced1f31d35021309d35
+index 0000000000000000000000000000000000000000..6a222e3a22decc1dbad5eddf64350234b6d0deff
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilPanel.vue
-@@ -0,0 +1,486 @@
+@@ -0,0 +1,500 @@
 +<script>
 +import { YGGDRASIL_CODES, YGGDRASIL_DEVICE } from "@/own-game/ygg/data.mjs";
 +import { YGG_QUOTES } from "@/own-game/ygg/extras-data.mjs";
++import { markCluesSeen, storyClues } from "@/own-game/ygg/placement.mjs";
 +import { RESET_GAINED, formatYggTime, previewRate, timeBonus, upgradeQuote, yggBalance, yggdrasilGain, yggNumber } from "@/own-game/ygg/view.mjs";
 +
 +export default {
@@ -19706,7 +19710,8 @@ index 0000000000000000000000000000000000000000..5203ec64332013552abf0ced1f31d350
 +    play: { type: Object, required: true },
 +    openIds: { type: Array, required: true },
 +  },
-+  data: () => ({ device: YGGDRASIL_DEVICE, selected: "upgrade", yg: YGGDRASIL_CODES.world, sd: YGGDRASIL_CODES.arbor }),
++  data: () => ({ device: YGGDRASIL_DEVICE, selected: "upgrade", yg: YGGDRASIL_CODES.world, sd: YGGDRASIL_CODES.arbor,
++    clueLines: [], quotesOpen: false }),
 +  computed: {
 +    world() { return this.section.id === "world"; },
 +    // Story quotes from the final design (extras-data.mjs); the preview's one-line quote if a panel has none.
@@ -19745,6 +19750,16 @@ index 0000000000000000000000000000000000000000..5203ec64332013552abf0ced1f31d350
 +    },
 +  },
 +  methods: {
++    // Story clue lines (placement.mjs storyClues) join the panel's quotes as progress opens them; read = seen.
++    update() {
++      const lines = this.world ? [] : storyClues(this.section.id);
++      if (lines.length !== this.clueLines.length || lines.some((line, i) => line.id !== this.clueLines[i].id)) this.clueLines = lines;
++      if (this.quotesOpen && lines.length) markCluesSeen(lines.map(line => line.id));
++    },
++    onQuotes(event) {
++      this.quotesOpen = event.target.open;
++      this.update();
++    },
 +    fmt: yggNumber,
 +    time: formatYggTime,
 +    totalText(value) { return yggBalance(value, this.growing); },
@@ -19776,8 +19791,9 @@ index 0000000000000000000000000000000000000000..5203ec64332013552abf0ced1f31d350
 +          </dl>
 +        </details>
 +      </template>
-+      <details v-else class="yg-disclosure">
++      <details v-else class="yg-disclosure" @toggle="onQuotes">
 +        <summary>이야기 대사</summary><p v-for="line in quotes" :key="line">{{ line }}</p>
++        <p v-for="clue in clueLines" :key="clue.id" class="yg-clue">{{ clue.text }}</p>
 +      </details>
 +    </header>
 +
@@ -20021,6 +20037,7 @@ index 0000000000000000000000000000000000000000..5203ec64332013552abf0ced1f31d350
 +.yg-disclosure summary { padding:5px 8px; cursor:pointer; font-size:12px; }
 +.yg-disclosure p,.yg-disclosure dl { padding:4px 7px 7px; }
 +.yg-disclosure p + p { padding-top:0; }
++.yg-disclosure .yg-clue { color:#f2d3ac; font-style:italic; }
 +.yg-disclosure dl div { display:flex; justify-content:space-between; gap:8px; font-size:12px; }
 +.yg-next,.yg-restores,.yg-milestone-sheet,.yg-challenge-sheet { display:grid; gap:5px; padding:6px;
 +  border:1px solid var(--section-accent); border-radius:4px; background:var(--bed); }
@@ -20182,10 +20199,10 @@ index 0000000000000000000000000000000000000000..5203ec64332013552abf0ced1f31d350
 +</style>
 diff --git a/src/components/own-game/YggdrasilPlacement.vue b/src/components/own-game/YggdrasilPlacement.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..f7f432f8a9fd3497ec426d90746434ba7a617eee
+index 0000000000000000000000000000000000000000..127a65d2996a5fc13ab2d119bd97ab93674f57a6
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilPlacement.vue
-@@ -0,0 +1,206 @@
+@@ -0,0 +1,207 @@
 +<script>
 +// Root circuit placement: presets (3 slots, export / import), the effects summary and the discovery list
 +// (circuit-placement-design.md 7.3-7.5). The board overlays live in YggdrasilCircuit.vue.
@@ -20231,26 +20248,26 @@ index 0000000000000000000000000000000000000000..f7f432f8a9fd3497ec426d90746434ba
 +      return parts.join(" · ");
 +    },
 +    codexRows() {
-+      const codex = this.pv?.codex ?? { pairs: [], shapes: [], locks: [] };
++      const codex = this.pv?.codex ?? { pairs: [], shapes: [], locks: [], cluedTargets: [] };
++      // An unfound entry shows "???"; with a clue seen (a story quote or a hint fragment) it is marked "??? · 단서".
++      const clued = new Set(codex.cluedTargets ?? []);
 +      const rows = [
-+        ...PAIRS.map(pair => ({ id: pair, found: codex.pairs.includes(pair),
++        ...PAIRS.map(pair => ({ id: pair, found: codex.pairs.includes(pair), clued: clued.has(`pair:${pair}`),
 +          text: `${pairLabel(pair)} → ${PLACEMENT_CHANNELS[AMP_PAIRS[pair]].label}` })),
-+        ...SHAPES.map(kind => ({ id: kind, found: codex.shapes.includes(kind), text: SHAPE_LABEL[kind] })),
++        ...SHAPES.map(kind => ({ id: kind, found: codex.shapes.includes(kind), clued: clued.has(`shape:${kind}`), text: SHAPE_LABEL[kind] })),
 +      ];
 +      if (this.wildOn) {
 +        for (const lock of COMBO_LOCKS) {
-+          rows.push({ id: lock.id, found: codex.locks.includes(lock.id), text: codex.locks.includes(lock.id) ? lock.name : "",
-+            clue: codex.locks.includes(lock.id) ? "" : this.clueOf(lock) });
++          rows.push({ id: lock.id, found: codex.locks.includes(lock.id), clued: clued.has(`lock:${lock.id}`), text: lock.name });
 +        }
 +      }
 +      return rows;
 +    },
 +    foundCount() { return this.codexRows.filter(row => row.found).length; },
++    clueCount() { return { seen: this.pv?.codex.seen?.length ?? 0, total: this.pv?.codex.clueTotal ?? 0 }; },
 +    slotLabel() { return index => this.presets[index]?.name || `배치 ${index + 1}`; },
 +  },
 +  methods: {
-+    // A lock's clue shows once the player has seen it (a hint fragment); else only "???".
-+    clueOf(lock) { return this.pv?.codex.clues.includes(lock.id) ? lock.hint : ""; },
 +    pick(index) {
 +      this.slot = index;
 +      this.note = "";
@@ -20339,10 +20356,10 @@ index 0000000000000000000000000000000000000000..f7f432f8a9fd3497ec426d90746434ba
 +        <p class="yp-lost">{{ lostText }}</p>
 +        <p v-if="pv && pv.wild" class="yp-wild">{{ wildText }}</p>
 +        <details class="yp-codex">
-+          <summary>발견 {{ foundCount }} / {{ codexRows.length }}</summary>
++          <summary>발견 {{ foundCount }} / {{ codexRows.length }} · 단서 {{ clueCount.seen }} / {{ clueCount.total }}</summary>
 +          <ul>
-+            <li v-for="row in codexRows" :key="row.id" :data-found="String(row.found)">
-+              {{ row.found ? row.text : (row.clue || "???") }}
++            <li v-for="row in codexRows" :key="row.id" :data-found="String(row.found)" :data-clued="String(!row.found && row.clued)">
++              {{ row.found ? row.text : (row.clued ? "??? · 단서" : "???") }}
 +            </li>
 +          </ul>
 +        </details>
@@ -20390,6 +20407,7 @@ index 0000000000000000000000000000000000000000..f7f432f8a9fd3497ec426d90746434ba
 +.yp-codex ul { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:2px 6px; margin:4px 0 0; padding:0; list-style:none; }
 +.yp-codex li { font-size:11px; color:var(--ygg-muted); overflow-wrap:anywhere; }
 +.yp-codex li[data-found="true"] { color:#7fd1a8; }
++.yp-codex li[data-clued="true"] { color:#f2d3ac; }
 +@media (max-width:760px) { .yp-transfer input { font-size:16px; } }
 +</style>
 diff --git a/src/components/own-game/YggdrasilResearch.vue b/src/components/own-game/YggdrasilResearch.vue
@@ -45231,10 +45249,10 @@ index 0000000000000000000000000000000000000000..ca2c9eb6b2c314962f0a59e8c86684d0
 +}
 diff --git a/src/own-game/ygg/circuit-guide.mjs b/src/own-game/ygg/circuit-guide.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..629aef3ab136b830b8c5581a4739eba46b6283dd
+index 0000000000000000000000000000000000000000..60d13e06eca39b5fc3d5b87e8f117b9c9bf9b2cf
 --- /dev/null
 +++ b/src/own-game/ygg/circuit-guide.mjs
-@@ -0,0 +1,806 @@
+@@ -0,0 +1,807 @@
 +// Root circuit guide: every text the guide shows (first-visit intro, the "설명" panel with its 일반 / 광폭 tabs,
 +// palette block tooltips, help entries) and the example data (3 x 3 rule diagrams, 3 starter layouts).
 +// Numbers come from the placement design (circuit-placement-design.md, sections 4, 8, 9, 10) and the circuit table
@@ -45482,14 +45500,14 @@ index 0000000000000000000000000000000000000000..629aef3ab136b830b8c5581a4739eba4
 +    diagram: [". o .", "o X> S-", ". C ."], caption: "실행 블록은 빈 칸과 냉각기로 식고, 앞쪽 감지 블록이 열을 받음.",
 +    tradeoff: "자동화가 바쁘게 돌수록 뜨거워집니다. 빈 칸이나 냉각기로 식혀야 합니다." },
 +  { id: "W2", name: "전력", unlock: "Radix",
-+    summary: "블록마다 전력을 쓰고, 모자라면 먼 블록부터 점수가 꺼집니다.",
++    summary: "블록마다 전력을 쓰고, 모자라면 먼 블록부터 점수가 절반으로 줄어듭니다.",
 +    numbers: ["쓰는 양: 감지 1, 판단 1, 흐름 1.5, 실행 2, 증폭 1.5, 기록 1, 대각선·합치기 2.",
 +      "광폭 블록: 냉각기 1, 전원 칸 0, 회전기 1, 거울 1, 고정 해제기 2, 완화기 1.",
 +      "공급 = 14 + 3 × 판 한 변 + 블록과 맞닿은 빈 가장자리 칸 수(배선) + 전원 칸 블록마다 10(옆 블록이 과열이면 5).",
-+      "넘치면 전원(네 모서리와 전원 칸 블록)에서 가장 먼 블록부터 끕니다(맨해튼 거리, 같으면 아래쪽·오른쪽부터).",
-+      "꺼진 블록은 자원 점수가 0이지만 자동화는 그대로 돕니다."],
-+    diagram: ["S+ F+ .", "P . .", ". . X~"], caption: "전원 칸과 모서리에서 가장 먼 블록이 먼저 꺼짐.",
-+    tradeoff: "회로가 커질수록 전력이 모자랍니다. 자동화는 멈추지 않지만 먼 블록의 점수를 잃습니다." },
++      "넘치면 전원(네 모서리와 전원 칸 블록)에서 가장 먼 블록부터 전력이 모자란 블록이 됩니다(맨해튼 거리, 같으면 아래쪽·오른쪽부터).",
++      "전력이 모자란 블록은 자원 점수 ×0.5(다른 감소와 곱해도 ×0.3 아래로는 안 내려감), 자동화는 그대로 돕니다."],
++    diagram: ["S+ F+ .", "P . .", ". . X~"], caption: "전원 칸과 모서리에서 가장 먼 블록이 먼저 약해짐.",
++    tradeoff: "회로가 커질수록 전력이 모자랍니다. 자동화는 멈추지 않지만 먼 블록의 점수가 줄어듭니다." },
 +  { id: "W3", name: "짧은 연결", unlock: "Radix",
 +    summary: "연결이 짧아집니다. 자동화에도 걸리는 유일한 광폭 규칙입니다.",
 +    numbers: ["최대 연결 거리 3 → 2칸(라딕스 물질 블록 옆 5 → 4칸).",
@@ -45500,7 +45518,7 @@ index 0000000000000000000000000000000000000000..629aef3ab136b830b8c5581a4739eba4
 +    summary: "놓은 블록마다 고정 비용을 냅니다.",
 +    numbers: ["블록 하나마다 상한의 0.1 ÷ (그 패널 블록 상한)을 지금 패널 자원 채널에서 뺍니다.",
 +      "꽉 찬 보드 = −10%.",
-+      "소프트캡 뒤에 빼므로 배치를 잘해도 줄지 않는 고정 가격입니다."],
++      "소프트캡 뒤에 빼지만, 그 바퀴 배치 효과의 35%를 넘지는 않습니다."],
 +    diagram: ["S- F- X-", ". . .", ". . ."], caption: "블록 3개 = 유지비 3개분.",
 +    tradeoff: "블록이 많을수록 손해입니다. 꼭 필요한 자동화만 남기세요." },
 +  { id: "W5", name: "약해진 종류", unlock: "Radix",
@@ -45600,14 +45618,15 @@ index 0000000000000000000000000000000000000000..629aef3ab136b830b8c5581a4739eba4
 +  curveTitle: "보상 곡선(보통 상한 대비)",
 +  curveHead: ["", "Radix", "Ramus", "Arbor Mundi"],
 +  curveRows: [
-+    ["잘 맞춘 배치(최대)", "135%", "139%", "139%"],
++    ["잘 맞춘 배치(최대)", "137%", "139%", "139%"],
 +    ["숙련한 사람(추정)", "115~125%", "115~125%", "115~125%"],
-+    ["대충 놓은 배치", "24%", "18%", "5%"],
-+    ["(참고) 같은 대충 배치, 보통 모드", "52%", "37%", "40%"],
++    ["대충 놓은 배치", "29%", "23%", "19%"],
++    ["(참고) 같은 대충 배치, 보통 모드", "42%", "37%", "41%"],
 +  ],
 +  curveNotes: [
 +    "천장은 보통 상한의 1.5배입니다. 최대가 약 140%인 것은 유지비(W4) 때문입니다.",
-+    "대충 놓으면 약 20% 이하로, 보통 모드보다 약해집니다. 잘 맞추면 약 140%까지 갑니다.",
++    "0 아래로 내려간 채널들의 손해는 합쳐서 상한의 약 5%에서 멈춥니다.",
++    "대충 놓으면 약 20~30%로, 보통 모드보다 약해집니다. 잘 맞추면 약 140%까지 갑니다.",
 +  ],
 +};
 +
@@ -46003,7 +46022,7 @@ index 0000000000000000000000000000000000000000..629aef3ab136b830b8c5581a4739eba4
 +    ]),
 +    tags: ["root", "circuit", "placement", "yggdrasil", "회로", "배치", "뿌리"] },
 +  { name: "Root Circuit: Wild Mode", title: "뿌리 회로: 광폭 모드",
-+    text: "광폭 모드는 세계수 '회로 용량'(6×6 판)에서 열리고, 다음 이그드라실 초기화부터 바뀝니다. 규칙 17개가 더해지고, 잘 맞춘 배치는 약 140%, 대충 놓은 배치는 약 20% 이하입니다. 광폭 전용 블록 6개를 보통 상한과 따로 놓습니다.",
++    text: "광폭 모드는 세계수 '회로 용량'(6×6 판)에서 열리고, 다음 이그드라실 초기화부터 바뀝니다. 규칙 17개가 더해지고, 잘 맞춘 배치는 약 140%, 대충 놓은 배치는 약 20~30%입니다. 광폭 전용 블록 6개를 보통 상한과 따로 놓습니다.",
 +    detail: () => paragraphs([...WILD_OVERVIEW.lines, ...WILD_RULES.map(rule => `${rule.id} ${rule.name}: ${rule.summary}`),
 +      ...WILD_BLOCK_GUIDE.map(block => `${block.name}(상한 ${block.cap}, 해금 ${block.unlock}): ${block.does}`)]),
 +    tags: ["root", "circuit", "wild", "yggdrasil", "광폭", "회로"] },
@@ -46759,10 +46778,10 @@ index 0000000000000000000000000000000000000000..fb339464495fdaf51cb5ae2b7b941021
 +}
 diff --git a/src/own-game/ygg/core.mjs b/src/own-game/ygg/core.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..376b598b5c1b509a5d68a0b7a96da088f825da99
+index 0000000000000000000000000000000000000000..f7287f565a84a02270f616ff7a4cdb82d5199782
 --- /dev/null
 +++ b/src/own-game/ygg/core.mjs
-@@ -0,0 +1,779 @@
+@@ -0,0 +1,786 @@
 +// Core of the post-ending system: gain formulas, the reset, panel resources, devices, upgrades, milestones, panel
 +// challenges and trials. All numbers come from data.mjs (the design's data file, one source of truth).
 +//
@@ -46772,7 +46791,7 @@ index 0000000000000000000000000000000000000000..376b598b5c1b509a5d68a0b7a96da088
 +// can drive this module with a stub player.
 +
 +import {
-+  CONVERSION_POWERS, ENDING_EXPONENT, POUR, TRIAL_TIERS, YGGDRASIL_CAP_RAISES, YGGDRASIL_DEVICE, YGGDRASIL_FORMULAS,
++  CONVERSION_POWERS, ENDING_EXPONENT, MD_GAIN, MD_GROWTH, POUR, TRIAL_TIERS, YGGDRASIL_CAP_RAISES, YGGDRASIL_DEVICE, YGGDRASIL_FORMULAS,
 +  YGGDRASIL_SCALE, YGGDRASIL_SECTIONS, YGGDRASIL_TRIALS, YG_BASE, amountAt, defaultKnobs, trialGoal,
 +} from "./data.mjs";
 +import { meetsAmount, parseAmount } from "./amount.mjs";
@@ -47079,13 +47098,20 @@ index 0000000000000000000000000000000000000000..376b598b5c1b509a5d68a0b7a96da088
 +export function mdGain(ygGained, env = readEnv(), s = state()) {
 +  if (!isPanelOpen("arbor", s) || ygGained.lte(0)) return D(0);
 +  const tiers = s.trials;
-+  const base = 5 + 0.5 * (tiers["trial-4"] || 0);
++  const base = MD_GAIN.base + MD_GAIN.perFames * (tiers["trial-4"] || 0);
 +  const context = { loopMinutes: s.thisLoopTime / 60000, ygTotal: totalOf("world", s).toNumber() };
 +  const trialLog = YGGDRASIL_TRIALS.reduce((sum, trial) =>
 +    sum + lg(trial.reward(tiers[trial.id] || 0, { ...context, totalCompletions: trialCompletions(s) })), 0);
-+  const log = (Math.log10(env.x / ENDING_EXPONENT) - 0.7) * Math.log10(base) +
-+    1.5 * Math.log10(log1p(ygGained)) + trialLog + effectLog("md");
-+  return pow10(log).floor();
++  const log = (Math.log10(env.x / ENDING_EXPONENT) - MD_GAIN.offset) * Math.log10(base) +
++    MD_GAIN.ygPower * Math.log10(log1p(ygGained)) + trialLog + effectLog("md");
++  return pow10(log).plus(mdInterest(s)).floor();
++}
++
++// MD compounding on the MD total (data.mjs MD_GROWTH): earned at the reset for the loop's real time.
++export function mdInterest(s = state()) {
++  const rate = MD_GROWTH.perHour * (1 + MD_GROWTH.perCompletion * trialCompletions(s));
++  const hours = Math.max(0, s.thisLoopTime) / 3600000;
++  return totalOf("arbor", s).times(Math.expm1(rate * hours * Math.LN10));
 +}
 +
 +// ---------------------------------------------------------------------------------------------------------------
@@ -47544,10 +47570,10 @@ index 0000000000000000000000000000000000000000..376b598b5c1b509a5d68a0b7a96da088
 +}
 diff --git a/src/own-game/ygg/data.mjs b/src/own-game/ygg/data.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..f0a67fcf577f68785a04adff81380d621748deb1
+index 0000000000000000000000000000000000000000..082f8fa384bbb2b97c81cba7b20b3a2152c130da
 --- /dev/null
 +++ b/src/own-game/ygg/data.mjs
-@@ -0,0 +1,1069 @@
+@@ -0,0 +1,1077 @@
 +// Copied from the final design (yggdrasil-data.mjs); circuit amount fields have no upper limit (research build). One source of truth for data.
 +// Yggdrasil design draft: data and formulas only (no Vue, no engine imports).
 +// Same exported names and record shapes as src/own-game/yggdrasil-mock.mjs (fd84f0b), so it can replace the mock.
@@ -47571,7 +47597,7 @@ index 0000000000000000000000000000000000000000..f0a67fcf577f68785a04adff81380d62
 +export const DESIGN_T = 50;
 +// Per-panel curve scale on top of T / 150 (pace-model tuned: tools/ygg-pace-model.mjs). It scales the log10 span of the
 +// panel's goals and first prices.
-+export const YGGDRASIL_CURVE = Object.freeze({ world: 1, cinis: 2.1, germen: 3.7, radix: 2.2, ramus: 10, arbor: 5.13 });
++export const YGGDRASIL_CURVE = Object.freeze({ world: 1, cinis: 2.1, germen: 3.7, radix: 2.2, ramus: 10, arbor: 7 });
 +export function defaultKnobs(T = DESIGN_T) {
 +  const k = T / 150;
 +  const knobs = { T, lowThreshold: 1 / 3 };
@@ -47673,6 +47699,14 @@ index 0000000000000000000000000000000000000000..f0a67fcf577f68785a04adff81380d62
 +    rewardText: "MD 획득 ×(1 + 0.1 × 전체 완료 수)^(완료 ÷ 2)",
 +    reward: (c, { totalCompletions = 0 } = {}) => (1 + 0.1 * totalCompletions) ** (c / 2) },
 +];
++// MD gain on an Yggdrasil reset (core.mjs mdGain): 10^((log10(x / 9e15) - offset) x log10(base + perFames x Fames
++// completions)) x log10(1 + YG gained)^ygPower x trial rewards x MD multipliers.
++export const MD_GAIN = Object.freeze({ base: 5, perFames: 0.5, offset: 0.7, ygPower: 1.5 });
++// MD compounding (AD's Replicanti pattern, core/replicanti.js: growth by a fraction per real second): on an Yggdrasil
++// reset the MD total also earns total x (10^(rate x loop real hours) - 1), rate (log10 per hour) = perHour x
++// (1 + perCompletion x trial completions). Real time, so a fast reset earns no more than a long loop. It makes the
++// Arbor Mundi pace a steady climb in log MD instead of a linear pile against goals set in log MD (2026-12-21).
++export const MD_GROWTH = Object.freeze({ perHour: 0.02, perCompletion: 0.04 });
 +export const TRIAL_FIRST_GOAL = 1e21;
 +export const TRIAL_GOAL_INCREASE = 10; // on the exponent, per completion
 +export const trialGoal = (trial, completions) =>
@@ -48894,7 +48928,7 @@ index 0000000000000000000000000000000000000000..a449d4b9000a93ceba3c4a37ea75c972
 +}
 diff --git a/src/own-game/ygg/extras-data.mjs b/src/own-game/ygg/extras-data.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..a42b90906d29a66267af69ab291ac4b267b9b2bc
+index 0000000000000000000000000000000000000000..68631351e0569748a37d0e247ddff2a38347ab91
 --- /dev/null
 +++ b/src/own-game/ygg/extras-data.mjs
 @@ -0,0 +1,79 @@
@@ -48946,7 +48980,7 @@ index 0000000000000000000000000000000000000000..a42b90906d29a66267af69ab291ac4b2
 +  ["Germen (GM)", "GM은 초마다 생깁니다. 마지막 이그드라실 초기화 뒤 시간이 지날수록 생산이 늘고, 12시간에 최대(×4)입니다. 초기화하면 다시 ×1부터."],
 +  ["Radix (RX)", "이그드라실 초기화 때 EX·BP 기록의 일부(기본 10%)를 묻어 RX를 얻습니다. 묻은 비율만큼 그 초기화의 YG가 줄어듭니다. RM은 버튼을 누르고 있는 동안 부어 넣고(돌려받지 못함), 부은 총량이 RX 획득 배율이 됩니다(기본 최대 ×250). 부은 총량은 이그드라실 초기화에도 남습니다."],
 +  ["Ramus (RU)", "바퀴 시간이 최고 기록보다 짧으면 RU를 얻습니다. EX·BP·RM 가지 중 하나를 고르고, 바꾸려면 RU를 냅니다."],
-+  ["Arbor Mundi (MD)", "이그드라실 초기화마다 MD를 얻습니다. 시련 5개는 각각 5단계이고, 단계가 오를수록 목표 파괴력이 높아집니다. 단계를 끝낼 때마다 MD 획득이 영구히 늘고, 25단계를 모두 끝내면 두 번째 엔딩을 봅니다."],
++  ["Arbor Mundi (MD)", "이그드라실 초기화마다 MD를 얻습니다. 시련 5개는 각각 5단계이고, 단계가 오를수록 목표 파괴력이 높아집니다. 단계를 끝낼 때마다 MD 획득이 영구히 늘고, 25단계를 모두 끝내면 두 번째 엔딩을 봅니다. MD 누적에는 이자처럼 붙는 몫도 있습니다: 실제 시간 1시간마다 누적의 약 4.7%(끝낸 시련 단계마다 4%씩 빨라짐)가 붙고, 이그드라실 초기화 때 함께 받습니다. 초기화를 자주 해도 이 몫은 늘지 않습니다."],
 +  ["아르보르 정리 (AT)", "AT는 패널 자원으로 삽니다. 자원마다 가격이 따로 오릅니다. 연구를 사는 데 쓰고, 다시 고르면 다음 이그드라실 초기화 때 모두 돌려받습니다."],
 +  ["연구", "연구 60개. 갈림길 4곳에서는 셋 중 하나만 고릅니다. 일부 연구는 회로 블록을 엽니다."],
 +  ["뿌리 회로", "블록을 놓고 연결하면 1초마다 왼쪽 입력부터 평가합니다. 감지·판단은 참/거짓이나 숫자를 보내고, 실행 블록은 입력이 참으로 바뀌는 순간 한 번 실행합니다. 증폭 블록은 붙어 있는 블록만 강화합니다."],
@@ -49446,10 +49480,10 @@ index 0000000000000000000000000000000000000000..caddd0b7a05ce6e4ceb6945ccde16135
 +}
 diff --git a/src/own-game/ygg/placement-data.mjs b/src/own-game/ygg/placement-data.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..d4e21a5c3b6236a4604c630aac18e2532e4b1e31
+index 0000000000000000000000000000000000000000..8d6c4f03427e08f883bdca975d55f60b62c83209
 --- /dev/null
 +++ b/src/own-game/ygg/placement-data.mjs
-@@ -0,0 +1,1203 @@
+@@ -0,0 +1,1254 @@
 +// Root circuit placement effects: data and one pure evaluator (no Vue, no engine imports). The one copy of the
 +// placement data and evaluator in the game (ported from the design draft circuit-placement-data.mjs, 2026-12-21);
 +// placement.mjs connects it to the game. Design: circuit-placement-design.md. Same style as yggdrasil-data.mjs: compact rows, frozen tables, Korean UI text,
@@ -49476,8 +49510,8 @@ index 0000000000000000000000000000000000000000..d4e21a5c3b6236a4604c630aac18e253
 +export const PLACEMENT_STAGES = [
 +  { id: "cinis", share: 0.10, need: 1.05, cap: 0.105, u: 0.0131, wildValue: 1, days: 5 },
 +  { id: "germen", share: 0.10, need: 2.05, cap: 0.205, u: 0.0082, wildValue: 1, days: 4.5 },
-+  { id: "radix", share: 0.12, need: 3.05, cap: 0.366, u: 0.0100, wildValue: 1.7, days: 19 },
-+  { id: "ramus", share: 0.13, need: 4.05, cap: 0.5265, u: 0.0107, wildValue: 2.12, days: 25.5 },
++  { id: "radix", share: 0.12, need: 3.05, cap: 0.366, u: 0.0100, wildValue: 1.55, days: 19 },
++  { id: "ramus", share: 0.13, need: 4.05, cap: 0.5265, u: 0.0107, wildValue: 1.95, days: 25.5 },
 +  { id: "arbor", share: 0.14, need: 9.05, cap: 1.267, u: 0.0181, wildValue: 3.19, days: 21 },
 +];
 +export const PLACEMENT_START_CAP = 0.02; // the circuit opens at world milestone 3, early in Cinis
@@ -49488,7 +49522,7 @@ index 0000000000000000000000000000000000000000..d4e21a5c3b6236a4604c630aac18e253
 +export const SOFTCAPS = Object.freeze({
 +  channelKnee: 0.5, focusKnee: 0.6, channelPower: 0.5,
 +  totalKnee: 0.8, totalPower: 0.5, ceiling: 1,
-+  wild: { totalKnee: 1.2, ceiling: 1.5, negativeFloor: -0.1 },
++  wild: { totalKnee: 1.2, ceiling: 1.5, negativeFloor: -0.1, penaltyKnee: 0.05 },
 +  trial: { exponentChannelMax: 0.45, wildCeiling: 1.5 }, // a trial: exponent channels never above normal, total 150%
 +});
 +// Wild mode point value: u x wildValue of the stage (calibrated so the best annealed layout of the stage lands at
@@ -49668,6 +49702,8 @@ index 0000000000000000000000000000000000000000..d4e21a5c3b6236a4604c630aac18e253
 +  wildLink: 2, wildNutrientLink: 4, wildSequenceOutputs: 3,        // W3 (automation)
 +  upkeepAtFull: 0.1,                                               // W4: a full board (stage block limit) costs 10% of the
 +                                                                   // normal cap, taken from the current panel resource after softcaps
++  upkeepShareMax: 0.35,                                            // W4: never more than 35% of the total it is taken from
++  brownout: 0.5,                                                   // W2: a block past the supply runs at half (a soft factor)
 +  weakened: 0.4, weakenedDraw: 1,                                  // W5
 +  wildDenseAt: 5, wildDenseFactor: 0.2, wildEnclosed: -2, wildConflict: 2,               // W6
 +  obstacleBase: 1, obstaclePerThreeSides: 1,                       // W8: floor(side / 3) + 1
@@ -49724,23 +49760,57 @@ index 0000000000000000000000000000000000000000..d4e21a5c3b6236a4604c630aac18e253
 +  { id: "diagHeat", text: "열이 대각선 이웃에도 퍼집니다." },
 +];
 +// Combo locks (W17): exact arrangements, any of 4 rotations; facing (optional) rotates with the arrangement.
-+// cells: [dx, dy, type, facing?]; empty: [dx, dy] cells that must be empty. Hints: design 8.4.
++// cells: [dx, dy, type, facing?]; empty: [dx, dy] cells that must be empty. Their clues are story quotes
++// (PLACEMENT_CLUES below), never guide text.
 +export const COMBO_LOCKS = [
 +  { id: "lock-1", name: "불씨 계단", channel: "remnants",
-+    cells: [[0, 0, "ember"], [1, 1, "armageddon"], [2, 2, "remember"]], empty: [],
-+    hint: "불씨는 계단을 따라 내려가 재를 기억한다." },
++    cells: [[0, 0, "ember"], [1, 1, "armageddon"], [2, 2, "remember"]], empty: [], },
 +  { id: "lock-2", name: "멈춘 시계", channel: "tt",
-+    cells: [[0, 0, "pause", "W"], [1, 0, "wait", "W"], [2, 0, "cycle-time", "W"]], empty: [],
-+    hint: "멈춘 시계는 모두 한쪽을 본다." },
++    cells: [[0, 0, "pause", "W"], [1, 0, "wait", "W"], [2, 0, "cycle-time", "W"]], empty: [], },
 +  { id: "lock-3", name: "세 갈래 RX", channel: "rx",
-+    cells: [[1, 0, "nutrient"], [0, 1, "bury"], [2, 1, "parallel"]], empty: [[1, 1]],
-+    hint: "RX는 빈 가운데를 감싼다." },
++    cells: [[1, 0, "nutrient"], [0, 1, "bury"], [2, 1, "parallel"]], empty: [[1, 1]], },
 +  { id: "lock-4", name: "RU 기록 탑", channel: "ru",
-+    cells: [[0, 0, "growth-ring"], [0, 1, "record", "N"], [0, 2, "personal-best"]], empty: [],
-+    hint: "기록은 RU 바로 아래에서 위를 본다." },
++    cells: [[0, 0, "growth-ring"], [0, 1, "record", "N"], [0, 2, "personal-best"]], empty: [], },
 +  { id: "lock-5", name: "다섯 번째 MD", channel: "md",
-+    cells: [[0, 0, "seed"], [0, -2, "trial"], [2, 0, "generator"]], empty: [[0, -1], [1, 0]],
-+    hint: "문디 핵 블록은 닿지 않는 거리에서 시련과 생성기를 기다린다." },
++    cells: [[0, 0, "seed"], [0, -2, "trial"], [2, 0, "generator"]], empty: [[0, -1], [1, 0]], },
++];
++
++// Story clues (2026-12-21): riddle lines added to a panel's "이야기 대사" as the player gets on. Each points at the
++// kinds and the shape of one hidden combination without giving the whole of it; the guide never names one
++// (tools/ygg-guide-check.mjs). unlock: { kind: "milestone", panel, n } | { kind: "loops", n } (Yggdrasil loops) |
++// { kind: "wildLoops", n } | { kind: "wildBest", ratio } (best wild layout ratio). about: what the clue points at.
++export const PLACEMENT_CLUES = [
++  // Mixed cells (N9): two amp kinds around one empty cell.
++  { id: "clue-pair-1", about: { kind: "pair", id: "ember+sap" }, panel: "ramus", unlock: { kind: "milestone", panel: "ramus", n: 5 },
++    text: "타고 남은 조각과 불어나는 알갱이가 빈자리 하나를 함께 쓰면, 늘어나는 것이 더 빨리 늘어난다." },
++  { id: "clue-pair-2", about: { kind: "pair", id: "nutrient+sap" }, panel: "ramus", unlock: { kind: "milestone", panel: "ramus", n: 7 },
++    text: "묻어 둔 것을 불리는 조각 곁에 불어나는 알갱이를 두고 그 사이를 비우면, 무너지는 알갱이가 더 모인다." },
++  { id: "clue-pair-3", about: { kind: "pair", id: "growth-ring+sap" }, panel: "ramus", unlock: { kind: "milestone", panel: "ramus", n: 9 },
++    text: "빨리 닿은 것을 세는 조각과 불어나는 알갱이가 한 칸을 사이에 두고 마주하면, 모든 것이 조금 서두른다." },
++  { id: "clue-pair-4", about: { kind: "pair", id: "nutrient+seed" }, panel: "arbor", unlock: { kind: "milestone", panel: "arbor", n: 3 },
++    text: "가장 단단한 조각과 묻어 둔 것을 불리는 조각이 같은 빈자리를 바라보면, 폭발이 한 자리 더 커진다." },
++  { id: "clue-pair-5", about: { kind: "pair", id: "growth-ring+seed" }, panel: "arbor", unlock: { kind: "milestone", panel: "arbor", n: 6 },
++    text: "가장 단단한 조각과 빨리 닿은 것을 세는 조각이 빈 칸 하나를 나누면, 흘러간 시간이 차곡차곡 정돈된다." },
++  // Patterns of patterns (N9).
++  { id: "clue-shape-ring", about: { kind: "shape", id: "ring" }, panel: "ramus", unlock: { kind: "milestone", panel: "ramus", n: 6 },
++    text: "여덟이 하나를 둘러쌀 때, 그 하나는 아무것도 아니어야 한다." },
++  { id: "clue-shape-fullRing", about: { kind: "shape", id: "fullRing" }, panel: "arbor", unlock: { kind: "loops", n: 2500 },
++    text: "둘러싼 여덟이 저마다 다른 일을 맡으면, 그 둘레는 한 번 더 값을 낸다." },
++  { id: "clue-shape-butterfly", about: { kind: "shape", id: "butterfly" }, panel: "arbor", unlock: { kind: "milestone", panel: "arbor", n: 9 },
++    text: "네 칸짜리 덩어리 둘이 모서리 한 칸만 함께 쓰면, 양쪽으로 펼쳐진다." },
++  { id: "clue-shape-star", about: { kind: "shape", id: "star" }, panel: "arbor", unlock: { kind: "milestone", panel: "arbor", n: 12 },
++    text: "열십자의 네 끝이 저마다 한 줄의 끝에 닿으면, 그 열십자는 빛을 낸다." },
++  // Combo locks (W17, 광폭).
++  { id: "clue-lock-1", about: { kind: "lock", id: "lock-1" }, panel: "arbor", unlock: { kind: "wildLoops", n: 5 },
++    text: "타고 남은 조각이 끝을 부르고, 그 끝을 숫자로 적어 둔다. 셋은 한 칸씩 비스듬히 내려선다." },
++  { id: "clue-lock-2", about: { kind: "lock", id: "lock-2" }, panel: "arbor", unlock: { kind: "wildLoops", n: 15 },
++    text: "멈추라는 말, 기다리라는 말, 몇 분이 지났냐는 물음. 셋은 나란히 서서 같은 쪽을 바라본다." },
++  { id: "clue-lock-3", about: { kind: "lock", id: "lock-3" }, panel: "arbor", unlock: { kind: "wildBest", ratio: 0.8 },
++    text: "묻어 둔 것을 불리는 조각, 묻는 손, 둘로 갈라지는 길. 셋은 비워 둔 한가운데를 둘러싼다." },
++  { id: "clue-lock-4", about: { kind: "lock", id: "lock-4" }, panel: "arbor", unlock: { kind: "wildBest", ratio: 1 },
++    text: "빨리 닿은 것을 세는 조각, 적어 두는 손, 새 기록을 알아채는 눈. 셋은 한 줄로 쌓이고, 가운데는 위를 본다." },
++  { id: "clue-lock-5", about: { kind: "lock", id: "lock-5" }, panel: "arbor", unlock: { kind: "wildLoops", n: 40 },
++    text: "가장 단단한 조각은 손이 닿지 않는 거리에서 시련과 생성기를 기다린다. 그 사이는 비어 있다." },
 +];
 +
 +// Wild-only blocks (design 9). cap: per kind; total wild blocks <= WILD_BLOCK_SLOTS (outside the normal limit).
@@ -50416,7 +50486,7 @@ index 0000000000000000000000000000000000000000..d4e21a5c3b6236a4604c630aac18e253
 +  for (const b of active) {
 +    const f = [];
 +    if (stuck.has(b.id)) f.push(["obstacle", 0]);
-+    if (powerOff.has(b.id)) f.push(["powerOff", 0]);
++    if (powerOff.has(b.id)) f.push(["powerOff", R.brownout]);
 +    if (unlit.has(b.id)) f.push(["unlit", R.unlitFactor]);
 +    if (inactive.has(b.id)) f.push(["inactive", 0]);
 +    if (banned.has(b.id)) f.push(["banned", 0]);
@@ -50431,7 +50501,9 @@ index 0000000000000000000000000000000000000000..d4e21a5c3b6236a4604c630aac18e253
 +  }
 +  const perBlock = new Map(active.map(b => [b.id, { id: b.id, type: b.type, points: 0, raw: 0, byRule: {}, factors: factorsOf.get(b.id) }]));
 +  const perChannelPts = {};
-+  const HARD = new Set(["obstacle", "powerOff", "inactive", "banned", "noLogic"]);
++  // Hard zeros; everything else (W2 brownout included) is a soft factor whose product is floored, so penalties
++  // saturate: a careless layout keeps a floor, a tuned one never meets these factors.
++  const HARD = new Set(["obstacle", "inactive", "banned", "noLogic"]);
 +  const multOf = new Map([...factorsOf].map(([id, f]) => {
 +    if (f.some(([k]) => HARD.has(k))) return [id, 0];
 +    let soft = 1;
@@ -50464,6 +50536,18 @@ index 0000000000000000000000000000000000000000..d4e21a5c3b6236a4604c630aac18e253
 +    channels[id] = { points, g, q };
 +    total += q;
 +  }
++  // Wild: the channels below zero share one saturating budget (-knee x (1 - e^(-sum / knee))), so a board with many
++  // channels (Arbor Mundi) pays about what a small one pays and a careless layout keeps a floor.
++  if (wild) {
++    const neg = Object.values(channels).filter(c => c.q < 0);
++    const sum = neg.reduce((a, c) => a + c.q, 0);
++    if (sum < 0) {
++      const knee = SOFTCAPS.wild.penaltyKnee * normalCap;
++      const soft = -knee * -Math.expm1(sum / knee);
++      for (const c of neg) c.q *= soft / sum;
++      total += soft - sum;
++    }
++  }
 +  const totalKnee = normalCap * (wild ? SOFTCAPS.wild.totalKnee : SOFTCAPS.totalKnee);
 +  let finalTotal = total > totalKnee ? totalKnee * (total / totalKnee) ** SOFTCAPS.totalPower : total;
 +  finalTotal = Math.max(Math.min(finalTotal, ceiling), wild ? SOFTCAPS.wild.negativeFloor * normalCap : 0);
@@ -50473,7 +50557,8 @@ index 0000000000000000000000000000000000000000..d4e21a5c3b6236a4604c630aac18e253
 +  let upkeep = 0;
 +  if (wild && on("W4")) {
 +    const ch = CURRENT_RESOURCE[ctx.stage];
-+    upkeep = R.upkeepAtFull * normalCap * active.length / STAGE_BLOCK_LIMIT[ctx.stage];
++    upkeep = Math.min(R.upkeepAtFull * normalCap * active.length / STAGE_BLOCK_LIMIT[ctx.stage],
++      R.upkeepShareMax * Math.max(0, finalTotal));
 +    channels[ch] ??= { points: 0, g: focusWeight(ch, ctx.stage), q: 0, final: 0 };
 +    channels[ch].final -= upkeep;
 +    channels[ch].upkeep = upkeep;
@@ -50655,14 +50740,14 @@ index 0000000000000000000000000000000000000000..d4e21a5c3b6236a4604c630aac18e253
 +};
 diff --git a/src/own-game/ygg/placement-state.mjs b/src/own-game/ygg/placement-state.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..5b3cd0d5faa1c01655b78686cd27b7971e6fc1c2
+index 0000000000000000000000000000000000000000..47bb0617216252a4e91db5cac793f0549bb633a5
 --- /dev/null
 +++ b/src/own-game/ygg/placement-state.mjs
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,110 @@
 +// Saved placement fields of the root circuit (circuit-placement-design.md 13.4): firing record, presets, wild mode,
 +// codex, hint timing, the glitch setting and each block's facing. placementDefaults() is spread into the circuit
 +// defaults; cleanPlacement(saved) repairs an old or damaged save (a save without these fields gets the defaults).
-+import { COMBO_LOCKS, PLACEMENT_PRESETS, PLACEMENT_STAGES, WILD_BLOCKS, WILD_BLOCK_SLOTS } from "./placement-data.mjs";
++import { COMBO_LOCKS, PLACEMENT_CLUES, PLACEMENT_PRESETS, PLACEMENT_STAGES, WILD_BLOCKS, WILD_BLOCK_SLOTS } from "./placement-data.mjs";
 +
 +export const FACINGS = ["N", "E", "S", "W"];
 +export const FIRED_BUCKETS = 60;      // 10-second buckets: runs in the last 10 minutes
@@ -50670,14 +50755,15 @@ index 0000000000000000000000000000000000000000..5b3cd0d5faa1c01655b78686cd27b797
 +export const WILD_BLOCK_IDS = new Set(WILD_BLOCKS.map(block => block.id));
 +const STAGE_IDS = new Set(PLACEMENT_STAGES.map(stage => stage.id));
 +const LOCK_IDS = new Set(COMBO_LOCKS.map(lock => lock.id));
++const CLUE_IDS = new Set(PLACEMENT_CLUES.map(clue => clue.id));
 +
 +export function placementDefaults() {
 +  return {
 +    fired: {},
 +    presets: Array.from({ length: PLACEMENT_PRESETS.slots }, () => null),
 +    wild: { on: false, pending: false, loops: 0, best: { normal: 0, wild: 0 }, bestByPanel: {}, locks: [] },
-+    // clues: combo locks whose clue the player has seen (a hint fragment).
-+    codex: { pairs: [], shapes: [], clues: [] },
++    // clues: combo locks a hint fragment showed; seen: story clue quotes the player has read (PLACEMENT_CLUES ids).
++    codex: { pairs: [], shapes: [], clues: [], seen: [] },
 +    // lastAuto: loop count of the last automatic hint burst; lastAnalyse: circuit clock of the last 분석 (null = never).
 +    hint: { lastAuto: 0, lastAnalyse: null },
 +    glitch: true,
@@ -50759,7 +50845,8 @@ index 0000000000000000000000000000000000000000..5b3cd0d5faa1c01655b78686cd27b797
 +      best: { normal: ratio(wild.best?.normal), wild: ratio(wild.best?.wild) }, bestByPanel,
 +      locks: strings(wild.locks, LOCK_IDS),
 +    },
-+    codex: { pairs: strings(saved.codex?.pairs), shapes: strings(saved.codex?.shapes), clues: strings(saved.codex?.clues, LOCK_IDS) },
++    codex: { pairs: strings(saved.codex?.pairs), shapes: strings(saved.codex?.shapes), clues: strings(saved.codex?.clues, LOCK_IDS),
++      seen: strings(saved.codex?.seen, CLUE_IDS) },
 +    hint: {
 +      lastAuto: Math.floor(num(saved.hint?.lastAuto)),
 +      lastAnalyse: saved.hint?.lastAnalyse === null || saved.hint?.lastAnalyse === undefined ? null : num(saved.hint.lastAnalyse),
@@ -50769,10 +50856,10 @@ index 0000000000000000000000000000000000000000..5b3cd0d5faa1c01655b78686cd27b797
 +}
 diff --git a/src/own-game/ygg/placement.mjs b/src/own-game/ygg/placement.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..908af82f2245c04e101a5e9cd2064d82e51a795a
+index 0000000000000000000000000000000000000000..aa903f4d83c3c0f205f69f092357f8fc74146948
 --- /dev/null
 +++ b/src/own-game/ygg/placement.mjs
-@@ -0,0 +1,533 @@
+@@ -0,0 +1,570 @@
 +// Placement effects of the root circuit in the game (circuit-placement-design.md 6, 13): the "circuit-layout"
 +// effect provider, its context from the game state, the cache (recomputed only when placementKey changes), the
 +// firing record, wild mode (applied at the next Yggdrasil reset), presets, codex, records, hint and glitch timing.
@@ -50782,7 +50869,7 @@ index 0000000000000000000000000000000000000000..908af82f2245c04e101a5e9cd2064d82
 +// context only when the board, the 10-second firing slot, the loop, wild mode or the active run changed; the
 +// evaluator runs only when the key differs (at most once per 10 s of circuit clock, under 1 ms).
 +import {
-+  BLOCK_PLACEMENT, COMBO_LOCKS, GLITCH_HINT, PLACEMENT_CHANNELS, PLACEMENT_PRESETS, PLACEMENT_RULES, PLACEMENT_STAGES,
++  BLOCK_PLACEMENT, COMBO_LOCKS, GLITCH_HINT, PLACEMENT_CHANNELS, PLACEMENT_CLUES, PLACEMENT_PRESETS, PLACEMENT_RULES, PLACEMENT_STAGES,
 +  RULE_NUMBERS, SOFTCAPS, WILD_BLOCKS, WILD_BLOCK_SLOTS, WILD_UNLOCK, ambientGlitch, boardStress, evaluatePlacement,
 +  hintSearchSteps, openRules, placementKey, previewCells, seeded,
 +} from "./placement-data.mjs";
@@ -51235,7 +51322,7 @@ index 0000000000000000000000000000000000000000..908af82f2245c04e101a5e9cd2064d82
 +
 +// ---- screen view (7.2, 7.3): plain objects built once per key ----
 +const FACTOR_ICON = {
-+  obstacle: ["✕", "장애물"], powerOff: ["ϟ", "전력 끊김"], inactive: ["◷", "실행 안 함"], banned: ["×", "금지된 짝"],
++  obstacle: ["✕", "장애물"], powerOff: ["ϟ", "전력 부족"], inactive: ["◷", "실행 안 함"], banned: ["×", "금지된 짝"],
 +  noLogic: ["×", "판단 금지"], unlit: ["○", "불 꺼짐"], dense: ["▲", "붐빔"], pressed: ["▼", "눌림"],
 +  overheated: ["♨", "과열"], heated: ["≈", "열 받음"], weakened: ["~", "약해진 종류"], resonance: ["◆", "공명 칸"],
 +};
@@ -51290,8 +51377,45 @@ index 0000000000000000000000000000000000000000..908af82f2245c04e101a5e9cd2064d82
 +    upkeep: result.total.upkeep ? result.total.upkeep / result.total.cap : 0,
 +    weak: result.state.weak, mutation: result.state.mutation, mutationEnds, trial: result.state.trial,
 +    overlay: result.overlay, state: result.state, rules: [...now.ctx.rules],
-+    codex: { pairs: [...c.codex.pairs], shapes: [...c.codex.shapes], locks: [...c.wild.locks], clues: [...c.codex.clues] },
++    codex: { pairs: [...c.codex.pairs], shapes: [...c.codex.shapes], locks: [...c.wild.locks], clues: [...c.codex.clues],
++      seen: [...c.codex.seen], clueTotal: PLACEMENT_CLUES.length, cluedTargets: cluedTargets(c) },
 +  };
++}
++
++// ---- Story clues (PLACEMENT_CLUES): riddle quotes in the panels' "이야기 대사", opened by progress ----
++export function clueUnlocked(clue) {
++  const c = circuit();
++  const spec = clue.unlock;
++  if (!c || !isYggUnlocked()) return false;
++  switch (spec.kind) {
++    case "milestone": return core.hasMilestone(spec.panel, spec.n);
++    case "loops": return (Number(globalThis.player?.yggdrasil?.loops) || 0) >= spec.n;
++    case "wildLoops": return c.wild.loops >= spec.n;
++    case "wildBest": return (c.wild.best?.wild ?? 0) >= spec.ratio;
++    default: return false;
++  }
++}
++// Open clue lines of a panel, in table order: [{ id, text }].
++export const storyClues = panel => PLACEMENT_CLUES.filter(clue => clue.panel === panel && clueUnlocked(clue))
++  .map(clue => ({ id: clue.id, text: clue.text }));
++// The panel's story lines were shown: their clues count as seen (the discovery list's "단서 n/m").
++export function markCluesSeen(ids) {
++  const c = circuit();
++  if (!c) return 0;
++  let added = 0;
++  for (const id of ids) {
++    if (PLACEMENT_CLUES.some(clue => clue.id === id) && !c.codex.seen.includes(id)) {
++      c.codex.seen.push(id);
++      added++;
++    }
++  }
++  return added;
++}
++// Targets with a seen clue (a story quote, or a lock's hint fragment): "pair:ember+sap", "shape:ring", "lock:lock-1".
++function cluedTargets(c) {
++  const out = new Set(c.codex.clues.map(id => `lock:${id}`));
++  for (const clue of PLACEMENT_CLUES) if (c.codex.seen.includes(clue.id)) out.add(`${clue.about.kind}:${clue.about.id}`);
++  return [...out];
 +}
 +export const WILD_BLOCK_LIST = WILD_BLOCKS;
 +

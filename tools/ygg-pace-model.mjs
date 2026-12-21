@@ -27,7 +27,37 @@ import path from "node:path";
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..");
 const load = file => import(pathToFileURL(path.join(root, file)).href);
 const SRC = pathToFileURL(path.join(root, "engine/src") + "/").href;
+// --knob NAME.key=factor or NAME=factor: multiplies one number of engine/src/own-game/ygg/data.mjs as it loads
+// (NAME = an exported Object.freeze table or an exported number). Used by --sensitivity.
+const knobArg = (() => {
+  const i = process.argv.indexOf("--knob");
+  if (i < 0) return null;
+  const [name, factor] = process.argv[i + 1].split("=");
+  return { name, factor: Number(factor) };
+})();
+function applyKnob(source) {
+  const [table, key] = knobArg.name.split(".");
+  const num = "(-?\\d+(?:\\.\\d+)?(?:e[-+]?\\d+)?)";
+  const scale = value => String(Number(value) * knobArg.factor);
+  if (!key) {
+    const re = new RegExp(`(export const ${table} = )${num};`);
+    if (!re.test(source)) throw new Error(`knob ${knobArg.name} not found`);
+    return source.replace(re, (_, head, value) => `${head}${scale(value)};`);
+  }
+  const start = source.indexOf(`export const ${table} = Object.freeze({`);
+  const end = start < 0 ? -1 : source.indexOf("});", start);
+  if (end < 0) throw new Error(`knob ${knobArg.name} not found`);
+  const body = source.slice(start, end);
+  const re = new RegExp(`((?:^|[{,\\s])"?${key.replace(/[-]/g, "\\-")}"?: )${num}`);
+  if (!re.test(body)) throw new Error(`knob ${knobArg.name} not found`);
+  return source.slice(0, start) + body.replace(re, (_, head, value) => `${head}${scale(value)}`) + source.slice(end);
+}
 registerHooks({
+  load(url, ctx, next) {
+    const result = next(url, ctx);
+    if (!knobArg || !url.endsWith("/own-game/ygg/data.mjs")) return result;
+    return { ...result, source: applyKnob(String(result.source)) };
+  },
   resolve(spec, ctx, next) {
     if (spec === "@/continuation") {
       const stub = "export const isYggdrasilReview = false; export const isOwnerDevice = false;";
@@ -62,6 +92,8 @@ const opt = (name, fallback) => {
   return i >= 0 ? args[i + 1] : fallback;
 };
 const HOUR = 3600;
+// --trace N: every N-th loop after Arbor Mundi opens (circuit on), one line on stderr.
+const trace = Number(opt("trace", 0)) || 0;
 // Design loop lengths per stage (design doc section 4): the loop of the newest open panel.
 const LOOP_HOURS = { cinis: 24, germen: 12, radix: 6, ramus: 2, arbor: 1 };
 const DAY = 86400;
@@ -217,6 +249,10 @@ function run(circuitOn) {
     loops++;
     time += length + (circuit ? 0 : 4 * HOUR);
     buyAndNote();
+    if (trace && circuitOn && s.panels.arbor.open && loops % trace === 0) {
+      process.stderr.write(`trace d${(time / DAY).toFixed(2)} L${loops} x=e${loopX().toExponential(3)} md=${s.panels.arbor.total.toExponential(2)} ` +
+        `trials=${core.trialCompletions(s)} a5=${core.upgradeLevel("arbor-5", s)} len=${length.toFixed(0)}s ms=${core.SECTION.arbor.goals.filter((_, i) => core.milestoneReached("arbor", i + 1, s)).length}\n`);
+    }
     if (core.trialCompletions(s) >= data.TRIAL_COMPLETIONS) {
       snapshot("second ending");
       break;
@@ -237,6 +273,33 @@ function run(circuitOn) {
   return { days, total: time / DAY, loops, ends };
 }
 
+// --sensitivity: every Arbor Mundi knob x0.98 and x1.02 (circuit on), Arbor days against the base run. The rule
+// (owner, 2026-12-21): a 2% change of any single knob moves the Arbor days by 10% at most and no other panel.
+export const ARBOR_KNOBS = [
+  "YGGDRASIL_CURVE.arbor", "YGGDRASIL_PRICE_TUNE.arbor", "AD_PRICE_GROWTH.arbor", "CONVERSION_POWERS.arbor",
+  "YGGDRASIL_SHARES.arbor", "EXPONENT_ROWS.arbor-5", "MD_GAIN.base", "MD_GAIN.perFames", "MD_GAIN.offset",
+  "MD_GAIN.ygPower", "MD_GROWTH.perHour", "MD_GROWTH.perCompletion", "TRIAL_FIRST_GOAL", "TRIAL_GOAL_INCREASE",
+];
+if (args.includes("--sensitivity")) {
+  const { execFileSync } = await import("node:child_process");
+  const self = new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+  const runWith = knob => JSON.parse(execFileSync(process.execPath, [self, "--circuit", "on", "--json",
+    ...(knob ? ["--knob", knob] : [])], { encoding: "utf8", maxBuffer: 1 << 26 }).trim().split("\n").at(-1)).with;
+  const base = runWith(null);
+  const arbor = r => r.days[4];
+  process.stdout.write(`base Arbor ${arbor(base)?.toFixed(2)} d\n| knob | x0.98 | x1.02 | spread | other panels |\n|---|---|---|---|---|\n`);
+  let worst = 0;
+  for (const knob of ARBOR_KNOBS) {
+    const cells = [0.98, 1.02].map(f => runWith(`${knob}=${f}`));
+    const rel = cells.map(r => (arbor(r) === null ? Infinity : arbor(r) / arbor(base) - 1));
+    const spread = Math.max(...rel.map(Math.abs));
+    const others = cells.every(r => r.days.slice(0, 4).every((d, i) => Math.abs(d - base.days[i]) < 1e-9));
+    worst = Math.max(worst, spread);
+    process.stdout.write(`| ${knob} | ${(100 * rel[0]).toFixed(1)}% | ${(100 * rel[1]).toFixed(1)}% | ${(100 * spread).toFixed(1)}% | ${others ? "same" : "CHANGED"} |\n`);
+  }
+  process.stdout.write(`worst spread ${(100 * worst).toFixed(1)}% (rule: 10% or less)\n`);
+  process.exit(worst <= 0.1 ? 0 : 1);
+}
 const mode = opt("circuit", "both");
 const results = {};
 for (const on of mode === "both" ? [true, false] : [mode === "on"]) results[on ? "with" : "without"] = run(on);
