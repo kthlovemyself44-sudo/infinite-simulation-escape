@@ -8117,10 +8117,10 @@ index 0000000000000000000000000000000000000000..585f9b2c7281606f0f3899fc25196f0e
 +</style>
 diff --git a/src/components/own-game/ControlPanels.vue b/src/components/own-game/ControlPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..7d90347db194f4d7b441b0fe3010df83275cab0f
+index 0000000000000000000000000000000000000000..ea1a23ac93af2498177f77117c39ab5f71e033bd
 --- /dev/null
 +++ b/src/components/own-game/ControlPanels.vue
-@@ -0,0 +1,647 @@
+@@ -0,0 +1,639 @@
 +<script>
 +import AutobuyerValue from "./AutobuyerValue";
 +
@@ -8237,7 +8237,9 @@ index 0000000000000000000000000000000000000000..7d90347db194f4d7b441b0fe3010df83
 +    key, tier, name, unlocked, targetLocked, active: b.isActive && !targetLocked, interval,
 +    purchase: access.canPurchase, canOffer: access.canOffer, modeUnlocked: access.modeUnlocked,
 +    lockLabel: key === "timeDimension" ? "시간 자동 구매 설비 미해금" : isBasic || key === "tickspeed" ? `${display(b.antimatterCost)} 파괴력 도달 또는 기본 도전 ${isBasic ? tier : 9} 완료` : "해금 조건 미충족",
-+    isBasic, mode: (isBasic || key === "tickspeed") ? b.mode : null,
++    isBasic,
++    // Dimension autobuyers always buy until 10; bulk is how many tens one purchase may take (AD's bulk upgrade).
++    bulk: isBasic ? (b.hasUnlimitedBulk ? "무제한" : formatX(b.bulk, 2, 0)) : "",
 +    upgrade: canUpgrade ? "interval" : canBulk ? "bulk" : null,
 +    cost: canUpgrade || canBulk ? b.cost : 0,
 +    affordable: (canUpgrade || canBulk) && Currency.infinityPoints.gte(b.cost),
@@ -8292,7 +8294,7 @@ index 0000000000000000000000000000000000000000..7d90347db194f4d7b441b0fe3010df83
 +    review: { type: Boolean, default: false },
 +  },
 +  data: () => ({ globalOn: false, resets: [], groups: [], singles: [], rows: [],
-+    status: "", canBulkToggle: false, installed: 0, current: null, shownCount: 0, capacity: 0, gate: false,
++    status: "", installed: 0, current: null, shownCount: 0, capacity: 0, gate: false,
 +    challengeTools: {}, openedChallengeHelp: null }),
 +  computed: {
 +    series() { return SERIES[this.panel]; },
@@ -8310,7 +8312,6 @@ index 0000000000000000000000000000000000000000..7d90347db194f4d7b441b0fe3010df83
 +    refreshAuto() {
 +      this.globalOn = player.auto.autobuyersOn;
 +      this.installed = Autobuyers.unlocked.length;
-+      this.canBulkToggle = Autobuyer.antimatterDimension.anyUnlocked;
 +      this.resets = Object.entries(RESET_NAMES).map(([key, title]) => {
 +        const b = getBuyer(key);
 +        const base = autoRow(key, b, title);
@@ -8407,7 +8408,6 @@ index 0000000000000000000000000000000000000000..7d90347db194f4d7b441b0fe3010df83
 +        }
 +      } else if (access.owned && !(row.key === "timeDimension" && !TimeDimension(row.tier).isUnlocked)) {
 +        if (action === "active") this.setRowActive(row, b, Boolean(arg));
-+        if (action === "mode" && access.modeUnlocked) b.toggleMode();
 +        if (action === "set-mode" && row.modes?.[arg]) b.mode = arg;
 +        if (action === "interval" && row.upgrade === "interval") b.upgradeInterval(false);
 +        if (action === "bulk" && row.upgrade === "bulk") b.upgradeBulk();
@@ -8445,13 +8445,6 @@ index 0000000000000000000000000000000000000000..7d90347db194f4d7b441b0fe3010df83
 +      const enable = unlocked.some(b => !b.isActive) || this.groups.some(g => g.groupWorks && !g.groupOn);
 +      unlocked.forEach(b => { b.isActive = enable; });
 +      this.groups.filter(g => g.groupWorks).forEach(g => { Autobuyer[g.key].isActive = enable; });
-+      this.update();
-+    },
-+    toggleBundle() {
-+      if (GameEnd.creditsEverClosed) return;
-+      const buyers = Autobuyer.antimatterDimension.zeroIndexed.filter(b => b.isUnlocked);
-+      const mode = buyers.some(b => b.mode !== AUTOBUYER_MODE.BUY_10) ? AUTOBUYER_MODE.BUY_10 : AUTOBUYER_MODE.BUY_SINGLE;
-+      buyers.forEach(b => { b.mode = mode; });
 +      this.update();
 +    },
 +    // Buyers of a group the user can switch: unlocked and, for time dimensions, with the dimension open. Locked
@@ -8515,7 +8508,6 @@ index 0000000000000000000000000000000000000000..7d90347db194f4d7b441b0fe3010df83
 +    <div class="control-topbar" aria-label="자동 구매기 전체 설정">
 +      <button type="button" :aria-pressed="globalOn" @click="toggleGlobal">{{ globalOn ? "자동 구매 일시정지" : "자동 구매 시작" }}</button>
 +      <button type="button" :disabled="!installed" @click="toggleBuyers">전체 토글</button>
-+      <button type="button" :disabled="!canBulkToggle" @click="toggleBundle">10개 단위 토글</button>
 +    </div>
 +    <p v-if="status" class="control-note" role="status">{{ status }}</p>
 +    <div class="control-resets">
@@ -8553,8 +8545,6 @@ index 0000000000000000000000000000000000000000..7d90347db194f4d7b441b0fe3010df83
 +        <AutobuyerValue :key="r.field.key" :value="r.field.val" @commit="changeField(r,r.field,$event)" />
 +      </label>
 +      <button v-if="r.canOffer" type="button" :disabled="!r.purchase" @click="adjust(r,'purchase')">자동 구매기 해금</button>
-+      <small v-if="r.key === 'tickspeed' && r.unlocked && !r.modeUnlocked">기본 도전 9 · 모드 변경 해금</small>
-+      <button v-if="r.key === 'tickspeed' && r.modeUnlocked" type="button" @click="adjust(r,'mode')">{{ r.mode === 1 ? "자동: 낱개" : "자동: 최대" }}</button>
 +      <button v-if="r.upgrade" type="button" :disabled="!r.affordable" @click="adjust(r,r.upgrade)">간격 단축 · {{ r.cost }} EX</button>
 +    </article>
 +
@@ -8568,7 +8558,7 @@ index 0000000000000000000000000000000000000000..7d90347db194f4d7b441b0fe3010df83
 +          <small v-if="r.targetLocked">미해금 · 시간 연구</small>
 +          <small>{{ r.unlocked ? (r.targetLocked ? '자동 구매기 해금됨' : r.interval ? '간격: ' + r.interval + '초' : '해금됨') : r.lockLabel }}</small>
 +          <button v-if="r.purchase" type="button" @click="adjust(r,'purchase')">자동 구매기 해금</button>
-+          <button v-if="r.unlocked && r.isBasic" type="button" @click="adjust(r,'mode')">{{ r.mode === 1 ? "자동: 낱개" : "자동: 10개" }}</button>
++          <small v-if="r.unlocked && r.isBasic" class="control-bulk" :title="'10개 단위 구매 · 일괄 ' + r.bulk"><span>10개 단위</span><span>일괄 {{ r.bulk }}</span></small>
 +          <button v-if="r.upgrade" type="button" :disabled="!r.affordable" @click="adjust(r,r.upgrade)">
 +            {{ r.upgrade === 'interval' ? '간격 단축' : '한 번에 더 구매' }} · {{ r.cost }} EX
 +          </button>
@@ -8690,6 +8680,8 @@ index 0000000000000000000000000000000000000000..7d90347db194f4d7b441b0fe3010df83
 +.control-module { display:flex; flex-direction:column; gap:4px; min-width:0; border:1px solid #424750; border-radius:6px; padding:5px; background:var(--control-wall); font-size:.86em; }
 +.control-module label { line-height:1.35; }
 +.control-module button { min-height:33px; width:100%; }
++.control-module .control-bulk { min-height:33px; display:flex; flex-direction:column; align-items:center; justify-content:center;
++  text-align:center; line-height:1.2; }
 +.control-challenge { min-width:0; display:flex; gap:7px; flex-direction:column; border-color:var(--control-accent); }
 +.control-challenge .control-challenge-action { width:100%; margin: auto 0 0; }
 +.control-challenge.control-active { box-shadow:inset 0 0 0 1px var(--control-accent); }
@@ -18392,10 +18384,10 @@ index 7d6e2879d094b0fd1604c53eb31fbd093f908f84..9bd781e0f3ff72e68b3a4196a99b0ae3
        throw "Unknown Dimension Autobuyer mode";
      }
 diff --git a/src/components/tabs/autobuyers/AutobuyerToggles.vue b/src/components/tabs/autobuyers/AutobuyerToggles.vue
-index c5f123f9ef71385e8a91e04627af9e9b6a5fe313..d88461cdd591c1369cc946688cea8c5f3196b5c1 100644
+index c5f123f9ef71385e8a91e04627af9e9b6a5fe313..330855d9cf677abe4aa19347b3536152f3fa56ce 100644
 --- a/src/components/tabs/autobuyers/AutobuyerToggles.vue
 +++ b/src/components/tabs/autobuyers/AutobuyerToggles.vue
-@@ -56,39 +56,39 @@ export default {
+@@ -56,39 +56,33 @@ export default {
  </script>
  
  <template>
@@ -18414,14 +18406,13 @@ index c5f123f9ef71385e8a91e04627af9e9b6a5fe313..d88461cdd591c1369cc946688cea8c5f
        @click="toggleAllAutobuyers()"
      >
 -      {{ allAutobuyersDisabled ? "Enable" : "Disable" }} all autobuyers
-+      {{ allAutobuyersDisabled ? "전체 켜기" : "전체 끄기" }}
-     </PrimaryButton>
-     <PrimaryButton
-       class="o-primary-btn--subtab-option"
-       @click="toggleAntimatterSingles()"
-     >
+-    </PrimaryButton>
+-    <PrimaryButton
+-      class="o-primary-btn--subtab-option"
+-      @click="toggleAntimatterSingles()"
+-    >
 -      Set AD autobuyers to buy {{ antimatterAutobuyersBuyMax ? "singles" : "max" }}
-+      {{ antimatterAutobuyersBuyMax ? "1개씩 구매" : "10개씩 구매" }}
++      {{ allAutobuyersDisabled ? "전체 켜기" : "전체 끄기" }}
      </PrimaryButton>
      <span v-if="isDoomed">
        <PrimaryButton
@@ -18802,7 +18793,7 @@ index 50e8bbd65fb56dc05aeaf91f5006265f444d7de8..19d29ba73dc11b127da5d320e8d94791
      </template>
    </AutobuyerBox>
 diff --git a/src/components/tabs/autobuyers/DimensionAutobuyerBox.vue b/src/components/tabs/autobuyers/DimensionAutobuyerBox.vue
-index f7f14becb9247f26dd68f0c7c3f567842764298f..063fd01dba9f2f5eea877c21010cc599fbc59138 100644
+index f7f14becb9247f26dd68f0c7c3f567842764298f..8053cdc9745d0ddb59acdfc2164d9001d8072f16 100644
 --- a/src/components/tabs/autobuyers/DimensionAutobuyerBox.vue
 +++ b/src/components/tabs/autobuyers/DimensionAutobuyerBox.vue
 @@ -26,12 +26,12 @@ export default {
@@ -18821,6 +18812,21 @@ index f7f14becb9247f26dd68f0c7c3f567842764298f..063fd01dba9f2f5eea877c21010cc599
        }
        throw "Unknown Dimension Autobuyer mode";
      }
+@@ -58,14 +58,6 @@ export default {
+       <DimensionBulkButton :autobuyer="autobuyer" />
+       <AutobuyerIntervalButton :autobuyer="autobuyer" />
+     </template>
+-    <template #toggleSlot>
+-      <button
+-        class="o-autobuyer-btn"
+-        @click="toggleMode"
+-      >
+-        {{ modeDisplay }}
+-      </button>
+-    </template>
+   </AutobuyerBox>
+ </template>
+ 
 diff --git a/src/components/tabs/autobuyers/DimensionBoostAutobuyerBox.vue b/src/components/tabs/autobuyers/DimensionBoostAutobuyerBox.vue
 index 9b3e8671377f3f05a4a8cd06845db47177652cd6..fb438c3e3422ab5212c40832ea2a01719b13696c 100644
 --- a/src/components/tabs/autobuyers/DimensionBoostAutobuyerBox.vue
@@ -19243,7 +19249,7 @@ index 4376f5f27f7417be96e4a8ee951f17ff6efbb3c5..2654e3b426d5f5fba4408e21ff9ea18a
        v-if="showIndividual"
        :autobuyer="autobuyer"
 diff --git a/src/components/tabs/autobuyers/TickspeedAutobuyerBox.vue b/src/components/tabs/autobuyers/TickspeedAutobuyerBox.vue
-index a37ed879a732e3d7f4fd683aa1fa696b283b5989..716d436f2718f37acb66dde23274297440677647 100644
+index a37ed879a732e3d7f4fd683aa1fa696b283b5989..7366059bc7094d236c3facc825a13360e8bd1489 100644
 --- a/src/components/tabs/autobuyers/TickspeedAutobuyerBox.vue
 +++ b/src/components/tabs/autobuyers/TickspeedAutobuyerBox.vue
 @@ -18,8 +18,8 @@ export default {
@@ -19257,7 +19263,7 @@ index a37ed879a732e3d7f4fd683aa1fa696b283b5989..716d436f2718f37acb66dde232742974
        }
        throw "Unknown tickspeed autobuyer mode";
      }
-@@ -40,7 +40,7 @@ export default {
+@@ -40,27 +40,12 @@ export default {
  <template>
    <AutobuyerBox
      :autobuyer="autobuyer"
@@ -19266,15 +19272,26 @@ index a37ed879a732e3d7f4fd683aa1fa696b283b5989..716d436f2718f37acb66dde232742974
      show-interval
    >
      <template #intervalSlot>
-@@ -58,7 +58,7 @@ export default {
-         v-else
-         class="o-autobuyer-btn o-autobuyer-btn--unavailable"
-       >
--        Complete the challenge to change mode
-+        모드를 바꾸려면 도전을 완료하세요.
-       </button>
+       <AutobuyerIntervalButton :autobuyer="autobuyer" />
      </template>
+-    <template #toggleSlot>
+-      <button
+-        v-if="isUnlocked"
+-        class="o-autobuyer-btn"
+-        @click="toggleMode"
+-      >
+-        {{ modeDisplay }}
+-      </button>
+-      <button
+-        v-else
+-        class="o-autobuyer-btn o-autobuyer-btn--unavailable"
+-      >
+-        Complete the challenge to change mode
+-      </button>
+-    </template>
    </AutobuyerBox>
+ </template>
+ 
 diff --git a/src/components/tabs/autobuyers/autobuyer-labels.js b/src/components/tabs/autobuyers/autobuyer-labels.js
 new file mode 100644
 index 0000000000000000000000000000000000000000..85ccb7d75d6d2e6aa80a507656b6d1fdd84f6a26
@@ -29872,7 +29889,7 @@ index c93cbbfb3ec4378ff3149ef02136fae178fe5a27..264c2b1fda31875f6edcc0331eff2697
    }
  
 diff --git a/src/core/autobuyers/antimatter-dimension-autobuyer.js b/src/core/autobuyers/antimatter-dimension-autobuyer.js
-index f1b28444a567a7bfc9ef1695a7722a37f6600156..234a67d52bc3b40510f9084bdc9843f472ea268e 100644
+index f1b28444a567a7bfc9ef1695a7722a37f6600156..f6a105a448b352d2156fccc90a8c2c63fdab15dd 100644
 --- a/src/core/autobuyers/antimatter-dimension-autobuyer.js
 +++ b/src/core/autobuyers/antimatter-dimension-autobuyer.js
 @@ -1,3 +1,5 @@
@@ -29907,7 +29924,37 @@ index f1b28444a567a7bfc9ef1695a7722a37f6600156..234a67d52bc3b40510f9084bdc9843f4
    }
  
    get bulkCap() {
-@@ -118,7 +121,12 @@ export class AntimatterDimensionAutobuyerState extends UpgradeableAutobuyerState
+@@ -65,12 +68,14 @@ export class AntimatterDimensionAutobuyerState extends UpgradeableAutobuyerState
+     return this.bulk >= this.bulkCap;
+   }
+ 
++  // Owner decision (2026-12-21): no single mode; dimension autobuyers always buy until 10 (with their bulk).
+   get mode() {
+-    return this.data.mode;
++    return AUTOBUYER_MODE.BUY_10;
+   }
+ 
++  // eslint-disable-next-line no-unused-vars
+   set mode(value) {
+-    this.data.mode = value;
++    this.data.mode = AUTOBUYER_MODE.BUY_10;
+   }
+ 
+   get canUnlockSlowVersion() {
+@@ -78,11 +83,7 @@ export class AntimatterDimensionAutobuyerState extends UpgradeableAutobuyerState
+   }
+ 
+   toggleMode() {
+-    this.mode = [
+-      AUTOBUYER_MODE.BUY_SINGLE,
+-      AUTOBUYER_MODE.BUY_10
+-    ]
+-      .nextSibling(this.mode);
++    this.mode = AUTOBUYER_MODE.BUY_10;
+   }
+ 
+   // We don't want to directly call super.canTick here because the game logic works really weirdly in terms of
+@@ -118,7 +119,12 @@ export class AntimatterDimensionAutobuyerState extends UpgradeableAutobuyerState
          buyOneDimension(tier);
          break;
        case AUTOBUYER_MODE.BUY_10:
@@ -30452,7 +30499,7 @@ index 3dc7222e1c5a67d6cfbd1b348f51203f09f45087..a8483e40fd5ff55c395b6a39f0fc89ef
      }
    }
 diff --git a/src/core/autobuyers/tickspeed-autobuyer.js b/src/core/autobuyers/tickspeed-autobuyer.js
-index 7011f47bb3e33b9a26344a9a8f25ee5398a4e0df..ff3bd80de2ce98d5ce81030f45eecd1a30c28f67 100644
+index 7011f47bb3e33b9a26344a9a8f25ee5398a4e0df..114a45cc76368357df7e50a56c34d8d52f30babd 100644
 --- a/src/core/autobuyers/tickspeed-autobuyer.js
 +++ b/src/core/autobuyers/tickspeed-autobuyer.js
 @@ -1,3 +1,5 @@
@@ -30476,6 +30523,45 @@ index 7011f47bb3e33b9a26344a9a8f25ee5398a4e0df..ff3bd80de2ce98d5ce81030f45eecd1a
    }
  
    get baseInterval() {
+@@ -40,12 +43,14 @@ export class TickspeedAutobuyerState extends UpgradeableAutobuyerState {
+     return Laitela.continuumActive;
+   }
+ 
++  // Owner decision (2026-12-21): no single mode; the clock autobuyer always buys max.
+   get mode() {
+-    return this.data.mode;
++    return AUTOBUYER_MODE.BUY_MAX;
+   }
+ 
++  // eslint-disable-next-line no-unused-vars
+   set mode(value) {
+-    this.data.mode = value;
++    this.data.mode = AUTOBUYER_MODE.BUY_MAX;
+   }
+ 
+   get hasUnlimitedBulk() {
+@@ -57,11 +62,7 @@ export class TickspeedAutobuyerState extends UpgradeableAutobuyerState {
+   }
+ 
+   toggleMode() {
+-    this.mode = [
+-      AUTOBUYER_MODE.BUY_SINGLE,
+-      AUTOBUYER_MODE.BUY_MAX
+-    ]
+-      .nextSibling(this.mode);
++    this.mode = AUTOBUYER_MODE.BUY_MAX;
+   }
+ 
+   get canTick() {
+@@ -92,7 +93,7 @@ export class TickspeedAutobuyerState extends UpgradeableAutobuyerState {
+   reset() {
+     super.reset();
+     if (EternityMilestone.keepAutobuyers.isReached || PelleUpgrade.keepAutobuyers.canBeApplied) return;
+-    this.data.mode = AUTOBUYER_MODE.BUY_SINGLE;
++    this.data.mode = AUTOBUYER_MODE.BUY_MAX;
+     this.data.isUnlocked = false;
+     this.data.isBought = false;
+     TabNotification.newAutobuyer.clearTrigger();
 diff --git a/src/core/autobuyers/time-dimension-autobuyer.js b/src/core/autobuyers/time-dimension-autobuyer.js
 index 4cd12a8b12f060d4889fe6013f019121ddd434d3..93ac61caa48a2d1ea588697c5d15caa7cbbd7a20 100644
 --- a/src/core/autobuyers/time-dimension-autobuyer.js
@@ -30830,7 +30916,7 @@ index c6de661ff941794b3be934f858805cc476b6d571..4d2725f36179d782c2ce6ea9a7d22359
        coeff: epCoeff,
        exp: 0.5,
 diff --git a/src/core/hotkeys.js b/src/core/hotkeys.js
-index 4a86929271aa39167a6240d4c60b7d1ae0127ea2..dfb70a4c1c050f69e7f6d3a9de50187fa0ef10d2 100644
+index 4a86929271aa39167a6240d4c60b7d1ae0127ea2..5d5a43931ffc4470de81fabf17c3c0d1d8dfaa73 100644
 --- a/src/core/hotkeys.js
 +++ b/src/core/hotkeys.js
 @@ -27,67 +27,67 @@ import { GameKeyboard } from "./keyboard";
@@ -31161,16 +31247,23 @@ index 4a86929271aa39167a6240d4c60b7d1ae0127ea2..dfb70a4c1c050f69e7f6d3a9de50187f
    } else if (buyer.isUnlocked || isSimpleTickspeed) {
      buyer.toggle();
      GameUI.notify.info(`${buyer.name} Autobuyer toggled ${(buyer.isActive) ? "on" : "off"}`);
-@@ -405,7 +405,7 @@ function toggleAutobuyer(buyer) {
+@@ -403,21 +403,16 @@ function toggleAutobuyer(buyer) {
+   return false;
+ }
  
++// Owner decision (2026-12-21): autobuyers have no single mode, so the old mode hotkeys change nothing.
++// eslint-disable-next-line no-unused-vars
  function toggleBuySingles(buyer) {
-   if (buyer.disabledByContinuum) {
+-  if (buyer.disabledByContinuum) {
 -    GameUI.notify.info("Continuum is enabled, you cannot alter this autobuyer");
-+    GameUI.notify.info("연속체가 켜져 있어 이 자동 구매기를 변경할 수 없습니다.");
-   } else if (buyer.isUnlocked && buyer.toggleMode !== null) {
-     buyer.toggleMode();
-     const bulkName = (buyer.name === "Tickspeed" || buyer.hasUnlimitedBulk) ? "max" : "10";
-@@ -417,7 +417,7 @@ function toggleBuySingles(buyer) {
+-  } else if (buyer.isUnlocked && buyer.toggleMode !== null) {
+-    buyer.toggleMode();
+-    const bulkName = (buyer.name === "Tickspeed" || buyer.hasUnlimitedBulk) ? "max" : "10";
+-    GameUI.notify.info(`${buyer.name} Autobuyer set to buy ${(buyer.mode === 1) ? "singles" : bulkName}`);
+-  }
+   return false;
+ }
+ 
  function keyboardToggleAutobuyers() {
    if (Tab.automation.isUnlocked) {
      Autobuyers.toggle();
@@ -31440,7 +31533,7 @@ index 877acf111432b3adfa53fbce6b0aa81b63cadc37..b78e63892ec47ffc5166fa935fb42e70
 +});
  export default Payments;
 diff --git a/src/core/player.js b/src/core/player.js
-index eac84b0214c08c718adf46baf132606c3ed40a0f..3ab749fb70482597225da0584dda52e0024a45cf 100644
+index eac84b0214c08c718adf46baf132606c3ed40a0f..997679f98c9e61b25a9878f9d5852b52e73901eb 100644
 --- a/src/core/player.js
 +++ b/src/core/player.js
 @@ -4,6 +4,7 @@ import { GlyphInfo } from "@/components/modals/options/SelectGlyphInfoDropdown";
@@ -31451,6 +31544,15 @@ index eac84b0214c08c718adf46baf132606c3ed40a0f..3ab749fb70482597225da0584dda52e0
  import { GlyphTypes } from "./glyph-effects";
  
  // This is actually reassigned when importing saves
+@@ -110,7 +111,7 @@ window.player = {
+       isUnlocked: false,
+       cost: 1,
+       interval: 500,
+-      mode: AUTOBUYER_MODE.BUY_SINGLE,
++      mode: AUTOBUYER_MODE.BUY_MAX,
+       isActive: true,
+       lastTick: 0,
+       isBought: false
 @@ -772,11 +773,18 @@ window.player = {
        speed: 1,
        includeAnimated: true,
@@ -36812,7 +36914,7 @@ index 53a404044ee49e44aa32f8bbaa770214c6c07ab6..dd10917ec51dd5ba1499e474a498fd14
 -};
 +shop.purchaseLongerTimeSkip = () => false;
 diff --git a/src/core/storage/storage.js b/src/core/storage/storage.js
-index c2a32a946c6ff5af8705940ca46f897230905082..66ffd977301328d610b38c4dc820f2b43d5db63b 100644
+index c2a32a946c6ff5af8705940ca46f897230905082..8805d2068004fa4a8734dec17d79c911c061e14d 100644
 --- a/src/core/storage/storage.js
 +++ b/src/core/storage/storage.js
 @@ -1,6 +1,10 @@
@@ -36879,7 +36981,7 @@ index c2a32a946c6ff5af8705940ca46f897230905082..66ffd977301328d610b38c4dc820f2b4
        player.records.gameCreatedTime = Date.now();
        player.lastUpdate = Date.now();
        if (DEV) {
-@@ -482,6 +497,26 @@ export const GameStorage = {
+@@ -482,6 +497,33 @@ export const GameStorage = {
      Theme.set(Theme.currentName());
      Glyphs.unseen = [];
      Glyphs.unequipped = [];
@@ -36897,6 +36999,13 @@ index c2a32a946c6ff5af8705940ca46f897230905082..66ffd977301328d610b38c4dc820f2b4
 +      player.options.notationDigits.comma = Math.min(player.options.notationDigits.comma,
 +        player.options.notationDigits.notation);
 +      player.options.nestedExponentV1 = true;
++    }
++    // Owner decision (2026-12-21): autobuyers have no single mode. Saves move to max once (clock buys max,
++    // dimensions buy until 10 with their bulk); the autobuyers read these modes as fixed afterwards.
++    if (!player.options.autobuyerMaxModeV1) {
++      player.auto.tickspeed.mode = AUTOBUYER_MODE.BUY_MAX;
++      for (const buyer of player.auto.antimatterDims.all) buyer.mode = AUTOBUYER_MODE.BUY_10;
++      player.options.autobuyerMaxModeV1 = true;
 +    }
 +    // No full-screen flash on resets in this shell (owner decision), applied once per save.
 +    if (!player.options.quietResetsV1) {
