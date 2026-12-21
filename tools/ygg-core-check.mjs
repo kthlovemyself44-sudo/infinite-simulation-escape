@@ -1,11 +1,23 @@
 // Node check of the post-ending core (no browser): gains, reset scope, devices, trials, counts and the locked no-op.
 // Run from the repository root after the engine is set up (engine/node_modules): node tools/ygg-core-check.mjs
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..");
 const load = file => import(pathToFileURL(path.join(root, file)).href);
+// "@/x" -> engine/src/x; "@/continuation" -> a stub (normal play: no review lane, not the owner device).
+const SRC = pathToFileURL(path.join(root, "engine/src") + "/").href;
+registerHooks({
+  resolve(spec, ctx, next) {
+    if (spec === "@/continuation") {
+      const stub = "export const isYggdrasilReview = false; export const isOwnerDevice = false;";
+      return { url: `data:text/javascript,${encodeURIComponent(stub)}`, shortCircuit: true };
+    }
+    return next(spec.startsWith("@/") ? new URL(spec.slice(2), SRC).href : spec, ctx);
+  },
+});
 const { default: Decimal } = await load("engine/node_modules/break_infinity.js/dist/break_infinity.esm.js");
 globalThis.Decimal = Decimal;
 const { yggCoreDefaults, normalizeYggCore } = await load("engine/src/own-game/ygg/core-state.mjs");
@@ -359,5 +371,52 @@ ok(core.setAutoRun({ yg: "nonsense" }).yg === "3", "unreadable amount keeps the 
 const repaired = normalizeYggCore({ autoRun: { mode: "x", times: "abc", yg: 5 }, recentYg: [1, "a", 2] });
 ok(repaired.autoRun.mode === "amount" && repaired.autoRun.times === 1 && repaired.autoRun.yg === "1" &&
   repaired.recentYg.join() === "1,,2", "normalize repairs the automation settings");
+
+// ---- extras wiring (records, offline, opening) ----------------------------------------------------------------------
+const { mergeYggExtras } = await load("engine/src/own-game/ygg/extras-state.mjs");
+const records = await load("engine/src/own-game/ygg/records.mjs");
+const ending = await load("engine/src/own-game/ygg/ending.mjs");
+globalThis.player = wiredPlayer();
+mergeYggExtras(globalThis.player);
+w = globalThis.player.yggdrasil;
+w.extras.stats.replicantiBestLoop = 7;
+w.thisLoopTime = 120000;
+setX(1e17);
+core.yggReset();
+ok(w.extras.records.length === 1 && w.extras.records[0].realTime === 120000 && w.extras.records[0].exponent === 1e17,
+  "a reset with gains writes the extras loop record");
+ok(w.extras.stats.replicantiBestLoop === 0 && w.extras.stats.replicantiBestLastLoop === 7, "the reset clears the extras' loop parts");
+core.startRun("trial-1");
+ok(w.extras.records.length === 1, "a run start (no gains) writes no loop record");
+core.abandonRun();
+// Offline: production at the offline efficiency; resets limited per offline hour.
+w.panels.germen.open = true;
+let before = w.panels.germen.amount;
+core.yggTick(10000);
+const onlineShare = w.panels.germen.amount.minus(before).div(core.gmRate().times(10)).toNumber();
+records.yggOfflineBegin(3600);
+before = w.panels.germen.amount;
+core.yggTick(10000);
+const offlineShare = w.panels.germen.amount.minus(before).div(core.gmRate().times(10)).toNumber();
+near(onlineShare, 1, 1e-9, "online panel production in full");
+near(offlineShare, Math.min(1, Math.max(records.yggOfflineEfficiency(), 0.5 + effects.yggBonus("offlineEfficiency") / 100)),
+  1e-9, "offline panel production at the offline efficiency");
+let offlineResets = 0;
+for (let n = 0; n < 20; n++) {
+  setX(1e17);
+  if (actions.core.yggReset() !== false) offlineResets++;
+}
+ok(offlineResets === 6, `at most 6 resets per offline hour (${offlineResets})`);
+records.yggOfflineEnd();
+// First opening: the ending's loop becomes the first Yggdrasil reset.
+globalThis.player = wiredPlayer();
+mergeYggExtras(globalThis.player);
+w = globalThis.player.yggdrasil;
+w.unlocked = false;
+globalThis.GameEnd = { removeAdditionalEnd: false, additionalEnd: 0, creditsClosed: false, creditsEverClosed: false };
+setX(9e15);
+const loopsBefore = w.loops;
+ending.openYggdrasil();
+ok(w.unlocked && w.extras.endingSeen && w.loops === loopsBefore + 1 && w.yg.gte(1), "opening runs the first reset (YG from the e9e15 loop)");
 
 console.log(`ygg-core-check: ${checks} checks passed`);
