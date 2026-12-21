@@ -11266,10 +11266,10 @@ index 0000000000000000000000000000000000000000..949e1577cca56ba82468869b925d0db0
 +</style>
 diff --git a/src/components/own-game/OwnGameShell.vue b/src/components/own-game/OwnGameShell.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..661530edb7d07c677afe827505345898c257e601
+index 0000000000000000000000000000000000000000..fee947c8bd99509908cebfbea392ae94ebbe99ee
 --- /dev/null
 +++ b/src/components/own-game/OwnGameShell.vue
-@@ -0,0 +1,799 @@
+@@ -0,0 +1,804 @@
 +<script>
 +import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import OperationsPanel from "./OperationsPanel";
@@ -11312,7 +11312,8 @@ index 0000000000000000000000000000000000000000..661530edb7d07c677afe827505345898
 +import { visibleMenu, readEngineMenuGates, UTILITY, EXPANSION, SEAL, FIRST, FINAL } from "@/own-game/menu-map.mjs";
 +import ShopTab from "@/components/tabs/shop/ShopTab";
 +import { STORE_KEY, catalogItem, readDemo } from "@/continuation/supporter-store.mjs";
-+import { isAtlasReview, isCompleteReview, isDemoShopLane, isOwnerDevice, isPreArmageddonReview, isSnapshotLane, lane, laneKey, laneSpeed } from "@/continuation";
++import { isAtlasReview, isCompleteReview, isDemoShopLane, isOwnerDevice, isPreArmageddonReview, isSnapshotLane, isYggCompleteReview,
++  isYggPreEndReview, lane, laneKey, laneSpeed } from "@/continuation";
 +import { isYggdrasilReview } from "@/continuation";
 +
 +const ICONS = {
@@ -11420,6 +11421,8 @@ index 0000000000000000000000000000000000000000..661530edb7d07c677afe827505345898
 +      if (isYggdrasilReview) return "이그드라실 시안 · 별도 저장";
 +      if (isDemoShopLane) return "시험 상점 · 별도 저장";
 +      if (isPreArmageddonReview) return "Armageddon 직전 완성 검토 · 별도 저장";
++      if (isYggPreEndReview) return "이그드라실 직전 검토 · 별도 저장";
++      if (isYggCompleteReview) return "완전 클리어 검토 · 별도 저장";
 +      if (isAtlasReview) return "전체 시안 검토 · 별도 저장";
 +      if (isCompleteReview) return "첫 임무 완료 검토 · 별도 저장";
 +      if (this.lane === "escape-review") return "첫 폭발 이후부터 체험 · 별도 저장";
@@ -11912,6 +11915,8 @@ index 0000000000000000000000000000000000000000..661530edb7d07c677afe827505345898
 +            <a href="./?review=atlas">전체 시안 검토판</a>
 +            <a href="./?review=atlas&amp;phase=pre-armageddon">Armageddon 직전 완성 검토판</a>
 +            <a href="./?review=atlas&amp;phase=collapse">Armageddon 진행 중 검토판</a>
++            <a href="./?review=atlas&amp;phase=ygg-pre-end">이그드라실 직전 검토판</a>
++            <a href="./?review=atlas&amp;phase=ygg-complete">완전 클리어 검토판</a>
 +            <a href="./?review=complete">첫 임무 완료 검토판</a>
 +            <a href="./?review=escape">첫 폭발 이후부터 체험</a>
 +            <a href="./?review=escape&amp;shoptest=1">시험 상점</a>
@@ -33204,10 +33209,10 @@ index 0e47f27c69168198954d5a318b5add0794322263..5fe32f16619b081ba1b6f19704e9ee82
  </style>
 diff --git a/src/continuation.js b/src/continuation.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..0c6933d8576367bab9b9217458e971e299154004
+index 0000000000000000000000000000000000000000..b66e6e27ed1952d57d2578c7c4faa17612dfcd1f
 --- /dev/null
 +++ b/src/continuation.js
-@@ -0,0 +1,30 @@
+@@ -0,0 +1,36 @@
 +import { isDemoShop } from "./continuation/supporter-store.mjs";
 +import { readOwnerAccess } from "./own-game/owner-gate.mjs";
 +
@@ -33225,13 +33230,19 @@ index 0000000000000000000000000000000000000000..0c6933d8576367bab9b9217458e971e2
 +export const lane = isYggdrasilReview ? "yggdrasil-review" : isDemoShopLane ? "shop-review" : snapshot ? "snapshot" :
 +  atlas && query.get("phase") === "collapse" ? "atlas-collapse-review" :
 +  atlas && query.get("phase") === "bignum" ? "atlas-bignum-review" :
-+  atlas && query.get("phase") === "pre-armageddon" ? "atlas-pre-armageddon-review" : atlas ? "atlas-review" : completed ? "complete-review" : review ? "escape-review" : query.get("fast") === "3600" ? "hyper" : "normal";
++  atlas && query.get("phase") === "pre-armageddon" ? "atlas-pre-armageddon-review" :
++  atlas && query.get("phase") === "ygg-pre-end" ? "atlas-ygg-pre-end-review" :
++  atlas && query.get("phase") === "ygg-complete" ? "atlas-ygg-complete-review" : atlas ? "atlas-review" : completed ? "complete-review" : review ? "escape-review" : query.get("fast") === "3600" ? "hyper" : "normal";
 +// Collapse lane with the post-ending flag set: antimatter counts on past e9e15 (owner-only, separate save).
 +export const isAtlasBignumReview = lane === "atlas-bignum-review";
 +export const isAtlasCollapseReview = lane === "atlas-collapse-review" || isAtlasBignumReview;
 +// Everything before Armageddon completed, Armageddon not entered (owner-only, separate save).
 +export const isPreArmageddonReview = lane === "atlas-pre-armageddon-review";
-+export const isAtlasReview = lane === "atlas-review" || isAtlasCollapseReview || isPreArmageddonReview;
++// 이그드라실 owner lanes (own-game/ygg/review-lanes.mjs): just before the first ending, and everything done.
++export const isYggPreEndReview = lane === "atlas-ygg-pre-end-review";
++export const isYggCompleteReview = lane === "atlas-ygg-complete-review";
++export const isAtlasReview = lane === "atlas-review" || isAtlasCollapseReview || isPreArmageddonReview ||
++  isYggPreEndReview || isYggCompleteReview;
 +export const isCompleteReview = lane === "complete-review";
 +export const isEscapeReview = lane === "escape-review" || lane === "shop-review" || isCompleteReview;
 +export const isHyperMode = lane === "hyper";
@@ -41207,7 +41218,7 @@ index 3e6ba5f01c42c3e91006c5f3f369ccb69d8bdb0b..34d236b022ebdb927605c5ca85924e70
      "automator data": "EndOfAutomatorData",
      "glyph filter": "EndOfGlyphFilter",
 diff --git a/src/core/storage/storage.js b/src/core/storage/storage.js
-index c2a32a946c6ff5af8705940ca46f897230905082..c43e69bf83e9f9bc7645ae71c59e741889c40a76 100644
+index c2a32a946c6ff5af8705940ca46f897230905082..ec7614324e39d088ce1dcbe0f0174930307da379 100644
 --- a/src/core/storage/storage.js
 +++ b/src/core/storage/storage.js
 @@ -1,10 +1,18 @@
@@ -41216,7 +41227,7 @@ index c2a32a946c6ff5af8705940ca46f897230905082..c43e69bf83e9f9bc7645ae71c59e7418
 +import { repairAtlasMemory } from "@/own-game/atlas-memory-health.mjs";
 +import { mergeYggExtras } from "@/own-game/ygg/extras-state.mjs";
  import { DEV } from "@/env";
-+import { isAtlasBignumReview, isAtlasCollapseReview, isAtlasReview, isCompleteReview, isEscapeReview, isHyperMode, isPreArmageddonReview, isYggdrasilReview, lane, laneKey } from "@/continuation";
++import { isAtlasBignumReview, isAtlasCollapseReview, isAtlasReview, isCompleteReview, isEscapeReview, isHyperMode, isPreArmageddonReview, isYggCompleteReview, isYggPreEndReview, isYggdrasilReview, lane, laneKey } from "@/continuation";
 +import { applyAtlasReviewPreset, applyCompleteReviewPreset, applyEscapeReviewPreset, applyPreArmageddonPreset, applyYggdrasilReviewPreset } from "@/escape-review";
 +import { applyHyperPreset } from "@/hyper-preset";
  import { devMigrations } from "./dev-migrations";
@@ -41290,7 +41301,7 @@ index c2a32a946c6ff5af8705940ca46f897230905082..c43e69bf83e9f9bc7645ae71c59e7418
      if (!silent) GameUI.notify.info("Game saved");
    },
  
-@@ -423,13 +450,29 @@ export const GameStorage = {
+@@ -423,13 +450,34 @@ export const GameStorage = {
    loadPlayerObject(playerObject) {
      this.saved = 0;
  
@@ -41311,7 +41322,12 @@ index c2a32a946c6ff5af8705940ca46f897230905082..c43e69bf83e9f9bc7645ae71c59e7418
 +        starter.bought = 10;
 +      }
 +      if (isHyperMode) applyHyperPreset(player);
-+      if (isPreArmageddonReview) applyPreArmageddonPreset(player);
++      // 이그드라실 owner lanes: the 이그드라실 review shape; the rest on their first start (game.js, review-lanes.mjs).
++      if (isYggPreEndReview || isYggCompleteReview) {
++        applyYggdrasilReviewPreset(player);
++        player.yggdrasil.unlocked = isYggCompleteReview;
++      }
++      else if (isPreArmageddonReview) applyPreArmageddonPreset(player);
 +      else if (isAtlasReview) applyAtlasReviewPreset(player, isAtlasCollapseReview);
 +      // Bignum review lane: the post-ending flag (antimatter counts on past e9e15, the ending is held).
 +      if (isAtlasBignumReview) player.yggdrasil.unlocked = true;
@@ -41321,7 +41337,7 @@ index c2a32a946c6ff5af8705940ca46f897230905082..c43e69bf83e9f9bc7645ae71c59e7418
        player.records.gameCreatedTime = Date.now();
        player.lastUpdate = Date.now();
        if (DEV) {
-@@ -460,6 +503,14 @@ export const GameStorage = {
+@@ -460,6 +508,14 @@ export const GameStorage = {
        // which themselves must happen after the deepmerge
        player = migrations.patchPostReality(player);
      }
@@ -41336,7 +41352,7 @@ index c2a32a946c6ff5af8705940ca46f897230905082..c43e69bf83e9f9bc7645ae71c59e7418
  
      this.saves[this.currentSlot] = player;
      this.lastUpdateOnLoad = player.lastUpdate;
-@@ -479,9 +530,40 @@ export const GameStorage = {
+@@ -479,9 +535,40 @@ export const GameStorage = {
      V.updateTotalRunUnlocks();
      Enslaved.boostReality = false;
      GameEnd.additionalEnd = 0;
@@ -41781,10 +41797,10 @@ index 0000000000000000000000000000000000000000..8a4da02dd5d3eecbf8c46e27b8b8d1fa
 +  Laitela.setContinuum(true);
 +}
 diff --git a/src/game.js b/src/game.js
-index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856997872de 100644
+index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..3be7b31d567d5efa37a5e26dc343b236ee694509 100644
 --- a/src/game.js
 +++ b/src/game.js
-@@ -1,15 +1,25 @@
+@@ -1,15 +1,26 @@
 +import { addProduction, productionMeter } from "@/own-game/production-meter.mjs";
  import TWEEN from "tween.js";
  
@@ -41801,7 +41817,8 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
  import { supportedBrowsers } from "./supported-browsers";
  
 -import Payments from "./core/payments";
-+import { isAtlasReview, isHyperMode, isPreArmageddonReview, lane, laneSpeed } from "./continuation";
++import { isAtlasReview, isHyperMode, isPreArmageddonReview, isYggCompleteReview, isYggPreEndReview, lane, laneSpeed } from "./continuation";
++import { finishYggCompleteStart, finishYggPreEndStart, schedulePreEndSizing } from "@/own-game/ygg/review-lanes.mjs";
 +import { finishPreArmageddonStart } from "./escape-review";
 +import { yggTick } from "./own-game/ygg/core.mjs";
 +import { yggRestriction, yggTimes } from "./own-game/ygg/effects.mjs";
@@ -41811,7 +41828,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
  
  if (GlobalErrorHandler.handled) {
    throw new Error("Initialization failed");
-@@ -86,6 +96,15 @@ export function breakInfinity() {
+@@ -86,6 +97,15 @@ export function breakInfinity() {
    GameUI.update();
  }
  
@@ -41827,7 +41844,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
  export function gainedInfinityPoints() {
    const div = Effects.min(
      308,
-@@ -93,9 +112,9 @@ export function gainedInfinityPoints() {
+@@ -93,9 +113,9 @@ export function gainedInfinityPoints() {
      TimeStudy(111)
    );
    if (Pelle.isDisabled("IPMults")) {
@@ -41840,7 +41857,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
        .floor();
    }
    let ip = player.break
-@@ -115,13 +134,14 @@ export function gainedInfinityPoints() {
+@@ -115,13 +135,14 @@ export function gainedInfinityPoints() {
    if (GlyphAlteration.isAdded("infinity")) {
      ip = ip.pow(getSecondaryGlyphEffect("infinityIP"));
    }
@@ -41856,7 +41873,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
      : getAdjustedGlyphEffect("cursedEP")
        .times(ShopPurchase.EPPurchases.currentMult)
        .timesEffectsOf(
-@@ -149,6 +169,7 @@ export function gainedEternityPoints() {
+@@ -149,6 +170,7 @@ export function gainedEternityPoints() {
    if (GlyphAlteration.isAdded("time")) {
      ep = ep.pow(getSecondaryGlyphEffect("timeEP"));
    }
@@ -41864,7 +41881,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
  
    return ep.floor();
  }
-@@ -267,7 +288,7 @@ export function addRealityTime(time, realTime, rm, level, realities, ampFactor,
+@@ -267,7 +289,7 @@ export function addRealityTime(time, realTime, rm, level, realities, ampFactor,
  
  export function gainedInfinities() {
    if (EternityChallenge(4).isRunning || Pelle.isDisabled("InfinitiedMults")) {
@@ -41873,7 +41890,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
    }
    let infGain = Effects.max(
      1,
-@@ -318,7 +339,7 @@ export function getGameSpeedupFactor(effectsToConsider, blackHolesActiveOverride
+@@ -318,7 +340,7 @@ export function getGameSpeedupFactor(effectsToConsider, blackHolesActiveOverride
  
    if (effects.includes(GAME_SPEED_EFFECT.FIXED_SPEED)) {
      if (EternityChallenge(12).isRunning) {
@@ -41882,7 +41899,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
      }
    }
  
-@@ -356,6 +377,7 @@ export function getGameSpeedupFactor(effectsToConsider, blackHolesActiveOverride
+@@ -356,6 +378,7 @@ export function getGameSpeedupFactor(effectsToConsider, blackHolesActiveOverride
    // These effects should always be active, but need to be disabled during offline black hole simulations because
    // otherwise it gets applied twice
    if (effects.includes(GAME_SPEED_EFFECT.NERFS)) {
@@ -41890,7 +41907,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
      if (Effarig.isRunning) {
        factor = Effarig.multiplier(factor).toNumber();
      } else if (Laitela.isRunning) {
-@@ -366,12 +388,13 @@ export function getGameSpeedupFactor(effectsToConsider, blackHolesActiveOverride
+@@ -366,12 +389,13 @@ export function getGameSpeedupFactor(effectsToConsider, blackHolesActiveOverride
  
  
    factor *= PelleUpgrade.timeSpeedMult.effectValue.toNumber();
@@ -41905,7 +41922,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
  }
  
  export function getGameSpeedupForDisplay() {
-@@ -424,6 +447,7 @@ export function gameLoop(passDiff, options = {}) {
+@@ -424,6 +448,7 @@ export function gameLoop(passDiff, options = {}) {
    PerformanceStats.start("Game Update");
  
    EventHub.dispatch(GAME_EVENT.GAME_TICK_BEFORE);
@@ -41913,7 +41930,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
  
    // In certain cases we want to allow the player to interact with the game's settings and tabs, but prevent any actual
    // resource generation from happening - in these cases, we have to make sure this all comes before the hibernation
-@@ -454,7 +478,11 @@ export function gameLoop(passDiff, options = {}) {
+@@ -454,7 +479,11 @@ export function gameLoop(passDiff, options = {}) {
    }
  
    // Run all the functions which only depend on real time and not game time, skipping the rest of the loop if needed
@@ -41926,7 +41943,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
  
    // Ra-Nameless auto-release stored time (once every 5 ticks)
    if (Enslaved.isAutoReleasing) {
-@@ -547,6 +575,9 @@ export function gameLoop(passDiff, options = {}) {
+@@ -547,6 +576,9 @@ export function gameLoop(passDiff, options = {}) {
  
    if (!Pelle.isDoomed) {
      passivePrestigeGen();
@@ -41936,7 +41953,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
    }
  
  
-@@ -555,7 +586,7 @@ export function gameLoop(passDiff, options = {}) {
+@@ -555,7 +587,7 @@ export function gameLoop(passDiff, options = {}) {
  
    const uncountabilityGain = AlchemyResource.uncountability.effectValue * Time.unscaledDeltaTime.totalSeconds;
    Currency.realities.add(uncountabilityGain);
@@ -41945,7 +41962,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
  
    if (Perk.autocompleteEC1.canBeApplied) player.reality.lastAutoEC += realDiff;
  
-@@ -570,6 +601,16 @@ export function gameLoop(passDiff, options = {}) {
+@@ -570,6 +602,16 @@ export function gameLoop(passDiff, options = {}) {
    player.totalTickGained += gain;
  
    updatePrestigeRates();
@@ -41962,7 +41979,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
    tryCompleteInfinityChallenges();
  
    EternityChallenges.autoComplete.tick();
-@@ -577,11 +618,11 @@ export function gameLoop(passDiff, options = {}) {
+@@ -577,11 +619,11 @@ export function gameLoop(passDiff, options = {}) {
    replicantiLoop(diff);
  
    if (PlayerProgress.dilationUnlocked()) {
@@ -41976,7 +41993,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
    InfinityDimensions.tryAutoUnlock();
  
    BlackHoles.updatePhases(blackHoleDiff);
-@@ -604,7 +645,11 @@ export function gameLoop(passDiff, options = {}) {
+@@ -604,7 +646,11 @@ export function gameLoop(passDiff, options = {}) {
    // dilation, but the TP gain function is also coded to behave differently if it's active
    const teresa1 = player.dilation.active && Ra.unlocks.autoTP.canBeApplied;
    const teresa25 = !isInCelestialReality() && Ra.unlocks.unlockDilationStartingTP.canBeApplied;
@@ -41989,7 +42006,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
  
    if (Enslaved.canTickHintTimer) {
      player.celestials.enslaved.hintUnlockProgress += Enslaved.isRunning ? realDiff : (realDiff * 0.4);
-@@ -619,8 +664,12 @@ export function gameLoop(passDiff, options = {}) {
+@@ -619,8 +665,12 @@ export function gameLoop(passDiff, options = {}) {
    V.checkForUnlocks();
    AutomatorBackend.update(realDiff);
    Pelle.gameLoop(realDiff);
@@ -42002,7 +42019,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
  
    if (!Enslaved.canAmplify) {
      Enslaved.boostReality = false;
-@@ -639,6 +688,7 @@ export function gameLoop(passDiff, options = {}) {
+@@ -639,6 +689,7 @@ export function gameLoop(passDiff, options = {}) {
      }
    }
  
@@ -42010,7 +42027,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
    EventHub.dispatch(GAME_EVENT.GAME_TICK_AFTER);
    GameUI.update();
    player.lastUpdate = thisUpdate;
-@@ -665,9 +715,9 @@ function updatePrestigeRates() {
+@@ -665,9 +716,9 @@ function updatePrestigeRates() {
    }
  }
  
@@ -42023,7 +42040,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
      eternitiedGain = DC.D1.timesEffectsOf(
        Achievement(113),
        RealityUpgrade(3),
-@@ -681,7 +731,7 @@ function passivePrestigeGen() {
+@@ -681,7 +732,7 @@ function passivePrestigeGen() {
      player.reality.partEternitied = player.reality.partEternitied.sub(player.reality.partEternitied.floor());
    }
  
@@ -42032,7 +42049,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
      let infGen = DC.D0;
      if (BreakInfinityUpgrade.infinitiedGen.isBought) {
        // Multipliers are done this way to explicitly exclude ach87 and TS32
-@@ -808,10 +858,10 @@ function laitelaBeatText(disabledDim) {
+@@ -808,10 +859,10 @@ function laitelaBeatText(disabledDim) {
  
  // This gives IP/EP/RM from the respective upgrades that reward the prestige currencies continuously
  function applyAutoprestige(diff) {
@@ -42045,7 +42062,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
        .times(getGameSpeedupFactor() * diff / 1000).timesEffectOf(Ra.unlocks.continuousTTBoost.effects.autoPrestige));
    }
  
-@@ -819,17 +869,17 @@ function applyAutoprestige(diff) {
+@@ -819,17 +870,17 @@ function applyAutoprestige(diff) {
      const addedRM = MachineHandler.gainedRealityMachines
        .timesEffectsOf(InfinityUpgrade.ipGen.chargedEffect)
        .times(diff / 1000);
@@ -42066,7 +42083,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
  }
  
  function updateTachyonGalaxies() {
-@@ -858,13 +908,14 @@ export function getTTPerSecond() {
+@@ -858,13 +909,14 @@ export function getTTPerSecond() {
    if (GlyphAlteration.isAdded("dilation")) ttMult *= getSecondaryGlyphEffect("dilationTTgen");
  
    // Glyph TT generation
@@ -42083,7 +42100,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
      : DC.D0;
  
    // Lai'tela TT power
-@@ -873,7 +924,7 @@ export function getTTPerSecond() {
+@@ -873,7 +925,7 @@ export function getTTPerSecond() {
      finalTT = finalTT.pow(SingularityMilestone.theoremPowerFromSingularities.effectOrDefault(1));
    }
  
@@ -42092,7 +42109,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
  }
  
  // eslint-disable-next-line no-unused-vars
-@@ -884,7 +935,9 @@ function recursiveTimeOut(fn, iterations, endFn) {
+@@ -884,7 +936,9 @@ function recursiveTimeOut(fn, iterations, endFn) {
  }
  
  function afterSimulation(seconds, playerBefore) {
@@ -42103,7 +42120,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
      const playerAfter = deepmergeAll([{}, player]);
      Modal.awayProgress.show({ playerBefore, playerAfter, seconds });
    }
-@@ -892,14 +945,16 @@ function afterSimulation(seconds, playerBefore) {
+@@ -892,14 +946,16 @@ function afterSimulation(seconds, playerBefore) {
    GameUI.notify.showBlackHoles = true;
  }
  
@@ -42122,7 +42139,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
    let ticks = Math.floor(seconds * 20);
    GameUI.notify.showBlackHoles = false;
  
-@@ -1084,17 +1139,41 @@ export function browserCheck() {
+@@ -1084,17 +1140,44 @@ export function browserCheck() {
  
  export function init() {
    // eslint-disable-next-line no-console
@@ -42140,8 +42157,10 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
 +  const firstNormalStart = lane === "normal" && !GameStorage.readRootText();
 +  const firstAtlasStart = isAtlasReview && !GameStorage.readRootText();
    GameStorage.load();
-+  if (firstAtlasStart && isPreArmageddonReview) {
++  if (firstAtlasStart && (isPreArmageddonReview || isYggPreEndReview || isYggCompleteReview)) {
 +    finishPreArmageddonStart();
++    if (isYggPreEndReview) finishYggPreEndStart();
++    if (isYggCompleteReview) finishYggCompleteStart();
 +    V.updateTotalRunUnlocks();
 +    Lazy.invalidateAll();
 +    GameStorage.save(true);
@@ -42153,6 +42172,7 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..d1760acd480ac40ebcd244242d508856
 +    Lazy.invalidateAll();
 +    GameStorage.save(true);
 +  }
++  if (isYggPreEndReview) schedulePreEndSizing();
 +  if (firstNormalStart) {
 +    const starter = AntimatterDimension(1);
 +    starter.amount = new Decimal(10);
@@ -47208,6 +47228,68 @@ index 0000000000000000000000000000000000000000..4f12d642a2d7a5cb6ecec4e07bb616c0
 +  circuit.paused = Math.max(0, circuit.paused - seconds);
 +  return true;
 +}
+diff --git a/src/own-game/ygg/complete-layout.mjs b/src/own-game/ygg/complete-layout.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ce6db0ca9ea7ecc9c4381897fbe8a3324b7eb22b
+--- /dev/null
++++ b/src/own-game/ygg/complete-layout.mjs
+@@ -0,0 +1,56 @@
++// The "완전 클리어" review lane circuit (complete-lane.mjs): 43 normal blocks and the 6 광폭 blocks on the 9 x 9 board,
++// annealed with tools/ygg-placement-lib.mjs bestLayout("arbor", { wild: true }) (seeds 3, 5; 4000 steps; about 139% in
++// wild mode). Links are the fixture links, without the ones into respec, ygg-reset, bury and pause (they would undo
++// the finished state). [id, type, column, row, facing]
++export const COMPLETE_BLOCKS = [
++  [1, "resource", 2, 6, "E"],
++  [2, "cycle-time", 5, 0, "S"],
++  [3, "yggdrasil-gain", 5, 4, "N"],
++  [4, "rift-charge", 5, 8, "S"],
++  [5, "generator-stage", 4, 4, "S"],
++  [6, "reopen", 2, 2, "E"],
++  [7, "milestone", 6, 0, "W"],
++  [8, "can-upgrade", 0, 7, "S"],
++  [9, "trial", 2, 3, "S"],
++  [10, "offline", 3, 4, "N"],
++  [11, "personal-best", 8, 6, "S"],
++  [12, "and", 1, 6, "W"],
++  [13, "or", 5, 5, "N"],
++  [14, "not", 4, 1, "S"],
++  [15, "larger", 6, 2, "W"],
++  [16, "xor", 7, 8, "W"],
++  [17, "wait", 0, 0, "N"],
++  [18, "repeat", 2, 1, "E"],
++  [19, "sequence", 2, 5, "N"],
++  [20, "parallel", 0, 3, "S"],
++  [21, "every", 6, 3, "E"],
++  [22, "wait-until", 6, 7, "S"],
++  [23, "armageddon", 1, 1, "S"],
++  [24, "ygg-reset", 6, 4, "W"],
++  [25, "fill-rift", 3, 6, "N"],
++  [26, "switch-rift", 2, 4, "E"],
++  [27, "buy", 0, 6, "S"],
++  [28, "buy-max", 0, 1, "S"],
++  [29, "respec", 4, 2, "W"],
++  [30, "generator", 6, 1, "N"],
++  [31, "bury", 6, 8, "W"],
++  [32, "pause", 1, 2, "S"],
++  [33, "ember", 7, 2, "W"],
++  [34, "sap", 8, 1, "N"],
++  [35, "nutrient", 0, 5, "E"],
++  [36, "growth-ring", 2, 8, "W"],
++  [37, "seed", 5, 7, "S"],
++  [38, "diagonal", 0, 8, "E"],
++  [39, "combine", 4, 3, "S"],
++  [40, "remember", 3, 5, "N"],
++  [41, "count", 8, 8, "N"],
++  [42, "record", 3, 3, "S"],
++  [43, "notify", 1, 4, "N"],
++  [44, "cooler", 0, 4, "S"],
++  [45, "cooler", 8, 0, "S"],
++  [46, "power-cell", 8, 7, "S"],
++  [47, "power-cell", 0, 2, "W"],
++  [48, "mirror", 3, 1, "W"],
++  [49, "damper", 4, 7, "N"],
++];
++export const COMPLETE_LINKS = [[1, 12], [8, 12], [12, 27], [17, 23], [2, 14], [14, 18], [18, 28], [19, 25], [19, 26], [21, 30], [3, 13], [4, 16], [16, 22], [7, 15], [9, 20], [10, 43], [11, 41], [5, 40], [6, 42]];
 diff --git a/src/own-game/ygg/core-state.mjs b/src/own-game/ygg/core-state.mjs
 new file mode 100644
 index 0000000000000000000000000000000000000000..fb339464495fdaf51cb5ae2b7b9410214369e6a4
@@ -52580,6 +52662,162 @@ index 0000000000000000000000000000000000000000..ad7d14c31c68a47106b2918eec10a0a7
 +  if (bonus) return researchAdd(bonus[0]) * bonus[1];
 +  return MULTIPLIERS[name] ? researchMult(name) : undefined;
 +});
+diff --git a/src/own-game/ygg/review-lanes.mjs b/src/own-game/ygg/review-lanes.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a722c73ff7aca5a169b4e3ebf373f63959879459
+--- /dev/null
++++ b/src/own-game/ygg/review-lanes.mjs
+@@ -0,0 +1,150 @@
++// Owner review lanes of the post-ending system (separate saves, owner device only; continuation.js):
++//   ?review=atlas&phase=ygg-pre-end   "이그드라실 직전": Armageddon just before the first ending, 이그드라실 locked,
++//                                     credits not seen; the ending starts after about 35 s through the real path.
++//   ?review=atlas&phase=ygg-complete  "완전 클리어": everything of 이그드라실 done.
++// Both start from the 이그드라실 review preset (escape-review.js: everything before Armageddon, the collapse shape of
++// Armageddon). The rest is a documented state edit made on the lane's first start, after the engine loaded the
++// preset (game.js), so the engine's own formulas give the prices and production the edit is measured against.
++import { ACHIEVEMENTS, SECRETS, normalizeUtility } from "@/own-game/utility-state.mjs";
++import { ENGINE_EXP_LIMIT } from "@/own-game/decimal-range.mjs";
++import { laneKey } from "@/continuation";
++import { RAMUS_STAGE, TRIAL_TIERS, YGGDRASIL_DEVICE, YGGDRASIL_RESEARCH, YGGDRASIL_SECTIONS, YGGDRASIL_TRIALS } from "./data.mjs";
++import { syncMilestones, upgradeCap, upgradeCostLog } from "./core.mjs";
++import { AMP_PAIRS, COMBO_LOCKS, PLACEMENT_ACHIEVEMENTS, PLACEMENT_CLUES } from "./placement-data.mjs";
++import { COMPLETE_BLOCKS, COMPLETE_LINKS } from "./complete-layout.mjs";
++import { consistentBought, spentOf } from "./research-state.mjs";
++import { YGG_ACHIEVEMENTS } from "./extras-data.mjs";
++
++// "이그드라실 직전": the lowest antimatter exponent at which the engine's ending starts (game-end.js endState >= 1,
++// (log10(L + 1) - 8.7) / (log10(9e15) - 8.7)). In doubles that is 12 below 9e15, so it is searched, not written.
++function endingStartLog() {
++  const stage = L => (Math.log10(L + 1) - 8.7) / (Math.log10(ENGINE_EXP_LIMIT) - 8.7);
++  let low = ENGINE_EXP_LIMIT - 1e6;
++  let high = ENGINE_EXP_LIMIT;
++  while (high - low > 1) {
++    const mid = Math.floor((low + high) / 2);
++    if (stage(mid) >= 1) high = mid;
++    else low = mid;
++  }
++  return high;
++}
++// First dimension production at 10^(start - 2) per second; antimatter starts 10^4 below the ending. At this size
++// the engine's production is a whole power of ten (doubles near 9e15 have no fraction) and log10 of antimatter rounds
++// to a whole number, so the ending starts once antimatter passes 10^(start - 0.5): after about 10^1.5 = 32 s
++// (measured 35 s; a gap of 3 measured over 140 s). The engine's ending sequence then takes its own 4.5 minutes.
++const PRE_END_RATE_GAP = 2;
++const PRE_END_START_GAP = 4;
++
++// First start of "이그드라실 직전" (after finishPreArmageddonStart): automatic purchases off (a buy-max of the clock at
++// this size would jump past the ending at once), every antimatter dimension empty, and antimatter and the Armageddon
++// record 10^4 below the ending. The first dimension is sized a moment later (schedulePreEndSizing).
++export function finishYggPreEndStart() {
++  player.auto.autobuyersOn = false;
++  player.yggdrasil.unlocked = false;
++  for (const dim of player.dimensions.antimatter) dim.amount = new Decimal(0);
++  const start = Decimal.pow10(endingStartLog() - PRE_END_START_GAP);
++  player.antimatter = start;
++  player.celestials.pelle.records.totalAntimatter = start;
++}
++
++// Every start of the lane (game.js): while the first dimension is still empty, size it once the multipliers have
++// settled (the seals and continuum of the first start change them over the first ticks; measured at the start they
++// were 10^7.6e8 lower), with the engine's own production of one dimension, so antimatter reaches the ending in about
++// 35 s. Then the lane saves.
++export function schedulePreEndSizing() {
++  if (player.yggdrasil.unlocked || player.isGameEnd || !player.dimensions.antimatter[0].amount.eq(0)) return;
++  setTimeout(() => {
++    if (player.yggdrasil.unlocked || player.isGameEnd) return;
++    const first = player.dimensions.antimatter[0];
++    first.amount = new Decimal(1);
++    Lazy.invalidateAll();
++    const perOne = AntimatterDimension(1).productionPerSecond.log10();
++    first.amount = Decimal.pow10(endingStartLog() - PRE_END_RATE_GAP - perOne);
++    GameStorage.save(true);
++  }, 1500);
++}
++
++// Infinite repeatables: this level, then enough of the panel resource for 3 more levels (they stay buyable).
++const INFINITE_LEVEL = 30;
++// Antimatter past the Arbor end target e1e25.
++const COMPLETE_ANTIMATTER_LOG = 1.2e25;
++
++const book = (s, id) => (id === "world" ? s.main : s.panels[id]);
++
++// First start of "완전 클리어" (after finishPreArmageddonStart).
++export function finishYggCompleteStart() {
++  const s = player.yggdrasil;
++  s.unlocked = true;
++  s.loops = 3761;
++  s.bestLoopTime = 45000;
++  // Panels open; totals past the last milestone and the next panel's opening amount; every challenge done.
++  for (const section of YGGDRASIL_SECTIONS) {
++    const amounts = [...section.goals.map(goal => goal.amount), section.next?.amount ?? 0].map(v => new Decimal(v));
++    const total = amounts.reduce((a, b) => Decimal.max(a, b), new Decimal(1)).times(10);
++    if (section.id === "world") s.ygTotal = total;
++    else Object.assign(s.panels[section.id], { open: true, total });
++    if (section.id !== "world") for (const challenge of section.challenges) s.panels[section.id].challenges[challenge.id] = true;
++  }
++  // One-time upgrades first (some raise the caps of the repeatables), then repeatables at their cap or INFINITE_LEVEL.
++  for (const section of YGGDRASIL_SECTIONS) {
++    for (const row of section.upgrades) if (!row.repeating) book(s, section.id).upgrades[row.id] = 1;
++  }
++  for (const section of YGGDRASIL_SECTIONS) {
++    for (const row of section.upgrades) {
++      if (row.repeating) book(s, section.id).upgrades[row.id] = upgradeCap(row.id) ?? INFINITE_LEVEL;
++    }
++  }
++  for (const section of YGGDRASIL_SECTIONS) {
++    const infinite = section.upgrades.filter(row => row.repeating && upgradeCap(row.id) === null);
++    const needLog = Math.max(0, ...infinite.map(row => upgradeCostLog(row.id, (book(s, section.id).upgrades[row.id] ?? 0) + 3)));
++    const amount = Decimal.pow10(needLog + 1);
++    if (section.id === "world") {
++      s.yg = amount;
++      s.ygTotal = Decimal.max(s.ygTotal, amount);
++    } else {
++      s.panels[section.id].amount = amount;
++      s.panels[section.id].total = Decimal.max(s.panels[section.id].total, amount);
++    }
++  }
++  syncMilestones(s);
++  // Devices: Ramus branch and its last stage, all trials at their last tier, the Radix pour at its cap.
++  Object.assign(s.panels.ramus.device, { branch: "EX", stage: RAMUS_STAGE.max });
++  s.trials = Object.fromEntries(YGGDRASIL_TRIALS.map(trial => [trial.id, TRIAL_TIERS]));
++  s.panels.arbor.device.trialBest = Object.fromEntries(YGGDRASIL_TRIALS.map(trial => [trial.id, COMPLETE_ANTIMATTER_LOG]));
++  s.rmPoured = YGGDRASIL_DEVICE.pourCap.maxLog;
++  // Research: every node, the first choice of each split (consistentBought keeps one per split).
++  const bought = consistentBought(new Set(YGGDRASIL_RESEARCH.nodes.map(node => node.id)));
++  Object.assign(s.research, { bought, spentAt: spentOf(bought), at: spentOf(bought) + 10 });
++  // Circuit: the 9 x 9 board with every block and the 광폭 blocks (complete-layout.mjs), 광폭 mode on, every combo found.
++  const c = s.circuit;
++  c.grid = { columns: 9, rows: 9 };
++  c.blocks = COMPLETE_BLOCKS.map(([id, type, column, row, facing]) => ({ id, type, column, row, facing, settings: {} }));
++  c.links = COMPLETE_LINKS.map(([from, to]) => ({ from, to }));
++  c.memory = {};
++  c.fired = {};
++  c.wild = { ...c.wild, on: true, pending: false, loops: 40, best: { normal: 1, wild: 1.39 },
++    locks: COMBO_LOCKS.map(lock => lock.id) };
++  c.codex = { pairs: Object.keys(AMP_PAIRS), shapes: ["ring", "fullRing", "butterfly", "star"],
++    clues: COMBO_LOCKS.map(lock => lock.id), seen: PLACEMENT_CLUES.map(clue => clue.id) };
++  c.guideSeen = true;
++  // Both endings seen, every 이그드라실 achievement row.
++  const extras = s.extras;
++  Object.assign(extras, { endingSeen: true, creditsSeen: true, secondEndingSeen: true });
++  extras.stats.achievements = [...YGG_ACHIEVEMENTS, ...PLACEMENT_ACHIEVEMENTS].map(a => a.id);
++  extras.stats.bestYg = Number(s.yg.log10()) > 300 ? Number.MAX_VALUE : s.yg.toNumber();
++  // Engine side: antimatter past e1e25 (counts on past e9e15 once 이그드라실 is open), the Armageddon record with it.
++  const antimatter = Decimal.pow10(COMPLETE_ANTIMATTER_LOG);
++  player.antimatter = antimatter;
++  player.celestials.pelle.records.totalAntimatter = antimatter;
++  // Every engine achievement: the presets fill 17 rows of bits, row 18 (181-188, Armageddon) is set here.
++  for (let row = 0; row < 18; row++) player.achievementBits[row] = 255;
++  // Every shell achievement mark, written into this lane's own utility key (UtilityPanels reads it when it mounts).
++  try {
++    const key = `${laneKey}:utility:v1`;
++    const flags = normalizeUtility(JSON.parse(localStorage.getItem(key) || "null"));
++    flags.earned = [...ACHIEVEMENTS, ...SECRETS].map(mark => mark.id);
++    localStorage.setItem(key, JSON.stringify(flags));
++  } catch {
++    // Storage blocked: the marks are earned again as the game observes them.
++  }
++}
 diff --git a/src/own-game/ygg/revive.mjs b/src/own-game/ygg/revive.mjs
 new file mode 100644
 index 0000000000000000000000000000000000000000..dd1aed124d97d33d669db7aad2705b6e2c4a62a6
