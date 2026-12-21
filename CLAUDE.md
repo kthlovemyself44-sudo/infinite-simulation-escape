@@ -136,3 +136,10 @@ git -C engine diff --cached --binary --full-index --output=../source.patch
 - 도전 제한: IC 모양 도전은 `infinity-challenges.js isRunning`에 `yggRestriction("icN")`을 더해 엔진의 IC 규칙을 그대로 쓴다(cinis-c1 IC8, germen-c1 IC3, germen-c2 IC5, radix-c1 IC4, ramus-c2 IC1, arbor-c1 IC6, arbor-c2 IC2). radix-c2는 균열 충전, 균열 효과(`RiftState.canBeApplied`), 균열 이정표(`isEffectActive`)를 끈다.
 - 화면: Radix RM 붓기(누르고 있는 동안), Ramus 단계 올리기, 세계수 자동화(world-14 자동 Armageddon: 잔해 획득 기준, world-19 자동 초기화: YG 기준, world-34 평균 기준). 검토 레인에만 "검토용: 기록 복원"(기록을 e9e15로, `escape-review.js restoreYggdrasilReviewRecords`, 레인 밖에서는 거부).
 - 검사: `node tools/ygg-core-check.mjs`, `ygg-research-check.mjs`, `ygg-circuit-check.mjs`, `ygg-extras-check.mjs`.
+
+## 엔딩 (첫 엔딩은 일반 플레이 그대로, 두 번째 엔딩은 리뷰 플래그, 2026-12-21)
+- 첫 엔딩: 우리 셸은 엔진의 탭 바와 고정 레이어(GameUiComponentFixed)를 쓰지 않으므로 `own-game/end-sequence.mjs`와 `OwnEndSequence.vue`가 `GameEnd.endState`/`END_STATE_MARKERS`로 엔진 순서를 그대로 그린다: 메뉴·하위 메뉴 이름이 `Pelle.transitionText`로 엔진의 끝 단어로 바뀜(위치별 0.1 지연), TAB_START_HIDE부터 1.5~2.9 순서로 숨김(visibility, 자리 유지), INTERACTIVITY_DISABLED부터 본문·메뉴 inert, FADE_AWAY부터 어두워짐, CREDITS_START부터 엔진 `CreditsDisplay`(원작 제작진 그대로) + 이 게임 제작 블록이 올라감(엔진 노래 audio/credits.mp3), SHOW_NEW_GAME에 처음부터 다시(`NG.startNewGame`), SPECTATE_GAME에 게임 보기/엔딩 보기(creditsClosed). 예전 셸의 2.5에서 creditsEverClosed를 켜던 멈춤은 없앴다. END 숫자는 format.js 그대로.
+- 리뷰 플래그(`flag.mjs yggLive`)가 켜져 있으면 크레딧 뒤 SHOW_NEW_GAME에서 새 게임 대신 이그드라실이 열린다(`ending.mjs YGG_OPEN_AT_END_STATE = 13.5`).
+- Pelle 대사: 셸에는 대사 표시가 없었다. `OwnQuote.vue`가 Armageddon 안(Pelle.isDoomed)에서 엔진 대사 큐(`ui.view.quotes.current`)를 보여 주고, 줄을 매번 다시 읽어 word-shift 글자 섞임이 그대로 움직인다.
+- 두 번째 엔딩(리뷰 플래그): 시련 완료 수/25에 따라 셸의 붉은 기운(`.own-shell[data-ygg-restore]`, `--ygg-restore`)이 걷히고 메뉴 이름이 섞인 끝 단어에서 원래 이름으로 돌아온다(`endLabel`, 첫 엔딩의 반대). 25번째 완료에서 시작할 때 `secondEndingSeen`을 켠다(새로고침해도 다시 안 나옴). 이야기 6줄 → 크레딧(60초, 건너뛰기) → "세계를 다시 심은 자"와 통계(총 플레이 시간, 이그드라실 초기화, 최단 바퀴, 최고 YG, 시련 25/25) → 계속하기 / 처음부터 다시(확인 창, `NG.startNewGame` 경로, 이번 기록은 `extras.finishedRuns`에 남김).
+- 통계 화면(기록 > 통계)에 "첫 엔딩 다시 보기", "두 번째 엔딩 다시 보기"(리뷰 플래그, 본 엔딩만). 다시 보기는 저장을 바꾸지 않는다(첫 엔딩은 자체 시계로 같은 그림, END 숫자는 안 바뀜).

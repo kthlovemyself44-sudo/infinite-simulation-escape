@@ -10893,12 +10893,256 @@ index 0000000000000000000000000000000000000000..35ef81488e1a41811684ae6983c208b3
 +.ops-main-heading { display:grid; grid-template-rows:24px 16px 16px; flex:1 1 145px; overflow:hidden; }
 +.ops-main-heading > :is(p,small), .ops-compress button { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 +</style>
+diff --git a/src/components/own-game/OwnEndSequence.vue b/src/components/own-game/OwnEndSequence.vue
+new file mode 100644
+index 0000000000000000000000000000000000000000..949e1577cca56ba82468869b925d0db06cbd19f2
+--- /dev/null
++++ b/src/components/own-game/OwnEndSequence.vue
+@@ -0,0 +1,238 @@
++<script>
++import CreditsDisplay from "@/components/CreditsDisplay";
++import { YGG_SECOND_ENDING } from "@/own-game/ygg/extras-data.mjs";
++import {
++  finishSecondEnding, restartAfterSecondEnding, secondCreditsProgress, secondEndingLines, secondEndingPhase,
++  secondEndingStats, skipSecondCredits, stopFirstReplay, yggEndingView,
++} from "@/own-game/ygg/ending.mjs";
++import { endingStage, isFirstReplay } from "@/own-game/end-sequence.mjs";
++
++// The engine's ending on our shell's fixed layer (the shell has no GameUiComponentFixed): the fade (FadeAway.vue),
++// the credits (CreditsContainer.vue logic around the engine's CreditsDisplay, the original authors' credit kept, then
++// a short block for this game), the new game offer (NewGame.vue: NG.startNewGame) and spectate (SpectateGame.vue).
++// Also the second ending (Yggdrasil gate): story lines, credits, the title with the stats, 계속하기 / 처음부터 다시.
++// Everything here is a fixed overlay: nothing under it moves.
++const M = () => END_STATE_MARKERS;
++
++export default {
++  name: "OwnEndSequence",
++  components: { CreditsDisplay },
++  data: () => ({
++    stage: 0, replay: false, fade: 0, rolling: false, scroll: 0, newGame: 0, spectate: false, overlay: false,
++    muted: false, second: "", secondReplay: false, shown: 0, creditsAt: 0, stats: null,
++    ending: YGG_SECOND_ENDING,
++  }),
++  computed: {
++    fadeStyle() { return { opacity: Math.min(1, this.fade), pointerEvents: this.fade > 1 ? "auto" : "none" }; },
++    creditsStyle() { return { transform: `translateY(${-Math.round(this.scroll)}px)` }; },
++    statRows() {
++      if (!this.stats) return [];
++      const time = ms => {
++        if (!(ms > 0)) return "-";
++        const total = Math.floor(ms / 1000);
++        if (total < 60) return `${(ms / 1000).toFixed(2)}초`;
++        const minutes = Math.floor(total / 60);
++        const hours = Math.floor(minutes / 60);
++        return [hours ? `${formatInt(hours)}시간` : "", `${minutes % 60}분`, hours ? "" : `${total % 60}초`].filter(Boolean).join(" ");
++      };
++      return [
++        ["총 플레이 시간", time(this.stats.playTime)],
++        ["이그드라실 초기화", `${formatInt(this.stats.loops)}회`],
++        ["최단 바퀴", time(this.stats.fastestLoop)],
++        ["최고 YG 획득", `${format(this.stats.bestYg, 2, 0)} YG`],
++        ["시련 완료", `${formatInt(this.stats.trials)} / 25`],
++      ];
++    },
++  },
++  mounted() {
++    this.timer = window.setInterval(this.tick, 50);
++    this.tick();
++  },
++  beforeDestroy() {
++    window.clearInterval(this.timer);
++    this.audio?.pause();
++  },
++  methods: {
++    tick() {
++      const now = Date.now();
++      this.replay = isFirstReplay();
++      const stage = endingStage(now);
++      this.stage = stage;
++      // The engine shows its fixed layer from FADE_AWAY on, unless the player closed the credits to look at the game.
++      this.overlay = stage >= M().FADE_AWAY && (this.replay || !GameEnd.creditsClosed);
++      this.fade = (stage - M().FADE_AWAY) / 2;
++      this.rolling = stage > M().CREDITS_START;
++      const height = (this.$refs.firstCredits?.offsetHeight || 0) + window.innerHeight;
++      this.scroll = (Math.clampMax(stage, M().CREDITS_END) - M().CREDITS_START) /
++        (M().SONG_END - M().CREDITS_START) * height;
++      this.newGame = stage > M().SHOW_NEW_GAME && !GameEnd.removeAdditionalEnd ? (stage - M().SHOW_NEW_GAME) * 2 : 0;
++      this.spectate = !this.replay && stage > M().SPECTATE_GAME;
++      this.music(stage);
++      this.tickSecond(now);
++    },
++    // The engine's credits song (CreditsContainer.vue): the real first ending only, not after the credits were closed.
++    music(stage) {
++      if (this.replay || !this.rolling || GameEnd.creditsEverClosed) {
++        if (this.audio && (this.replay || !this.rolling)) this.audio.volume = 0;
++        return;
++      }
++      if (!this.audio) {
++        this.audio = new Audio("audio/credits.mp3");
++        this.audio.play().catch(() => { /* the browser may block sound without a click */ });
++      }
++      this.audio.volume = this.muted ? 0 : Math.clamp(stage - M().CREDITS_START, 0, 0.3);
++    },
++    tickSecond(now) {
++      const phase = secondEndingPhase(now);
++      if (phase && !this.second) this.stats = secondEndingStats();
++      this.second = phase;
++      this.secondReplay = yggEndingView.replay;
++      this.shown = secondEndingLines(now);
++      if (phase === "credits") {
++        const height = (this.$refs.secondCredits?.offsetHeight || 0) + window.innerHeight;
++        this.creditsAt = secondCreditsProgress(now) * height;
++      }
++    },
++    startNewGame() { NG.startNewGame(); },
++    swap() {
++      GameEnd.creditsClosed = !GameEnd.creditsClosed;
++      if (!GameEnd.creditsEverClosed) GameEnd.creditsEverClosed = true;
++    },
++    closeReplay() { stopFirstReplay(); this.tick(); },
++    skipCredits() { skipSecondCredits(); this.tick(); },
++    keepPlaying() { finishSecondEnding(); this.tick(); },
++    askRestart() { this.$refs.restart.showModal(); },
++    restart() {
++      this.$refs.restart.close();
++      restartAfterSecondEnding();
++      this.tick();
++    },
++  },
++};
++</script>
++
++<template>
++  <div class="own-end-layer">
++    <template v-if="overlay">
++      <div class="own-end__fade" :style="fadeStyle" />
++      <div v-show="rolling" class="own-end__roll" aria-label="제작진">
++        <div ref="firstCredits" class="own-end__credits" :style="creditsStyle">
++          <CreditsDisplay />
++          <section class="own-end__ours">
++            <h2>무한 아마겟돈</h2>
++            <p>원작 게임과 엔진: Antimatter Dimensions (MIT 라이선스, 위의 제작진)</p>
++            <p>한국어 개조와 추가 시스템: 무한 아마겟돈 제작</p>
++          </section>
++        </div>
++        <button v-if="!replay" type="button" class="own-end__mute" :aria-pressed="String(muted)" @click="muted = !muted">
++          {{ muted ? "소리 켜기" : "소리 끄기" }}
++        </button>
++      </div>
++      <section v-show="newGame > 0" class="own-end__offer" :style="{ opacity: Math.min(1, newGame) }">
++        <template v-if="replay">
++          <p>엔딩 다시 보기가 끝났습니다.</p>
++          <button type="button" class="own-end__button" @click="closeReplay">닫기</button>
++        </template>
++        <template v-else>
++          <p>게임 전체를 초기화하되, 자동화 스크립트, 연구 프리셋, 숨은 테마와 업적, 설정, 파편 문양은 유지합니다.</p>
++          <p>오른쪽 위 버튼으로 지금 상태의 게임을 볼 수 있습니다.</p>
++          <button type="button" class="own-end__button" @click="startNewGame">처음부터 다시 시작할까요?</button>
++        </template>
++      </section>
++    </template>
++    <button v-if="replay" type="button" class="own-end__corner" @click="closeReplay">다시 보기 닫기</button>
++    <button v-if="spectate" type="button" class="own-end__corner" @click="swap">
++      {{ overlay ? "게임 보기" : "엔딩 보기" }}
++    </button>
++
++    <section v-if="second" class="own-end-second" role="dialog" aria-modal="true" :aria-label="ending.title">
++      <ol v-show="second === 'lines'" class="own-end-second__lines">
++        <li v-for="(line, i) in ending.lines" :key="i" :data-shown="String(i < shown)">{{ line }}</li>
++      </ol>
++      <div v-show="second === 'credits'" class="own-end__roll">
++        <div ref="secondCredits" class="own-end__credits" :style="{ transform: `translateY(${-Math.round(creditsAt)}px)` }">
++          <CreditsDisplay />
++          <section class="own-end__ours">
++            <h2>무한 아마겟돈</h2>
++            <p>원작 게임과 엔진: Antimatter Dimensions (MIT 라이선스, 위의 제작진)</p>
++            <p>한국어 개조와 추가 시스템: 무한 아마겟돈 제작</p>
++          </section>
++        </div>
++        <button type="button" class="own-end__corner" @click="skipCredits">건너뛰기</button>
++      </div>
++      <div v-show="second === 'title'" class="own-end-second__title">
++        <h2>{{ ending.title }}</h2>
++        <dl>
++          <div v-for="row in statRows" :key="row[0]"><dt>{{ row[0] }}</dt><dd>{{ row[1] }}</dd></div>
++        </dl>
++        <p>{{ ending.after }}</p>
++        <div class="own-end-second__choices">
++          <button type="button" class="own-end__button" @click="keepPlaying">{{ secondReplay ? "닫기" : "계속하기" }}</button>
++          <button v-if="!secondReplay" type="button" class="own-end__button" @click="askRestart">처음부터 다시</button>
++        </div>
++      </div>
++      <dialog ref="restart" class="own-end-confirm" aria-label="처음부터 다시 확인">
++        <p>게임 전체를 처음부터 다시 시작합니다. 자동화 스크립트, 연구 프리셋, 숨은 테마와 업적, 설정은 남고,
++          이번 기록은 통계에 남습니다. 되돌릴 수 없습니다.</p>
++        <div>
++          <button type="button" class="own-end__button" autofocus @click="$refs.restart.close()">취소</button>
++          <button type="button" class="own-end__button" @click="restart">처음부터 다시</button>
++        </div>
++      </dialog>
++    </section>
++  </div>
++</template>
++
++<style scoped>
++.own-end__fade { position:fixed; inset:0; z-index:58; background:#0b0d0f; }
++.own-end__roll { position:fixed; inset:0; z-index:59; overflow:hidden; pointer-events:none; }
++.own-end__credits { position:absolute; top:100%; left:0; right:0; box-sizing:border-box; padding:0 16px;
++  color:#e9e6ea; text-align:center; font-size:14px; line-height:1.5; overflow-wrap:anywhere; will-change:transform; }
++.own-end__credits ::v-deep h1 { margin:0 0 18px; font-size:24px; }
++.own-end__credits ::v-deep h2 { margin:20px 0 6px; font-size:17px; color:#f0a8bd; }
++.own-end__credits ::v-deep div { overflow-wrap:anywhere; }
++.own-end__ours { margin:48px 0 24px; }
++.own-end__ours h2 { color:#4fd1a5 !important; }
++.own-end__ours p { margin:4px 0; }
++.own-end__mute,.own-end__corner { position:fixed; z-index:61; pointer-events:auto; min-height:32px; padding:4px 10px;
++  border:1px solid #6b6670; border-radius:4px; background:#17191c; color:#e9e6ea; font-size:12px; }
++.own-end__mute { left:10px; top:10px; }
++.own-end__corner { right:10px; top:10px; }
++.own-end__offer { position:fixed; left:50%; top:50%; z-index:60; display:grid; gap:10px; width:min(92vw,420px);
++  box-sizing:border-box; padding:14px; transform:translate(-50%,-50%); color:#e9e6ea; background:#17191c;
++  border:1px solid #6b6670; border-radius:5px; text-align:center; font-size:13px; line-height:1.45; }
++.own-end__offer p { margin:0; overflow-wrap:anywhere; word-break:keep-all; }
++.own-end__button { min-height:36px; padding:5px 12px; border:1px solid #c25a7a; border-radius:4px; background:#231a1f;
++  color:#f3e9ee; font-size:13px; cursor:pointer; }
++.own-end-second { position:fixed; inset:0; z-index:62; box-sizing:border-box; color:#f1fff9; background:rgba(0,0,0,.94);
++  text-align:center; }
++.own-end-second__lines { position:absolute; inset:0; display:grid; align-content:center; gap:10px; margin:0;
++  padding:24px 20px; list-style:none; }
++.own-end-second__lines li { margin:0; font-size:15px; line-height:1.45; overflow-wrap:anywhere; word-break:keep-all;
++  opacity:0; transition:opacity .8s ease; will-change:opacity; }
++.own-end-second__lines [data-shown="true"] { opacity:1; }
++.own-end-second__title { position:absolute; inset:0; display:grid; align-content:center; justify-items:center; gap:12px;
++  padding:24px 20px; overflow-y:auto; }
++.own-end-second__title h2 { margin:0; font-size:22px; color:#4fd1a5; }
++.own-end-second__title dl { display:grid; gap:4px; width:min(100%,320px); margin:0; }
++.own-end-second__title dl div { display:flex; justify-content:space-between; gap:10px; font-size:13px; }
++.own-end-second__title dd { margin:0; color:#bff0dc; font-variant-numeric:tabular-nums; }
++.own-end-second__title p { margin:0; font-size:13px; color:#b9d8cc; overflow-wrap:anywhere; word-break:keep-all; }
++.own-end-second__choices { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; }
++.own-end-confirm { width:min(325px,calc(100% - 20px)); padding:12px; color:#ece6ed; background:#1d1b20;
++  border:1px solid #c25a7a; border-radius:5px; text-align:center; font-size:13px; line-height:1.45; }
++.own-end-confirm div { display:flex; justify-content:center; gap:8px; margin-top:10px; }
++@media (prefers-reduced-motion: reduce) { .own-end-second__lines li { transition:none; } }
++</style>
++
++<style>
++/* Second ending (Yggdrasil gate): the doomed tint goes back to the normal palette step by step as the trials are
++   completed (--ygg-restore = completions / 25 on .own-shell, set by OwnGameShell from ending.mjs). */
++.own-shell[data-ygg-restore] {
++  --color-pelle--base: color-mix(in srgb, crimson calc((1 - var(--ygg-restore)) * 100%), #c9c3cc);
++}
++.own-shell[data-ygg-restore]::after {
++  content: ""; position: fixed; inset: 0; z-index: 30; pointer-events: none;
++  background: rgb(120 10 30 / calc(0.08 * (1 - var(--ygg-restore))));
++}
++</style>
 diff --git a/src/components/own-game/OwnGameShell.vue b/src/components/own-game/OwnGameShell.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..8e54a0f2fc45b0dff1c0c847ab26a29ea45057a9
+index 0000000000000000000000000000000000000000..4c2f4259105dfec57a74b47a2442a1d228acc467
 --- /dev/null
 +++ b/src/components/own-game/OwnGameShell.vue
-@@ -0,0 +1,772 @@
+@@ -0,0 +1,788 @@
 +<script>
 +import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import OperationsPanel from "./OperationsPanel";
@@ -10919,6 +11163,10 @@ index 0000000000000000000000000000000000000000..8e54a0f2fc45b0dff1c0c847ab26a29e
 +import { YGGDRASIL_CODES } from "@/own-game/ygg/data.mjs";
 +import { yggOpenPanels } from "@/own-game/ygg/view.mjs";
 +import YggdrasilEnding from "./YggdrasilEnding";
++import OwnEndSequence from "./OwnEndSequence";
++import OwnQuote from "./OwnQuote";
++import { endInteractivityOff, endingStage, endLabel, endTabHidden } from "@/own-game/end-sequence.mjs";
++import { secondEndingProgress } from "@/own-game/ygg/ending.mjs";
 +import { yggLive } from "@/own-game/ygg/flag.mjs";
 +import { beginProcessReality, getRealityProps, isInCelestialReality } from "@/core/reality";
 +import { getTachyonGain } from "@/core/dilation";
@@ -10964,7 +11212,7 @@ index 0000000000000000000000000000000000000000..8e54a0f2fc45b0dff1c0c847ab26a29e
 +  components: {
 +    OperationsPanel, AutomationPanel, ShopTab, ExpansionPanels, SealPanels,
 +    ControlPanels, UtilityPanels, RegionFirstPanels, RegionFinalPanels, TimeOperations, RealityEntry, RunRecords, SaveSlots,
-+    InstallGame, StageProgress, YggdrasilReview, YggdrasilEnding
++    InstallGame, StageProgress, YggdrasilReview, YggdrasilEnding, OwnEndSequence, OwnQuote
 +  },
 +  beforeCreate() {
 +    // Non-reactive helpers for steady visuals (owner flicker report, 2026-12-21).
@@ -10986,6 +11234,8 @@ index 0000000000000000000000000000000000000000..8e54a0f2fc45b0dff1c0c847ab26a29e
 +      prestigeTiles: [], runStatus: "", sawEscapeTile: false, holeRow: null,
 +      yggLive, hasSaveError: false, production: "0", entryCount: "0", resources: [], pauseReason: "", continuum: false, continuumAvailable: false, nativeEnded: false, trialActive: false, activeAutoResets: "",
 +      lastPanels: {}, offline: false,
++      // The engine's ending drawn on our menus (end-sequence.mjs): endState, the second ending's restore progress.
++      endStage: 0, endOff: false, restore: null,
 +    };
 +  },
 +  computed: {
@@ -11334,10 +11584,9 @@ index 0000000000000000000000000000000000000000..8e54a0f2fc45b0dff1c0c847ab26a29e
 +        try { GameStorage.save(true); }
 +        catch { this.hasSaveError = true; }
 +      }
-+      if (this.nativeEnded && !GameEnd.creditsEverClosed) {
-+        GameEnd.creditsEverClosed = true;
-+        this.ownNativeFreeze = true;
-+      }
++      this.endStage = endingStage();
++      this.endOff = endInteractivityOff(this.endStage);
++      this.restore = secondEndingProgress();
 +      this.trialActive = isInCelestialReality() && !GameEnd.creditsEverClosed && !this.nativeEnded;
 +      this.activeAutoResets = player.auto.autobuyersOn ? RESET_AUTOBUYERS
 +        .filter(([key]) => Autobuyer[key]?.isUnlocked && Autobuyer[key]?.isActive)
@@ -11472,6 +11721,13 @@ index 0000000000000000000000000000000000000000..8e54a0f2fc45b0dff1c0c847ab26a29e
 +        }
 +      });
 +    },
++    // Menu labels and hiding through the engine's ending (end-sequence.mjs); plain labels outside the endings.
++    navLabel(label, position) {
++      return this.endStage > 0 || (this.restore !== null && this.restore < 1) ? endLabel(label, position, this.endStage) : label;
++    },
++    navHidden(position) {
++      return this.endStage > END_STATE_MARKERS.TAB_START_HIDE && endTabHidden(position, this.endStage);
++    },
 +    ownNavigate(id) {
 +      const group = this.tabs.find(g => g.id === id);
 +      if (group) {
@@ -11502,7 +11758,8 @@ index 0000000000000000000000000000000000000000..8e54a0f2fc45b0dff1c0c847ab26a29e
 +</script>
 +
 +<template>
-+  <div class="own-shell" :data-section="tab" :data-menu="activeGroup.id" :data-hyper="laneSpeed > 1 ? 'true' : null">
++  <div class="own-shell" :data-section="tab" :data-menu="activeGroup.id" :data-hyper="laneSpeed > 1 ? 'true' : null"
++       :data-ygg-restore="restore === null ? null : ''" :style="restore === null ? null : { '--ygg-restore': restore }">
 +    <div ref="scrollSurface" class="own-scroll">
 +    <header class="own-mast">
 +      <div class="own-mast__brand">
@@ -11603,7 +11860,7 @@ index 0000000000000000000000000000000000000000..8e54a0f2fc45b0dff1c0c847ab26a29e
 +      </div>
 +    </section>
 +
-+    <main id="own-main" class="own-main" :inert="nativeEnded ? '' : null">
++    <main id="own-main" class="own-main" :inert="endOff ? '' : null">
 +      <div v-if="activeGroup.id !== 'production' && tab !== 'echo-network' && !sealActive && !firstActive && !finalActive && !yggdrasilActive"
 +           class="own-view-heading"><p class="own-stage-title">{{ currentTitle }}</p></div>
 +      <dl v-if="panelResources.length" class="own-summary own-summary--panel" :class="{ 'is-stacked': summaryStacked }"
@@ -11653,24 +11910,91 @@ index 0000000000000000000000000000000000000000..8e54a0f2fc45b0dff1c0c847ab26a29e
 +    </main>
 +    </div>
 +
-+    <footer class="own-footer" :inert="nativeEnded ? '' : null">
++    <footer class="own-footer" :inert="endOff ? '' : null">
 +      <nav class="own-nav" :class="{ 'own-nav--dense': tabs.length > 7 }" aria-label="게임 구역">
-+        <button v-for="group in tabs" :key="group.id" class="own-nav__tab" type="button" :data-tab="group.id"
-+                :aria-label="group.label" :title="group.label"
++        <button v-for="(group, position) in tabs" :key="group.id" class="own-nav__tab" type="button" :data-tab="group.id"
++                :aria-label="group.label" :title="group.label" :style="navHidden(position) ? { visibility: 'hidden' } : null"
 +                :aria-current="group.id === activeGroup.id ? 'page' : null" @click="ownNavigate(group.id)">
 +          <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path :d="icons[group.icon]" /></svg>
-+          <strong>{{ group.label }}</strong>
++          <strong>{{ navLabel(group.label, position) }}</strong>
 +        </button>
 +      </nav>
 +      <nav ref="subnav" class="own-subnav" :class="{ 'own-subnav--scroll': activeGroup.children.length > 5 }"
 +           aria-label="하위 메뉴">
-+        <button v-for="sub in activeGroup.children" :key="sub.id" type="button"
-+                :aria-current="sub.id === selectedSub ? 'page' : null" @click="selectPanel(sub.id)">{{ sub.label }}</button>
++        <button v-for="(sub, position) in activeGroup.children" :key="sub.id" type="button"
++                :style="navHidden(position) ? { visibility: 'hidden' } : null"
++                :aria-current="sub.id === selectedSub ? 'page' : null" @click="selectPanel(sub.id)">{{ navLabel(sub.label, position) }}</button>
 +      </nav>
 +    </footer>
++    <OwnQuote />
++    <OwnEndSequence />
 +    <YggdrasilEnding v-if="yggLive" />
 +  </div>
 +</template>
+diff --git a/src/components/own-game/OwnQuote.vue b/src/components/own-game/OwnQuote.vue
+new file mode 100644
+index 0000000000000000000000000000000000000000..4341b047b4b498095d67fd63ebf393e8a7980d1a
+--- /dev/null
++++ b/src/components/own-game/OwnQuote.vue
+@@ -0,0 +1,58 @@
++<script>
++// The engine's celestial quote queue (ui.view.quotes, core/celestials/quotes.js) in our shell, shown while Armageddon
++// runs (Pelle's lines). Each line is read again on every update, so the engine's word scrambling (word-shift.js,
++// quotes.js line()) animates here as in the engine's quote modal. Closing advances the queue (Quote.advanceQueue).
++export default {
++  name: "OwnQuote",
++  data: () => ({ open: false, index: 0, total: 0, name: "", message: "" }),
++  methods: {
++    update() {
++      const quote = this.$viewModel.quotes.current;
++      this.open = Boolean(quote) && Pelle.isDoomed;
++      if (!this.open) {
++        this.index = 0;
++        return;
++      }
++      this.total = quote.totalLines;
++      this.index = Math.clamp(this.index, 0, this.total - 1);
++      const line = quote.line(this.index);
++      this.name = line.celestialName;
++      this.message = line.line;
++    },
++    step(by) {
++      this.index = Math.clamp(this.index + by, 0, this.total - 1);
++      this.update();
++    },
++    close() {
++      this.index = 0;
++      Quote.advanceQueue();
++      this.update();
++    },
++  },
++};
++</script>
++
++<template>
++  <section v-if="open" class="own-quote" role="dialog" aria-label="대사">
++    <b>{{ name }}</b>
++    <p>{{ message }}</p>
++    <div>
++      <button type="button" :disabled="index === 0" @click="step(-1)">이전</button>
++      <span>{{ index + 1 }} / {{ total }}</span>
++      <button v-if="index < total - 1" type="button" @click="step(1)">다음</button>
++      <button v-else type="button" @click="close">닫기</button>
++    </div>
++  </section>
++</template>
++
++<style scoped>
++.own-quote { position:fixed; left:50%; bottom:calc(var(--own-nav-height, 90px) + 70px); z-index:45; display:grid; gap:6px;
++  width:min(92vw,420px); box-sizing:border-box; padding:10px 12px; transform:translateX(-50%); color:#f0e6ea;
++  background:#1a1417; border:1px solid crimson; border-radius:5px; font-size:13px; line-height:1.45; }
++.own-quote b { color:crimson; }
++.own-quote p { margin:0; min-height:3.2em; overflow-wrap:anywhere; word-break:keep-all; }
++.own-quote div { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:6px; }
++.own-quote span { color:#bdb3b8; font-size:12px; }
++.own-quote button { min-height:30px; border:1px solid #6b5560; border-radius:4px; background:#231a1f; color:#f0e6ea; }
++.own-quote button:last-child { justify-self:end; }
++</style>
 diff --git a/src/components/own-game/PerkCircuit.vue b/src/components/own-game/PerkCircuit.vue
 new file mode 100644
 index 0000000000000000000000000000000000000000..a7834e45827726f91fa1c1b7f3cce3892ff6fcc1
@@ -16911,10 +17235,10 @@ index 0000000000000000000000000000000000000000..d82bb4e893c2a711fe0097100767c4d7
 +</style>
 diff --git a/src/components/own-game/UtilityPanels.vue b/src/components/own-game/UtilityPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..74e5a4eb8cb3d90e22e4f6d3d890a5cee638334e
+index 0000000000000000000000000000000000000000..5a596023865951843807e1b2a6d1f6ae2d1c82f4
 --- /dev/null
 +++ b/src/components/own-game/UtilityPanels.vue
-@@ -0,0 +1,797 @@
+@@ -0,0 +1,808 @@
 +<script>
 +import * as ADNotations from "@antimatter-dimensions/notations";
 +import { DC } from "@/core/constants";
@@ -16938,6 +17262,7 @@ index 0000000000000000000000000000000000000000..74e5a4eb8cb3d90e22e4f6d3d890a5ce
 +import { recentLoopsOpen, yggStats } from "@/own-game/ygg/records.mjs";
 +import { yggUnlocked } from "@/own-game/ygg/progress.mjs";
 +import { yggEffect } from "@/own-game/ygg/effects.mjs";
++import { firstEndingSeen, replayFirstEnding, replaySecondEnding, secondEndingSeen } from "@/own-game/ygg/ending.mjs";
 +
 +// Yggdrasil achievement rows 19-20 (live gate only): catalog items bound to extras.stats.achievements.
 +const YGG_CATALOG = yggLive ? YGG_ACHIEVEMENTS.map(a => ({
@@ -17099,7 +17424,7 @@ index 0000000000000000000000000000000000000000..74e5a4eb8cb3d90e22e4f6d3d890a5ce
 +      story: STORY,
 +      flags: normalizeUtility(null), internal: {}, flash: "", storageIssue: false,
 +      stat: {}, nativeRuns: [], trials: [], factors: null, sectionMetric: "AM", breakdownTargets: [],
-+      yggHelp: YGG_HELP, yggOpen: false, yggStat: null, yggLoops: null, yggFactors: null,
++      yggHelp: YGG_HELP, yggOpen: false, yggStat: null, yggLoops: null, yggFactors: null, endingsSeen: [false, false],
 +      nativeAchieved: [], selectedMarkId: "", settings: opts, digits: { comma: 5, notation: 9 },
 +      // Rows in the graph's visible window (ResourceGraph reports it; the "emptyplot" mark reads it).
 +      chart: { count: 0 },
@@ -17362,6 +17687,8 @@ index 0000000000000000000000000000000000000000..74e5a4eb8cb3d90e22e4f6d3d890a5ce
 +        return;
 +      }
 +      const st = yggStats();
++      const seen = [firstEndingSeen(), secondEndingSeen()];
++      if (seen.join() !== this.endingsSeen.join()) this.endingsSeen = seen;
 +      this.yggStat = { loops: intf.format(st.loops), best: st.bestLoopTime > 0 ? duration(st.bestLoopTime) : "-",
 +        bestYg: fmt(st.bestYg), trials: `${intf.format(st.trials)} / 25` };
 +      this.yggLoops = this.page === "resets" && recentLoopsOpen()
@@ -17371,6 +17698,8 @@ index 0000000000000000000000000000000000000000..74e5a4eb8cb3d90e22e4f6d3d890a5ce
 +      this.yggFactors = this.page === "multiplier"
 +        ? YGG_FACTORS.map(([id, name]) => ({ id, name, value: "×" + fmt(yggEffect(id)) })) : null;
 +    },
++    replayFirst() { replayFirstEnding(); },
++    replaySecond() { replaySecondEnding(); },
 +    isEarned(item) { return this.flags.earned.includes(item.id) || this.nativeAchieved.includes(item.id); },
 +    selectMark(item) {
 +      this.selectedMarkId = item.id;
@@ -17492,6 +17821,10 @@ index 0000000000000000000000000000000000000000..74e5a4eb8cb3d90e22e4f6d3d890a5ce
 +          <div><dt>이그드라실 초기화</dt><dd>{{ yggStat.loops }}회</dd></div><div><dt>최단 바퀴</dt><dd>{{ yggStat.best }}</dd></div>
 +          <div><dt>최고 YG 획득</dt><dd>{{ yggStat.bestYg }} YG</dd></div><div><dt>시련 완료</dt><dd>{{ yggStat.trials }}</dd></div>
 +        </dl>
++        <div v-if="yggStat && (endingsSeen[0] || endingsSeen[1])" class="utils-endings" aria-label="엔딩 다시 보기">
++          <button v-if="endingsSeen[0]" type="button" @click="replayFirst">첫 엔딩 다시 보기</button>
++          <button v-if="endingsSeen[1]" type="button" @click="replaySecond">두 번째 엔딩 다시 보기</button>
++        </div>
 +      </template>
 +      <template v-if="page === 'challenges'">
 +        <h2 class="own-sr">도전 기록</h2>
@@ -17711,6 +18044,8 @@ index 0000000000000000000000000000000000000000..74e5a4eb8cb3d90e22e4f6d3d890a5ce
 +  background:#5e2731;color:#ffe4a3;border:1px solid #efc87f;border-radius:1px;font-size:7px;line-height:1}
 +.own-utils .utils-mark[aria-pressed="true"],.own-utils .utils-mark:focus-visible{outline:2px solid #fff0b5;outline-offset:-3px}
 +.own-utils .utils-mark--earned{background:#812a3c;border-color:#cb7d8e}
++.utils-endings { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
++.utils-endings button { min-height:32px; padding:4px 10px; font-size:12px; }
 +</style>
 diff --git a/src/components/own-game/YggdrasilCircuit.vue b/src/components/own-game/YggdrasilCircuit.vue
 new file mode 100644
@@ -18181,23 +18516,19 @@ index 0000000000000000000000000000000000000000..7a8516144b7ab6aa2367ac0c14696849
 +</style>
 diff --git a/src/components/own-game/YggdrasilEnding.vue b/src/components/own-game/YggdrasilEnding.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..8741c0fafd2083f39bd9bf30b0c6e39e90e7eadc
+index 0000000000000000000000000000000000000000..8e166679ef79825caa3c07f5b941b638cf176c96
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilEnding.vue
-@@ -0,0 +1,144 @@
+@@ -0,0 +1,69 @@
 +<script>
-+import { YGG_FIRST_OPEN_TEXT, YGG_SECOND_ENDING } from "@/own-game/ygg/extras-data.mjs";
-+import { finishSecondEnding, secondEndingLines, yggEndingView } from "@/own-game/ygg/ending.mjs";
++import { YGG_FIRST_OPEN_TEXT } from "@/own-game/ygg/extras-data.mjs";
++import { yggEndingView } from "@/own-game/ygg/ending.mjs";
 +
-+// The yggdrasil opening notice (after the first ending) and the second ending "세계를 다시 심은 자".
-+// Mounted only with the live gate on (flag.mjs). Both are fixed overlays: they never move the page under them.
-+// All six lines are in the layout from the start and only become visible one by one (no layout shift).
++// The yggdrasil opening notice (after the first ending). Mounted only with the live gate on (flag.mjs). A fixed
++// overlay: it never moves the page under it. The second ending is drawn by OwnEndSequence.vue.
 +export default {
 +  name: "YggdrasilEnding",
-+  data: () => ({ notice: false, second: false, shown: 0, ending: YGG_SECOND_ENDING, openText: YGG_FIRST_OPEN_TEXT }),
-+  computed: {
-+    done() { return this.shown >= this.ending.lines.length; },
-+  },
++  data: () => ({ notice: false, openText: YGG_FIRST_OPEN_TEXT }),
 +  mounted() {
 +    this.timer = window.setInterval(this.poll, 250);
 +    this.poll();
@@ -18207,18 +18538,11 @@ index 0000000000000000000000000000000000000000..8741c0fafd2083f39bd9bf30b0c6e39e
 +  },
 +  methods: {
 +    poll() {
-+      this.notice = yggEndingView.notice;
-+      this.second = yggEndingView.second;
-+      this.shown = secondEndingLines();
++      this.notice = yggEndingView.notice && !yggEndingView.second;
 +    },
 +    closeNotice() {
 +      yggEndingView.notice = false;
 +      this.notice = false;
-+    },
-+    closeSecond() {
-+      if (!this.done) return;
-+      finishSecondEnding();
-+      this.second = false;
 +    },
 +  },
 +};
@@ -18227,7 +18551,7 @@ index 0000000000000000000000000000000000000000..8741c0fafd2083f39bd9bf30b0c6e39e
 +<template>
 +  <div class="ygg-ending-layer">
 +    <div
-+      v-if="notice && !second"
++      v-if="notice"
 +      class="ygg-open-notice"
 +      role="status"
 +    >
@@ -18240,38 +18564,6 @@ index 0000000000000000000000000000000000000000..8741c0fafd2083f39bd9bf30b0c6e39e
 +        확인
 +      </button>
 +    </div>
-+    <section
-+      v-if="second"
-+      class="ygg-second-ending"
-+      role="dialog"
-+      aria-modal="true"
-+      :aria-label="ending.title"
-+    >
-+      <h2>{{ ending.title }}</h2>
-+      <ol>
-+        <li
-+          v-for="(line, i) in ending.lines"
-+          :key="i"
-+          :data-shown="String(i < shown)"
-+        >
-+          {{ line }}
-+        </li>
-+      </ol>
-+      <p
-+        class="ygg-second-after"
-+        :data-shown="String(done)"
-+      >
-+        {{ ending.after }}
-+      </p>
-+      <button
-+        type="button"
-+        class="own-inline-control"
-+        :disabled="!done"
-+        @click="closeSecond"
-+      >
-+        계속
-+      </button>
-+    </section>
 +  </div>
 +</template>
 +
@@ -18296,38 +18588,6 @@ index 0000000000000000000000000000000000000000..8741c0fafd2083f39bd9bf30b0c6e39e
 +  line-height: 1.35;
 +}
 +.ygg-open-notice p { flex: 1 1 auto; min-width: 0; margin: 0; overflow-wrap: anywhere; word-break: keep-all; }
-+.ygg-second-ending {
-+  position: fixed;
-+  inset: 0;
-+  z-index: 60;
-+  display: flex;
-+  flex-direction: column;
-+  justify-content: center;
-+  gap: 12px;
-+  box-sizing: border-box;
-+  padding: 24px 20px;
-+  overflow-y: auto;
-+  color: #f1fff9;
-+  background: rgba(0, 0, 0, 0.92);
-+  text-align: center;
-+}
-+.ygg-second-ending h2 { margin: 0; font-size: 20px; color: #4fd1a5; }
-+.ygg-second-ending ol { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-+.ygg-second-ending li, .ygg-second-after {
-+  margin: 0;
-+  font-size: 15px;
-+  line-height: 1.45;
-+  overflow-wrap: anywhere;
-+  word-break: keep-all;
-+  opacity: 0;
-+  transition: opacity 0.8s ease;
-+}
-+.ygg-second-after { font-size: 13px; color: #b9d8cc; }
-+.ygg-second-ending [data-shown="true"] { opacity: 1; }
-+.ygg-second-ending button { align-self: center; min-width: 96px; }
-+@media (prefers-reduced-motion: reduce) {
-+  .ygg-second-ending li, .ygg-second-after { transition: none; }
-+}
 +</style>
 diff --git a/src/components/own-game/YggdrasilPanel.vue b/src/components/own-game/YggdrasilPanel.vue
 new file mode 100644
@@ -40704,6 +40964,59 @@ index 0000000000000000000000000000000000000000..819e9f350e61ce4c275dfeffaf7f3926
 +    default: return "";
 +  }
 +}
+diff --git a/src/own-game/end-sequence.mjs b/src/own-game/end-sequence.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..34d2cc56c356403be2a1027d15c4fc4895243fbd
+--- /dev/null
++++ b/src/own-game/end-sequence.mjs
+@@ -0,0 +1,47 @@
++// The engine's ending drawn by our shell (the shell replaced the engine's tab bar and fixed layer). Everything is
++// driven by GameEnd.endState and END_STATE_MARKERS (core/celestials/pelle/game-end.js), as the engine's own pieces do:
++//   tab names      ModernTabButton.vue: Pelle.transitionText(name, Pelle.endTabNames[position], endState - stagger)
++//   tab hiding     tabs.js isHidden: config.hideAt < endState (hideAt 1.5 .. 2.9), not while the credits are closed
++//   interactivity  stops at INTERACTIVITY_DISABLED (keyboard.js, PopupModal)
++//   fade           FadeAway.vue: opacity (endState - FADE_AWAY) / 2
++//   credits        CreditsContainer.vue: rolling past CREDITS_START, scroll to SONG_END
++//   new game       NewGame.vue past SHOW_NEW_GAME (NG.startNewGame), spectate past SPECTATE_GAME (SpectateGame.vue)
++// A replay of the first ending (statistics screen, Yggdrasil gate) drives the same pieces with its own clock and
++// changes nothing in the save. The second ending reverses the tab names while the trials are completed.
++import { secondEndingProgress, yggEndingView } from "./ygg/ending.mjs";
++
++// The engine's ending speed: additionalEnd grows by 1 every 20 seconds (game-end.js gameLoop).
++const REPLAY_START = 1;
++const REPLAY_PER_MS = 1 / 20000;
++
++export const isFirstReplay = () => yggEndingView.firstReplay > 0;
++
++// The endState the shell draws: the replay clock while a replay runs, else the engine's own.
++export function endingStage(now = Date.now()) {
++  if (isFirstReplay()) {
++    return Math.min(END_STATE_MARKERS.CREDITS_END, REPLAY_START + (now - yggEndingView.firstReplay) * REPLAY_PER_MS);
++  }
++  return GameEnd.endState;
++}
++
++// A tab label at a position of the bottom menu (or of the sub-menu). The first ending turns it into the engine's
++// end words, staggered by position as the engine staggers by tab id; the second ending turns the scrambled words back
++// into the real name as the trials are completed (progress = completions / 25).
++export function endLabel(label, position, stage = endingStage()) {
++  const names = Pelle.endTabNames;
++  if (position >= names.length) return label;
++  const stagger = (position % 4) / 10;
++  if (stage > 0) return Pelle.transitionText(label, names[position], Math.clamp(stage - stagger, 0, 1));
++  const progress = secondEndingProgress();
++  if (progress === null || progress >= 1) return label;
++  return Pelle.transitionText(label, names[position], Math.clamp((1 - progress) * 1.3 - stagger, 0, 1));
++}
++
++// The engine's hideAt values run from TAB_START_HIDE (1.5) to 2.9 in steps of 0.1; our tabs take them in order.
++export function endTabHidden(position, stage = endingStage()) {
++  if (stage <= END_STATE_MARKERS.TAB_START_HIDE || (GameEnd.creditsClosed && !isFirstReplay())) return false;
++  return END_STATE_MARKERS.TAB_START_HIDE + Math.min(position, 14) / 10 < stage;
++}
++
++export const endInteractivityOff = (stage = endingStage()) =>
++  stage >= END_STATE_MARKERS.INTERACTIVITY_DISABLED && (isFirstReplay() || !GameEnd.creditsClosed);
 diff --git a/src/own-game/expansion-labels.mjs b/src/own-game/expansion-labels.mjs
 new file mode 100644
 index 0000000000000000000000000000000000000000..ec5f2edd45ca5d00b1a9464c5770d81a2dcbafa1
@@ -45960,24 +46273,30 @@ index 0000000000000000000000000000000000000000..d817f76844b6bf278b464855cb7c3d44
 +}
 diff --git a/src/own-game/ygg/ending.mjs b/src/own-game/ygg/ending.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..a58bf79acd9061a20e3a5847cab878342f19e1df
+index 0000000000000000000000000000000000000000..a449d4b9000a93ceba3c4a37ea75c972c70c8ada
 --- /dev/null
 +++ b/src/own-game/ygg/ending.mjs
-@@ -0,0 +1,69 @@
+@@ -0,0 +1,138 @@
 +// The two endings. First ending: the first time antimatter reaches e9e15 in Armageddon the engine's ending plays
-+// once as before (game-end.js, endState 1 -> 2.5 in this shell); with the live gate on (flag.mjs), instead of
-+// locking the game at that point, yggdrasil opens: player.yggdrasil.unlocked = true (CORE's key), extras.endingSeen
-+// = true, and a short Korean notice shows. With the gate off nothing here acts and saves end exactly as before.
-+// Second ending: after all 25 trial completions a short ending "세계를 다시 심은 자" plays once.
++// (game-end.js; the shell draws it with end-sequence.mjs / OwnEndSequence.vue: tab names, hiding, fade, credits).
++// With the live gate on (flag.mjs), where the engine would offer a new game (SHOW_NEW_GAME), yggdrasil opens instead:
++// player.yggdrasil.unlocked = true (CORE's key), extras.endingSeen = true, and a short Korean notice shows. With the
++// gate off nothing here acts and the save ends exactly as in the engine.
++// Second ending: after all 25 trial completions "세계를 다시 심은 자" plays once (story lines, credits, title with the
++// stats, then 계속하기 / 처음부터 다시). Both can be watched again from the statistics screen (replays change nothing).
 +import { trialCompletions, yggUnlocked } from "./progress.mjs";
 +import { YGG_SECOND_ENDING } from "./extras-data.mjs";
 +import { yggLive } from "./flag.mjs";
 +
-+// Marker of the shell's ending: the point where it freezes the game (END_STATE_MARKERS.INTERACTIVITY_DISABLED).
-+export const YGG_OPEN_AT_END_STATE = 2.5;
++// The engine's new-game point of the ending (END_STATE_MARKERS.SHOW_NEW_GAME): with the gate on, yggdrasil opens here.
++export const YGG_OPEN_AT_END_STATE = 13.5;
 +const openHandlers = [];
-+// Transient view state for YggdrasilEnding.vue (not saved).
-+export const yggEndingView = { notice: false, second: false, startedAt: 0 };
++// Transient view state (not saved). second: the second ending is showing (replay: watched again, changes nothing);
++// firstReplay: start time of a replay of the first ending (0 = none).
++export const yggEndingView = { notice: false, second: false, startedAt: 0, replay: false, firstReplay: 0 };
++// Second ending timeline: the story lines, then the credits, then the title with the stats and the two choices.
++export const SECOND_CREDITS_MS = 60000;
++const secondLinesMs = () => YGG_SECOND_ENDING.lines.length * YGG_SECOND_ENDING.lineMs + 1500;
 +
 +// CORE registers its first yggdrasil reset here (design: the first reset happens when the ending finishes).
 +export function onYggdrasilOpen(fn) {
@@ -46024,8 +46343,71 @@ index 0000000000000000000000000000000000000000..a58bf79acd9061a20e3a5847cab87834
 +}
 +
 +export function finishSecondEnding() {
-+  if (extras()) extras().secondEndingSeen = true;
++  if (extras() && !yggEndingView.replay) extras().secondEndingSeen = true;
 +  yggEndingView.second = false;
++  yggEndingView.replay = false;
++}
++
++// lines | credits | title (or "" when not showing).
++export function secondEndingPhase(now = Date.now()) {
++  if (!yggEndingView.second) return "";
++  const elapsed = now - yggEndingView.startedAt;
++  if (elapsed < secondLinesMs()) return "lines";
++  return elapsed < secondLinesMs() + SECOND_CREDITS_MS ? "credits" : "title";
++}
++// 0..1 through the credits.
++export function secondCreditsProgress(now = Date.now()) {
++  return Math.min(1, Math.max(0, (now - yggEndingView.startedAt - secondLinesMs()) / SECOND_CREDITS_MS));
++}
++// Skips to the title (a button under the credits).
++export function skipSecondCredits(now = Date.now()) {
++  if (yggEndingView.second) yggEndingView.startedAt = Math.min(yggEndingView.startedAt, now - secondLinesMs() - SECOND_CREDITS_MS);
++}
++
++// Restore progress of the second ending (0..1, completions / 25): the doomed tint and the scrambled tab names go
++// back step by step. null when it does not apply (gate off, yggdrasil closed).
++export function secondEndingProgress() {
++  if (!yggLive || !yggUnlocked()) return null;
++  if (extras()?.secondEndingSeen === true) return 1;
++  return Math.min(1, trialCompletions() / 25);
++}
++
++// Replays from the statistics screen (gate on, each once seen). They draw the same sequence and change nothing.
++export const firstEndingSeen = () => yggLive && (extras()?.endingSeen === true || player.records.fullGameCompletions > 0);
++export const secondEndingSeen = () => yggLive && extras()?.secondEndingSeen === true;
++export function replaySecondEnding() {
++  if (!secondEndingSeen() || yggEndingView.second) return false;
++  Object.assign(yggEndingView, { second: true, replay: true, startedAt: Date.now() });
++  return true;
++}
++export function replayFirstEnding() {
++  if (!firstEndingSeen() || yggEndingView.firstReplay) return false;
++  yggEndingView.firstReplay = Date.now();
++  return true;
++}
++export function stopFirstReplay() {
++  yggEndingView.firstReplay = 0;
++}
++
++// The summary the title screen shows (total play time of all runs, loops, fastest loop, best YG, trials).
++export function secondEndingStats() {
++  const ygg = player.yggdrasil;
++  return {
++    playTime: (Number(player.records.previousRunRealTime) || 0) + (Number(player.records.realTimePlayed) || 0),
++    loops: Number(ygg?.loops) || 0,
++    fastestLoop: Number(ygg?.bestLoopTime) || 0,
++    bestYg: extras()?.stats.bestYg ?? 0,
++    trials: trialCompletions(),
++  };
++}
++
++// 처음부터 다시: the engine's own post-ending restart (NG.startNewGame: full-completion count, cosmetic set, carry-over
++// reset, the credits rollback), keeping a record of the finished run in extras.finishedRuns.
++export function restartAfterSecondEnding() {
++  const runs = [...(extras()?.finishedRuns ?? []), { finishedAt: Date.now(), ...secondEndingStats() }].slice(-20);
++  finishSecondEnding();
++  NG.startNewGame();
++  if (player.yggdrasil?.extras) player.yggdrasil.extras.finishedRuns = runs;
 +}
 +
 +export function secondEndingLines(now = Date.now()) {
@@ -46116,10 +46498,10 @@ index 0000000000000000000000000000000000000000..8e94f4444684a38f43b33b70ce8e6331
 +});
 diff --git a/src/own-game/ygg/extras-state.mjs b/src/own-game/ygg/extras-state.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..3baf4b7ea71438a40257fb944baecd8e0ea986f0
+index 0000000000000000000000000000000000000000..64564924c9ec55ac56a3429a78442dfca265ca15
 --- /dev/null
 +++ b/src/own-game/ygg/extras-state.mjs
-@@ -0,0 +1,67 @@
+@@ -0,0 +1,71 @@
 +// Defaults and load repair of player.yggdrasil.extras (owned by EXTRAS; CORE owns the rest of player.yggdrasil).
 +//   revived: ids of the revive items now active (C1 ... A5), refreshed by revive.mjs;
 +//   endingSeen / secondEndingSeen: the two endings played;
@@ -46132,6 +46514,8 @@ index 0000000000000000000000000000000000000000..3baf4b7ea71438a40257fb944baecd8e
 +    revived: [],
 +    endingSeen: false,
 +    secondEndingSeen: false,
++    // Runs finished with the second ending and restarted with 처음부터 다시 (kept through the restart).
++    finishedRuns: [],
 +    records: [],
 +    stats: {
 +      bestYg: 0,
@@ -46162,6 +46546,8 @@ index 0000000000000000000000000000000000000000..3baf4b7ea71438a40257fb944baecd8e
 +    revived: Array.isArray(source.revived) ? source.revived.filter(id => typeof id === "string").slice(0, 32) : [],
 +    endingSeen: source.endingSeen === true,
 +    secondEndingSeen: source.secondEndingSeen === true,
++    finishedRuns: Array.isArray(source.finishedRuns)
++      ? source.finishedRuns.filter(r => r && typeof r === "object").slice(-20) : [],
 +    records: Array.isArray(source.records)
 +      ? source.records.filter(r => r && typeof r === "object").slice(0, RECORD_LIMIT) : [],
 +    stats: {

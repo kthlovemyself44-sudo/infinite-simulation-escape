@@ -175,9 +175,9 @@ check("old-screen effects and purchases", () => {
 check("first ending opens yggdrasil only with the gate on", () => {
   globalThis.player = freshPlayer();
   player.isGameEnd = true;
-  ending.yggEndingTick(2.4);
-  assert.notEqual(player.yggdrasil.unlocked, true, "nothing before the shell's freeze point");
-  ending.yggEndingTick(2.5);
+  ending.yggEndingTick(13.4);
+  assert.notEqual(player.yggdrasil.unlocked, true, "nothing before the engine's new-game point (credits play first)");
+  ending.yggEndingTick(13.5);
   if (flagOn) {
     assert.equal(player.yggdrasil.unlocked, true);
     assert.equal(player.yggdrasil.extras.endingSeen, true);
@@ -201,6 +201,12 @@ check("second ending after 25 trial completions", () => {
   ending.yggSecondEndingTick();
   assert.equal(ending.yggEndingView.second, flagOn);
   if (flagOn) {
+    assert.equal(player.yggdrasil.extras.secondEndingSeen, true, "marked seen when it starts (a reload does not replay it)");
+    const t0 = ending.yggEndingView.startedAt;
+    assert.equal(ending.secondEndingPhase(t0), "lines");
+    assert.equal(ending.secondEndingPhase(t0 + 6 * 2600 + 1600), "credits");
+    assert.equal(ending.secondEndingPhase(t0 + 6 * 2600 + 1600 + ending.SECOND_CREDITS_MS), "title");
+    assert.equal(ending.secondEndingProgress(), 1);
     assert.equal(ending.secondEndingLines(ending.yggEndingView.startedAt), 1);
     assert.equal(ending.secondEndingLines(ending.yggEndingView.startedAt + 60000), 6);
     ending.finishSecondEnding();
@@ -256,6 +262,25 @@ check("achievements", () => {
   assert.ok(effects.yggEffectLog("yg") >= Math.log10(1.1 * 1.2) - 1e-12, "folded into the registry");
   ach.checkLoopAchievements({ realTime: 13 * 3600 * 1000, burial: 50 });
   assert.ok(ach.yggAchievementEarned(193) && ach.yggAchievementEarned(194));
+});
+
+check("restore progress and replays", () => {
+  globalThis.player = freshPlayer();
+  player.records = { fullGameCompletions: 0 };
+  setMilestones({});
+  player.yggdrasil.trials = { "trial-1": 5, "trial-2": 5 };
+  assert.equal(ending.secondEndingProgress(), flagOn ? 10 / 25 : null);
+  assert.equal(ending.replaySecondEnding(), false, "no replay before it was seen");
+  player.yggdrasil.extras.secondEndingSeen = true;
+  assert.equal(ending.secondEndingProgress(), flagOn ? 1 : null);
+  if (flagOn) {
+    assert.equal(ending.replaySecondEnding(), true);
+    ending.finishSecondEnding();
+    assert.equal(player.yggdrasil.extras.secondEndingSeen, true);
+    player.yggdrasil.extras.endingSeen = true;
+    assert.equal(ending.replayFirstEnding(), true);
+    ending.stopFirstReplay();
+  }
 });
 
 console.log(`gate ${flagOn ? "on " : "off"}: ${checks} checks passed`);
