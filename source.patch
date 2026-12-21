@@ -17581,14 +17581,15 @@ index 0000000000000000000000000000000000000000..4de05e62da572a04c61922ab5d1a29ac
 +</style>
 diff --git a/src/components/own-game/YggdrasilCircuit.vue b/src/components/own-game/YggdrasilCircuit.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..9b1e870624161c10392217e0a1328964ba9bfc02
+index 0000000000000000000000000000000000000000..12529b7dee70df2bf90697779659db5783a6bd01
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilCircuit.vue
-@@ -0,0 +1,442 @@
+@@ -0,0 +1,461 @@
 +<script>
 +import { YGGDRASIL_CIRCUIT, YGGDRASIL_RESEARCH } from "@/own-game/ygg/data.mjs";
 +import { circuitLimits, linkCap, planCircuit } from "@/own-game/ygg/circuit.mjs";
 +import { isBlockUnlocked, isCircuitOpen } from "@/own-game/ygg/research.mjs";
++import { clampAmount, formatAmount } from "@/own-game/ygg/amount.mjs";
 +import { environment } from "@/own-game/ygg/circuit-tick.mjs";
 +
 +const { categories } = YGGDRASIL_CIRCUIT;
@@ -17603,6 +17604,8 @@ index 0000000000000000000000000000000000000000..9b1e870624161c10392217e0a1328964
 +];
 +const rangeLabels = { adjacent: "상하좌우 1칸", diagonal: "대각선을 포함한 주변 8칸", all: "회로판 전체" };
 +const cellKey = (column, row) => `${column},${row}`;
++// Amounts without an upper limit take "9e15", "e1e20" or "1e1e20" and are shown in the game's notation.
++const isAmount = parameter => parameter.kind === "number" && (parameter.max === null || parameter.max === undefined);
 +const saved = () => player.yggdrasil.circuit;
 +const sameList = (a, b) => a.length === b.length && a.every((item, index) => item === b[index]);
 +
@@ -17736,9 +17739,15 @@ index 0000000000000000000000000000000000000000..9b1e870624161c10392217e0a1328964
 +    },
 +    cellValue(cell) {
 +      const setting = cell.type.parameters.find(param => param.kind === "number");
-+      return setting ? `${cell.block.settings[setting.id] ?? setting.initial}${setting.unit}` : "";
++      if (!setting) return "";
++      const value = cell.block.settings[setting.id] ?? setting.initial;
++      return `${isAmount(setting) ? formatAmount(value) : value}${setting.unit}`;
 +    },
-+    parameterValue(parameter) { return this.selectedBlock.settings[parameter.id] ?? parameter.initial; },
++    isAmount,
++    parameterValue(parameter) {
++      const value = this.selectedBlock.settings[parameter.id] ?? parameter.initial;
++      return isAmount(parameter) ? formatAmount(value) : value;
++    },
 +    pick(cell, event) {
 +      if (event.detail && performance.now() < this.blockClickUntil) return;
 +      this.feedback = "";
@@ -17829,7 +17838,15 @@ index 0000000000000000000000000000000000000000..9b1e870624161c10392217e0a1328964
 +      if (!this.selectedBlock || !this.unlocked(this.activeType)) return;
 +      const input = event.target;
 +      let value = input.value;
-+      if (parameter.kind === "number") {
++      if (isAmount(parameter)) {
++        value = clampAmount(input.value, parameter.min, null);
++        if (value === null) {
++          input.value = this.parameterValue(parameter);
++          this.feedback = "숫자를 읽을 수 없습니다. 예: 1500, 9e15, e1e20";
++          return;
++        }
++        input.value = formatAmount(value);
++      } else if (parameter.kind === "number") {
 +        value = input.valueAsNumber;
 +        if (!Number.isFinite(value)) value = this.selectedBlock.settings[parameter.id] ?? parameter.initial;
 +        value = Math.min(parameter.max, Math.max(parameter.min, value));
@@ -17925,6 +17942,8 @@ index 0000000000000000000000000000000000000000..9b1e870624161c10392217e0a1328964
 +                  @change="saveSetting(parameter, $event)">
 +            <option v-for="choice in parameter.choices" :key="choice" :value="choice">{{ choice }}</option>
 +          </select>
++          <input v-else-if="isAmount(parameter)" type="text" inputmode="text" autocomplete="off" spellcheck="false"
++                 :value="parameterValue(parameter)" @change="saveSetting(parameter, $event)">
 +          <input v-else type="number" inputmode="decimal" :min="parameter.min" :max="parameter.max" step="any"
 +                 :value="parameterValue(parameter)" @change="saveSetting(parameter, $event)">
 +        </label>
@@ -41938,6 +41957,94 @@ index 0000000000000000000000000000000000000000..1c64ad987adee8f79ff714a8f70eca4f
 +
 +export const panelOf = label => PANEL_BY_LABEL[label] ?? "world";
 +export const sectionById = sectionOf;
+diff --git a/src/own-game/ygg/amount.mjs b/src/own-game/ygg/amount.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..eb8d2130a729cb5d70ba3e842b48865b92f68166
+--- /dev/null
++++ b/src/own-game/ygg/amount.mjs
+@@ -0,0 +1,82 @@
++// Block amounts (circuit thresholds) over the full design range: plain "1234", scientific "9e15", nested "e1e20"
++// or "1e1e20". Settings keep the normalized text, so values the number library cannot hold yet (above e9e15 before
++// the break_eternity swap) are stored losslessly and compared in log space. Only the Decimal API is used.
++
++const PLAIN = /^(\d+(?:\.\d*)?|\.\d+)(?:e([+-]?\d+(?:\.\d+)?))?$/u;
++const NESTED = /^(\d+(?:\.\d*)?|\.\d+)?e(\d+(?:\.\d*)?(?:e[+-]?\d+)?)$/u;
++
++const logNumber = value => (typeof value === "number" ? value : Number(value?.toNumber?.() ?? value));
++const close = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b));
++
++// A Decimal for the value when the current library holds it exactly enough; null otherwise.
++function decimalFor(text, mantissa, log10) {
++  const attempts = [() => new Decimal(text), () => Decimal.pow(10, log10 - Math.log10(mantissa)).times(mantissa)];
++  for (const attempt of attempts) {
++    try {
++      const value = attempt();
++      const log = logNumber(value.log10());
++      // The library reports values past its range as Infinity / NaN (break_infinity above e9e15).
++      if (/inf|nan/iu.test(value.toString())) continue;
++      if (Number.isFinite(log) && close(log, log10)) return value;
++    } catch { /* the library cannot hold it */ }
++  }
++  return null;
++}
++
++// { text, log10, decimal } or null for unreadable input. Zero has log10 -Infinity and decimal 0.
++export function parseAmount(input) {
++  const text = String(input ?? "").trim().toLowerCase().replace(/[\s,_+]/gu, "");
++  if (!text) return null;
++  let mantissa;
++  let exponent;
++  const plain = PLAIN.exec(text);
++  const nested = plain ? null : NESTED.exec(text);
++  if (plain) {
++    mantissa = Number(plain[1]);
++    exponent = Number(plain[2] ?? 0);
++  } else if (nested) {
++    mantissa = nested[1] === undefined ? 1 : Number(nested[1]);
++    exponent = Number(nested[2]);
++  } else return null;
++  if (mantissa === 0) return { text: "0", log10: -Infinity, decimal: new Decimal(0), mantissa: 0, exponent: 0 };
++  // Mantissa 1 <= m < 10 kept apart: at exponents like 1e20 a double log10 cannot hold the mantissa.
++  const shift = Math.floor(Math.log10(mantissa));
++  mantissa /= 10 ** shift;
++  exponent += shift;
++  const log10 = exponent + Math.log10(mantissa);
++  if (!Number.isFinite(log10)) return null;
++  return { text, log10, mantissa, exponent, decimal: decimalFor(text, mantissa, log10) };
++}
++
++export const amountLog10 = setting => parseAmount(setting)?.log10 ?? -Infinity;
++
++// value (number or Decimal) >= threshold setting. Exact Decimal comparison when both fit, log space otherwise.
++export function meetsAmount(value, setting) {
++  const threshold = typeof setting === "object" && setting?.log10 !== undefined ? setting : parseAmount(setting);
++  if (!threshold) return false;
++  const decimal = value instanceof Decimal ? value : new Decimal(value ?? 0);
++  if (threshold.decimal) return decimal.gte(threshold.decimal);
++  if (decimal.lte(0)) return false;
++  return logNumber(decimal.log10()) >= threshold.log10;
++}
++
++// Clamps to [min, max] (max null = no upper limit) and returns the text to store, or null if unreadable.
++export function clampAmount(input, min = 0, max = null) {
++  const parsed = parseAmount(input);
++  if (!parsed) return null;
++  if (min !== null && parsed.log10 < (min > 0 ? Math.log10(min) : -Infinity)) return String(min);
++  if (max !== null && max !== undefined && parsed.log10 > Math.log10(max)) return String(max);
++  if (min !== null && min > 0 && parsed.decimal && parsed.decimal.lt(min)) return String(min);
++  if (max !== null && max !== undefined && parsed.decimal && parsed.decimal.gt(max)) return String(max);
++  return parsed.text;
++}
++
++// The game's notation: format() for values the library holds, nested e ("e1.00e20") above that.
++export function formatAmount(setting) {
++  const parsed = parseAmount(setting);
++  if (!parsed) return String(setting ?? "");
++  const show = typeof format === "function" ? value => format(value, 2, 0) : value => String(value);
++  if (parsed.decimal) return show(parsed.decimal);
++  const head = parsed.mantissa.toFixed(2) === "1.00" ? "" : parsed.mantissa.toFixed(2);
++  return `${head}e${show(Math.floor(parsed.exponent))}`;
++}
 diff --git a/src/own-game/ygg/circuit-session.mjs b/src/own-game/ygg/circuit-session.mjs
 new file mode 100644
 index 0000000000000000000000000000000000000000..a3f8d212ffb7abd3b6c0de5da3ece979d26f44ac
@@ -42061,10 +42168,10 @@ index 0000000000000000000000000000000000000000..7b40e88994b6ae0938e3bf8d97c692ea
 +}
 diff --git a/src/own-game/ygg/circuit.mjs b/src/own-game/ygg/circuit.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..927851e008b50d81f0ef0ee86a95dea63c0e60ac
+index 0000000000000000000000000000000000000000..6dbc5a2bdf9ffab97c50a41afca4b2caa7ed0d1c
 --- /dev/null
 +++ b/src/own-game/ygg/circuit.mjs
-@@ -0,0 +1,412 @@
+@@ -0,0 +1,414 @@
 +// Root circuit runtime: a deterministic, bounded evaluator for the 43 blocks (design section 13).
 +// AD pattern: the automator runs one command per fixed interval (automator-backend.js:453, :741-743).
 +//
@@ -42081,6 +42188,7 @@ index 0000000000000000000000000000000000000000..927851e008b50d81f0ef0ee86a95dea6
 +//   at most MAX_RUNS_PER_EVAL executions per act block evaluation.
 +// - Offline (design section 17): one evaluation per 10 s of offline time, at most 8640 steps per absence, and
 +//   at most 6 Yggdrasil resets per offline hour.
++import { meetsAmount, parseAmount } from "./amount.mjs";
 +import { YGGDRASIL_CIRCUIT } from "./data.mjs";
 +
 +export const SUBSTEPS = 6;
@@ -42107,16 +42215,17 @@ index 0000000000000000000000000000000000000000..927851e008b50d81f0ef0ee86a95dea6
 +const D = value => (value instanceof Decimal ? value : new Decimal(value ?? 0));
 +const truthyLevel = value => (value instanceof Decimal ? value.neq(0) : Boolean(value));
 +const settingOf = (block, id) => block.settings?.[id] ?? TYPES.get(block.type)?.parameters.find(p => p.id === id)?.initial;
-+// Clamped to the parameter range. The resource sense keeps values above its max: its antimatter choice compares
-+// exponents (the seed block uses 9e15 = e9e15).
++// Bounded parameters (seconds, %, counts) are numbers clamped to their range. Unbounded amounts (max null) keep
++// their text and are compared with meetsAmount (full design range, log space above the library's limit).
 +const numberSetting = (block, id = "amount") => {
 +  const parameter = TYPES.get(block.type)?.parameters.find(p => p.id === id);
 +  const value = Number(settingOf(block, id));
 +  if (!Number.isFinite(value)) return parameter?.initial ?? 0;
 +  if (!parameter) return value;
-+  const max = block.type === "resource" ? Infinity : parameter.max;
-+  return Math.min(max, Math.max(parameter.min, value));
++  return Math.min(parameter.max ?? Infinity, Math.max(parameter.min, value));
 +};
++const amountSetting = block => parseAmount(settingOf(block, "amount")) ?? parseAmount(TYPES.get(block.type)?.parameters
++  .find(p => p.id === "amount")?.initial);
 +
 +// ---- Board size and block cap (design section 13 growth) ----
 +export function circuitLimits(env) {
@@ -42290,21 +42399,21 @@ index 0000000000000000000000000000000000000000..927851e008b50d81f0ef0ee86a95dea6
 +  switch (block.type) {
 +    // Sense
 +    case "resource": {
-+      const threshold = numericInput ? D(numericInput.value) : D(numberSetting(block));
-+      return level(D(env.read(settingOf(block, "resource"))).gte(threshold) ? 1 : 0);
++      const value = D(env.read(settingOf(block, "resource")));
++      return level((numericInput ? value.gte(D(numericInput.value)) : meetsAmount(value, amountSetting(block))) ? 1 : 0);
 +    }
 +    case "cycle-time": {
-+      const threshold = numericInput ? D(numericInput.value) : D(numberSetting(block));
-+      return level(D(env.loopSeconds()).gte(threshold) ? 1 : 0);
++      const value = D(env.loopSeconds());
++      return level((numericInput ? value.gte(D(numericInput.value)) : meetsAmount(value, amountSetting(block))) ? 1 : 0);
 +    }
-+    case "yggdrasil-gain": return level(D(env.ygGain()).gte(numberSetting(block)) ? 1 : 0);
++    case "yggdrasil-gain": return level(meetsAmount(D(env.ygGain()), amountSetting(block)) ? 1 : 0);
 +    case "rift-charge": return level(env.riftPercent(settingOf(block, "rift")) >= numberSetting(block) ? 1 : 0);
 +    case "generator-stage": return level(env.generatorStage() >= numberSetting(block) ? 1 : 0);
 +    case "reopen": return level(env.reopen() ? 1 : 0);
 +    case "milestone": return level(env.hasMilestone(env.panelOf(settingOf(block, "panel")), numberSetting(block)) ? 1 : 0);
 +    case "can-upgrade": return level(env.canBuyAnyUpgrade(env.panelOf(settingOf(block, "upgrade"))) ? 1 : 0);
 +    case "trial": return level(env.trialRunning(settingOf(block, "kind")) ? 1 : 0);
-+    case "offline": return level(env.reopen() && env.offlineSeconds() >= numberSetting(block) * 60 ? 1 : 0);
++    case "offline": return level(env.reopen() && meetsAmount(D(env.offlineSeconds()).div(60), amountSetting(block)) ? 1 : 0);
 +    case "personal-best": return level(env.personalBest(settingOf(block, "record")) ? 1 : 0);
 +    // Judge
 +    case "and": return level(first?.truthy && second?.truthy ? 1 : 0);
@@ -42479,10 +42588,10 @@ index 0000000000000000000000000000000000000000..927851e008b50d81f0ef0ee86a95dea6
 +}
 diff --git a/src/own-game/ygg/data.mjs b/src/own-game/ygg/data.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..4980a2601fd3487407c5b7b3986570e55dd7be95
+index 0000000000000000000000000000000000000000..25168f7dabf07cb006a90ec53e1b833d24c12d27
 --- /dev/null
 +++ b/src/own-game/ygg/data.mjs
-@@ -0,0 +1,1018 @@
+@@ -0,0 +1,1020 @@
 +// Yggdrasil design draft: data and formulas only (no Vue, no engine imports).
 +// Same exported names and record shapes as src/own-game/yggdrasil-mock.mjs (fd84f0b), so it can replace the mock.
 +// Extra fields and exports are additions; nothing the mock screens read was removed or renamed.
@@ -42745,7 +42854,9 @@ index 0000000000000000000000000000000000000000..4980a2601fd3487407c5b7b3986570e5
 +// ---------------------------------------------------------------------------------------------------------------
 +// Root circuit: 43 blocks in 6 kinds. Free blocks have unlock null; the others name the research node above.
 +// ---------------------------------------------------------------------------------------------------------------
-+const number = (label, initial, unit = "", min = 0, max = 1e9) =>
++// max null = no upper limit: amounts cover the whole design range (antimatter ~e1e25, EX ~e3.5e22, BP ~e1e20,
++// exponent thresholds such as 9e15) and are entered as "9e15", "e1e20" or "1e1e20".
++const number = (label, initial, unit = "", min = 0, max = null) =>
 +  ({ id: "amount", label, initial, unit, min, max, kind: "number" });
 +const select = (id, label, choices) => ({ id, label, choices, initial: choices[0], kind: "select" });
 +const resourceChoices = ["파괴력 지수", "EX", "BP", "잔해", "현실 파편", "YG 획득량", "CN", "GM", "RX", "RU", "MD"];

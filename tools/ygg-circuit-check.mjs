@@ -368,6 +368,31 @@ for (const [type, settings, ok] of actCases) {
   globalThis.player.yggdrasil.main.milestones = [1, 3];
   check("Yggdrasil locked: the circuit never runs", tick.tickYggCircuit(5000, false) === 0);
 }
+// ---- Amounts over the full design range ----
+{
+  const A = await ygg("amount.mjs");
+  const log = text => A.parseAmount(text)?.log10;
+  check("amount: plain, commas, scientific", log("1500") === Math.log10(1500) && log("3,000") === Math.log10(3000) && log("9e15") === Math.log10(9e15));
+  check("amount: nested e1e20 and 1e1e20 = log10 1e20", log("e1e20") === 1e20 && log("1e1e20") === 1e20 && Math.abs(log("2.5e9e15") - (9e15 + Math.log10(2.5))) < 1);
+  check("amount: unreadable input rejected", A.parseAmount("abc") === null && A.parseAmount("1e") === null && A.parseAmount("") === null);
+  check("amount: e1e20 above the library's range kept as text", A.parseAmount("e1e20").text === "e1e20" &&
+    (A.parseAmount("e1e20").decimal === null || !/inf|nan/iu.test(A.parseAmount("e1e20").decimal.toString())));
+  check("amount: small values exact (10 >= 10)", A.meetsAmount(D(10), "10") && !A.meetsAmount(D(9.99), "10"));
+  check("amount: 1e400 compares exactly", A.meetsAmount(D("1e400"), "1e400") && !A.meetsAmount(D("9e399"), "1e400"));
+  check("amount: above e9e15 compares in log space", !A.meetsAmount(D("1e300"), "e1e20") && !A.meetsAmount(D(0), "e1e20"));
+  check("amount: zero threshold always met", A.meetsAmount(D(0), "0"));
+  check("amount: clamp keeps big text, refuses junk", A.clampAmount("e1e25", 0, null) === "e1e25" && A.clampAmount("x", 0, null) === null &&
+    A.clampAmount("-5", 0, null) === null);
+  check("amount: nested display (e + exponent)", A.formatAmount("e1e20") === "e100000000000000000000" && A.formatAmount("2e1e20") === "2.00e100000000000000000000");
+  const env = makeEnv();
+  const m = machine(board([[1, "resource", 0, 0, { resource: "파괴력 지수", amount: "9e15" }],
+    [2, "resource", 0, 1, { resource: "EX", amount: "e3.5e22" }], [3, "resource", 0, 2, { resource: "BP", amount: "1e1e20" }]]), env);
+  env.values["파괴력 지수"] = 9e15; env.values.EX = "1e300"; env.values.BP = "1e300"; m.run(1);
+  check("resource block: 9e15 exponent met, e3.5e22 EX and e1e20 BP not met", m.level(1) === 1 && m.level(2) === 0 && m.level(3) === 0);
+  check("data: unbounded amounts have no max", YGGDRASIL_CIRCUIT.categories.flatMap(c => c.blocks)
+    .filter(b => ["resource", "cycle-time", "yggdrasil-gain", "offline"].includes(b.id))
+    .every(b => b.parameters.find(p => p.id === "amount").max === null));
+}
 check("43 block types in 6 kinds", YGGDRASIL_CIRCUIT.categories.map(c => c.blocks.length).join() === "11,5,6,10,7,4");
 
 finish();
