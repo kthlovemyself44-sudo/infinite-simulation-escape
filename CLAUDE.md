@@ -181,3 +181,10 @@ git -C engine diff --cached --binary --full-index --output=../source.patch
 - 열린 규칙은 `getOpenRules(mode)` 하나가 정하고, 배치 모듈의 `openPlacementRules(mode)`를 부른다("광폭"은 세계수 회로 용량을 산 뒤 지금 패널까지의 광폭 규칙, 광폭이 꺼져 있어도). 평가기의 N9 무늬 두 부분(`N9.ring`, `N9.patternOfPatterns`)은 안내에서 `N9.patterns` 하나로 보인다. W10은 Radix(결정 5).
 - 처음 안내의 "배치 효과" 단계는 요약 칸 `[data-placement-summary]`을 비춘다. "예시 불러오기"는 배치 모듈의 `applyLayout`(프리셋 불러오기와 같은 길: 기억 정리, 실행 기록 새로 시작, 방금 실행함 표시)으로 판에 놓는다. 발견 목록은 `circuit.codex.pairs/shapes`와 `circuit.wild.locks`를 읽는다. 저장 `circuit.guideSeen`.
 - 광폭 숫자는 측정값(천장 1.5배, 최적 약 135~139%, 대충 놓은 배치 24/18/5%)이다.
+
+## 오프라인 요약 (브랜치 ygg-offline-summary, 2026-12-21)
+- 엔진의 "while you were away" 요약(`Modal.awayProgress`, game.js `afterSimulation`)은 우리 셸에 모달 층이 없어 그려지지 않고 큐에 남아 있었다. 이제 `OwnAwayProgress.vue`가 큐에 든 요약을 우리 `<dialog>` 모양으로 그리고, 확인·Esc에서 엔진 큐에서 뺀다. 1분 넘게 비웠을 때 뜬다(엔진은 10분).
+- 행 목록은 엔진 그대로 `GameDatabase.awayProgressTypes`(→ `AwayProgressTypes`), 규칙도 엔진 그대로(값이 올랐고, 표시 숫자가 다르고, 옵션이 켜져 있고, 해금된 행만; 1e(1e9) 넘으면 "지수"). 이름·색·단위는 `own-game/away-summary.mjs` `AWAY_LOOK` 한 곳. 문구 "X에서 Y로 증가", 횟수는 "N회에서 M회로 증가". 제목 시간은 `achievement-tiers.mjs timeText`. 행을 누르면 다음부터 숨김(엔진과 같은 옵션).
+- 이그드라실 행(`own-game/ygg/away.mjs`, `player.yggdrasil.unlocked`일 때만, 완주 횟수로 열리지 않음): YG, 열린 패널의 CN·GM·RX·RU·MD, AT(보유), 이그드라실 초기화 횟수(`loops`), Armageddon 횟수, 시련 완료 수. 잔해(`remnants`) 행은 엔진식 행으로 추가(Pelle 중).
+- Armageddon 횟수: 이그드라실이 열린 동안 보상 있는 Armageddon마다 `player.yggdrasil.extras.stats.armageddons`(extras.mjs). 첫 Armageddon 때 처음 쓰고 불러올 때 있으면 유지하므로, 새 키가 기본값에 없어 예전 저장과 player 해시가 그대로다(bignum-golden 통과).
+- 옵션: `player.options.awayProgress`, 저장에 없는 키는 켜짐으로 읽고 바꿀 때만 쓴다. 설정 > 플레이 "오프라인 요약 항목"(접힘)에 해금된 항목만 체크박스로.
