@@ -1,9 +1,9 @@
 // Checks of the yggdrasil EXTRAS modules (engine/src/own-game/ygg) in Node, without a browser:
-// unlock gating of the old-screen content, the 183 revive items, the ending flags (gate on and off), stats,
+// unlock gating of the old-screen content, the 183 revive items, the ending flags (live in every lane), stats,
 // records, offline rules and achievements. Run from the repository root after the engine is restored:
 //   node tools/ygg-extras-check.mjs
 // The "@/" alias is resolved to engine/src and "@/continuation" to a stub whose review flag comes from
-// YGG_FLAG (the script runs itself once with the gate off and once with it on).
+// YGG_FLAG (the script runs itself once outside and once inside the ?review=yggdrasil lane; the endings act in both).
 import { registerHooks } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -78,7 +78,7 @@ await imp("extras.mjs");
 
 let checks = 0;
 const check = (name, fn) => { fn(); checks++; };
-const flagOn = process.env.YGG_FLAG === "1";
+const reviewLane = process.env.YGG_FLAG === "1";
 // Reaches the highest listed milestone of each panel through its total (the lower ones come with it) and opens the
 // panels; panels not listed stay closed with nothing reached.
 const setMilestones = map => {
@@ -175,24 +175,46 @@ check("old-screen effects and purchases", () => {
 });
 
 // 3. Ending flags.
-check("first ending opens yggdrasil only with the gate on", () => {
+check("first ending opens yggdrasil at the engine's new-game point", () => {
   globalThis.player = freshPlayer();
+  ending.noteLoadedSave();
+  ending.yggEndingTick(0.5);
+  assert.notEqual(player.yggdrasil.unlocked, true, "nothing before the ending");
   player.isGameEnd = true;
   ending.yggEndingTick(13.4);
   assert.notEqual(player.yggdrasil.unlocked, true, "nothing before the engine's new-game point (credits play first)");
   ending.yggEndingTick(13.5);
-  if (flagOn) {
-    assert.equal(player.yggdrasil.unlocked, true);
-    assert.equal(player.yggdrasil.extras.endingSeen, true);
-    assert.equal(player.isGameEnd, false);
-    assert.equal(ending.yggEndingDone(), true);
-    assert.equal(ending.yggEndingView.notice, true);
-  } else {
-    assert.notEqual(player.yggdrasil.unlocked, true, "gate off: the save ends exactly as before");
-    assert.equal(player.yggdrasil.extras.endingSeen, false);
-    assert.equal(player.isGameEnd, true);
-    assert.equal(ending.yggEndingDone(), false);
-  }
+  assert.equal(player.yggdrasil.unlocked, true);
+  assert.equal(player.yggdrasil.extras.endingSeen, true);
+  assert.equal(player.isGameEnd, false);
+  assert.equal(ending.yggEndingDone(), true);
+  assert.equal(ending.yggEndingView.notice, true);
+  ending.yggEndingView.notice = false;
+});
+check("a save loaded in the ending opens yggdrasil on its first tick, once", () => {
+  globalThis.player = freshPlayer();
+  player.isGameEnd = true;
+  ending.noteLoadedSave();
+  ending.yggEndingTick(1.2);
+  assert.equal(player.yggdrasil.unlocked, true, "handed over without replaying the credits");
+  assert.equal(player.yggdrasil.extras.endingSeen, true);
+  assert.equal(player.isGameEnd, false);
+  assert.equal(ending.yggEndingView.notice, true);
+  ending.yggEndingView.notice = false;
+  ending.yggEndingTick(0);
+  assert.equal(ending.yggEndingView.notice, false, "only once");
+  // A save loaded before the ending, or one already opened, is left alone.
+  globalThis.player = freshPlayer();
+  ending.noteLoadedSave();
+  ending.yggEndingTick(1.2);
+  assert.notEqual(player.yggdrasil.unlocked, true);
+  globalThis.player = freshPlayer();
+  player.yggdrasil.unlocked = true;
+  player.yggdrasil.extras.endingSeen = true;
+  player.isGameEnd = true;
+  ending.noteLoadedSave();
+  ending.yggEndingTick(0);
+  assert.equal(ending.yggEndingView.notice, false);
 });
 check("second ending after 25 trial completions", () => {
   globalThis.player = freshPlayer();
@@ -202,8 +224,8 @@ check("second ending after 25 trial completions", () => {
   assert.equal(ending.yggEndingView.second, false);
   player.yggdrasil.trials["trial-5"] = 5;
   ending.yggSecondEndingTick();
-  assert.equal(ending.yggEndingView.second, flagOn);
-  if (flagOn) {
+  assert.equal(ending.yggEndingView.second, true);
+  {
     assert.equal(player.yggdrasil.extras.secondEndingSeen, true, "marked seen when it starts (a reload does not replay it)");
     const t0 = ending.yggEndingView.startedAt;
     assert.equal(ending.secondEndingPhase(t0), "lines");
@@ -272,11 +294,11 @@ check("restore progress and replays", () => {
   player.records = { fullGameCompletions: 0 };
   setMilestones({});
   player.yggdrasil.trials = { "trial-1": 5, "trial-2": 5 };
-  assert.equal(ending.secondEndingProgress(), flagOn ? 10 / 25 : null);
+  assert.equal(ending.secondEndingProgress(), 10 / 25);
   assert.equal(ending.replaySecondEnding(), false, "no replay before it was seen");
   player.yggdrasil.extras.secondEndingSeen = true;
-  assert.equal(ending.secondEndingProgress(), flagOn ? 1 : null);
-  if (flagOn) {
+  assert.equal(ending.secondEndingProgress(), 1);
+  {
     assert.equal(ending.replaySecondEnding(), true);
     ending.finishSecondEnding();
     assert.equal(player.yggdrasil.extras.secondEndingSeen, true);
@@ -286,4 +308,4 @@ check("restore progress and replays", () => {
   }
 });
 
-console.log(`gate ${flagOn ? "on " : "off"}: ${checks} checks passed`);
+console.log(`${reviewLane ? "review lane" : "normal lane"}: ${checks} checks passed`);

@@ -11266,10 +11266,10 @@ index 0000000000000000000000000000000000000000..949e1577cca56ba82468869b925d0db0
 +</style>
 diff --git a/src/components/own-game/OwnGameShell.vue b/src/components/own-game/OwnGameShell.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..a9261798a45af653cd91efd5a80609f0f9d703c5
+index 0000000000000000000000000000000000000000..661530edb7d07c677afe827505345898c257e601
 --- /dev/null
 +++ b/src/components/own-game/OwnGameShell.vue
-@@ -0,0 +1,790 @@
+@@ -0,0 +1,799 @@
 +<script>
 +import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import OperationsPanel from "./OperationsPanel";
@@ -11351,7 +11351,9 @@ index 0000000000000000000000000000000000000000..a9261798a45af653cd91efd5a80609f0
 +    const initialTab = isYggdrasilReview ? "yggdrasil-world" : isDemoShopLane ? "store" : "operations";
 +    return {
 +      armKey: "", scopeKey: laneKey, icons: ICONS, gates: {}, review: isAtlasReview, ownerDevice: isOwnerDevice,
-+      yggdrasilAccess: isYggdrasilReview ? yggOpenPanels() : [],
++      // 이그드라실 menu: the review lane, or any lane once the first ending opened it (player.yggdrasil.unlocked).
++      yggdrasilOpen: isYggdrasilReview || player.yggdrasil?.unlocked === true,
++      yggdrasilAccess: isYggdrasilReview || player.yggdrasil?.unlocked === true ? yggOpenPanels() : [],
 +      yggBalance: 0,
 +      snapshotLane: isSnapshotLane, snapshots: [], snapshotStatus: "", story: STORY, storyIntro: false,
 +      // Reserved widths of the summary values (own-game.css: 12ch/15ch, 11ch/13ch at 360 px and below).
@@ -11368,7 +11370,7 @@ index 0000000000000000000000000000000000000000..a9261798a45af653cd91efd5a80609f0
 +  },
 +  computed: {
 +    tabs() {
-+      return visibleMenu({ ...this.gates, yggdrasilReview: isYggdrasilReview, yggdrasilPanels: this.yggdrasilAccess }, this.review);
++      return visibleMenu({ ...this.gates, yggdrasilReview: this.yggdrasilOpen, yggdrasilPanels: this.yggdrasilAccess }, this.review);
 +    },
 +    activeGroup() {
 +      return this.tabs.find(g => g.children.some(c => c.id === this.selectedSub)) || this.tabs[0];
@@ -11413,7 +11415,7 @@ index 0000000000000000000000000000000000000000..a9261798a45af653cd91efd5a80609f0
 +    sealActive() { return SEAL.includes(this.tab); },
 +    firstActive() { return FIRST.includes(this.tab); },
 +    finalActive() { return FINAL.includes(this.tab); },
-+    yggdrasilActive() { return isYggdrasilReview && this.activeGroup.id === "yggdrasil"; },
++    yggdrasilActive() { return this.yggdrasilOpen && this.activeGroup.id === "yggdrasil"; },
 +    scopeLabel() {
 +      if (isYggdrasilReview) return "이그드라실 시안 · 별도 저장";
 +      if (isDemoShopLane) return "시험 상점 · 별도 저장";
@@ -11759,7 +11761,8 @@ index 0000000000000000000000000000000000000000..a9261798a45af653cd91efd5a80609f0
 +        add("singularities","특이점",Currency.singularities.value);
 +      }
 +      if (Pelle.hasGalaxyGenerator) add("galaxy","생성 은하",GalaxyGenerator.galaxies);
-+      if (isYggdrasilReview || player.yggdrasil.unlocked) add("yg",`이그드라실 ${YGGDRASIL_CODES.world}`,player.yggdrasil.yg);
++      const yggOpen = isYggdrasilReview || player.yggdrasil.unlocked === true;
++      if (yggOpen) add("yg",`이그드라실 ${YGGDRASIL_CODES.world}`,player.yggdrasil.yg);
 +      const now = Date.now();
 +      const list = rawResources.map(([id, amount, label]) => {
 +        const capped = (id === "im" && Currency.imaginaryMachines.value >= MachineHandler.currentIMCap) ||
@@ -11789,6 +11792,12 @@ index 0000000000000000000000000000000000000000..a9261798a45af653cd91efd5a80609f0
 +        ...readEngineMenuGates(GameDatabase.tabs),
 +        store: isCompleteReview || isDemoShopLane || Cloud.isAvailable,
 +      };
++      if (yggOpen !== this.yggdrasilOpen) this.yggdrasilOpen = yggOpen;
++      if (yggOpen && !this.yggdrasilActive) {
++        // The panel list follows the opened panels also while another screen shows (the 이그드라실 screen reports it).
++        const access = yggOpenPanels();
++        if (access.join() !== this.yggdrasilAccess.join()) this.yggdrasilAccess = access;
++      }
 +      if (Object.keys(gates).some(key => gates[key] !== this.gates[key])) {
 +        this.gates = gates;
 +        if (!this.tabs.some(g => g.children.some(c => c.id === this.selectedSub))) this.selectPanel("operations");
@@ -17364,10 +17373,10 @@ index 0000000000000000000000000000000000000000..d82bb4e893c2a711fe0097100767c4d7
 +</style>
 diff --git a/src/components/own-game/UtilityPanels.vue b/src/components/own-game/UtilityPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..47dcae3e1861996eea608eb62fd098a395f94c99
+index 0000000000000000000000000000000000000000..f389f84ec00f095aad7c1771eb7de573528a3386
 --- /dev/null
 +++ b/src/components/own-game/UtilityPanels.vue
-@@ -0,0 +1,848 @@
+@@ -0,0 +1,865 @@
 +<script>
 +import * as ADNotations from "@antimatter-dimensions/notations";
 +import { DC } from "@/core/constants";
@@ -17385,7 +17394,6 @@ index 0000000000000000000000000000000000000000..47dcae3e1861996eea608eb62fd098a3
 +import { STORY } from "@/own-game/story.mjs";
 +import { startTierTracking } from "@/own-game/achievement-tiers-run.mjs";
 +import AchievementTierSheet from "./AchievementTierSheet";
-+import { yggLive } from "@/own-game/ygg/flag.mjs";
 +import { awayOptions } from "@/own-game/away-summary.mjs";
 +import { YGG_ACHIEVEMENTS, YGG_HELP } from "@/own-game/ygg/extras-data.mjs";
 +import { yggAchievementEarned } from "@/own-game/ygg/achievements.mjs";
@@ -17395,11 +17403,13 @@ index 0000000000000000000000000000000000000000..47dcae3e1861996eea608eb62fd098a3
 +import { glitchEnabled, setGlitchEnabled } from "@/own-game/ygg/placement.mjs";
 +import { firstEndingSeen, replayFirstEnding, replaySecondEnding, secondEndingSeen } from "@/own-game/ygg/ending.mjs";
 +
-+// Yggdrasil achievement rows 19-20 (live gate only): catalog items bound to extras.stats.achievements.
-+const YGG_CATALOG = yggLive ? YGG_ACHIEVEMENTS.map(a => ({
++// Yggdrasil achievement rows 19-21: catalog items bound to extras.stats.achievements, listed once yggdrasil is open
++// (before the ending the achievement list is the game's own, unchanged).
++const YGG_CATALOG = YGG_ACHIEVEMENTS.map(a => ({
 +  id: `ygg-${a.id}`, ygg: a.id, icon: "⬡", name: a.name, goal: a.reward ? `${a.goal} · 보상: ${a.reward}` : a.goal,
-+})) : [];
++}));
 +const NORMAL_MARKS = [...ACHIEVEMENTS, ...YGG_CATALOG];
++const normalMarks = () => (yggUnlocked() ? NORMAL_MARKS : ACHIEVEMENTS);
 +// Multiplier breakdown rows for the yggdrasil hooks (CORE's yggEffect folds every registered source).
 +const YGG_FACTORS = [
 +  ["yg", "YG 획득"], ["panelResources", "패널 자원 획득"], ["antimatter", "연산기 생산"], ["remnants", "잔해 획득"],
@@ -17579,10 +17589,10 @@ index 0000000000000000000000000000000000000000..47dcae3e1861996eea608eb62fd098a3
 +    page() {
 +      return this.subpanel || this.internal[this.panel] || this.available[0]?.[0] || "";
 +    },
-+    list() { return this.page === "secret" ? SECRETS : NORMAL_MARKS; },
++    list() { return this.page === "secret" ? SECRETS : this.yggOpen ? NORMAL_MARKS : ACHIEVEMENTS; },
 +    won() { return this.list.filter(this.isEarned).length; },
 +    selectedMark() { return this.list.find(item => item.id === this.selectedMarkId); },
-+    yggHelpShown() { return yggLive || this.yggOpen; },
++    yggHelpShown() { return this.yggOpen; },
 +    breakdownName() { return BREAKDOWN_TARGETS.find(([id]) => id === this.sectionMetric)?.[1] || "파괴력 출력"; },
 +  },
 +  watch: {
@@ -17599,7 +17609,7 @@ index 0000000000000000000000000000000000000000..47dcae3e1861996eea608eb62fd098a3
 +    document.addEventListener("visibilitychange", this.onVisibility);
 +    window.addEventListener("pagehide", this.writeNow);
 +    // Achievement tiers: own 0.7 s timer, outside the game loop; tier 1 of shell achievements = flags.earned.
-+    this.stopTiers = startTierTracking(() => ({ items: [...NORMAL_MARKS, ...SECRETS], earned: this.flags.earned }));
++    this.stopTiers = startTierTracking(() => ({ items: [...normalMarks(), ...SECRETS], earned: this.flags.earned }));
 +  },
 +  beforeDestroy() {
 +    this.stopTiers?.();
@@ -17687,6 +17697,7 @@ index 0000000000000000000000000000000000000000..47dcae3e1861996eea608eb62fd098a3
 +      const speed = getGameSpeedupForDisplay();
 +      const earned = observed({ run, rate }, this).filter(id => !this.flags.earned.includes(id));
 +      if (this.panel === "achievements") {
++        this.yggOpen = yggUnlocked();
 +        this.nativeAchieved = [...NORMAL_MARKS, ...SECRETS].filter(item => (item.ygg && yggAchievementEarned(item.ygg)) ||
 +          (item.native && (item.secret ? SecretAchievement(item.native).isUnlocked : Achievement(item.native).isUnlocked)))
 +          .map(item => item.id);
@@ -17851,6 +17862,12 @@ index 0000000000000000000000000000000000000000..47dcae3e1861996eea608eb62fd098a3
 +    },
 +    replayFirst() { replayFirstEnding(); },
 +    replaySecond() { replaySecondEnding(); },
++    // The engine's post-ending new game (NG.startNewGame), offered at SHOW_NEW_GAME by the engine; after the first ending
++    // hands over to 이그드라실 it stays here.
++    startNewGame() {
++      this.$refs.newGame.close();
++      NG.startNewGame();
++    },
 +    isEarned(item) { return this.flags.earned.includes(item.id) || this.nativeAchieved.includes(item.id); },
 +    selectMark(item) {
 +      this.selectedMarkId = item.id;
@@ -17988,7 +18005,16 @@ index 0000000000000000000000000000000000000000..47dcae3e1861996eea608eb62fd098a3
 +        <div v-if="yggStat && (endingsSeen[0] || endingsSeen[1])" class="utils-endings" aria-label="엔딩 다시 보기">
 +          <button v-if="endingsSeen[0]" type="button" @click="replayFirst">첫 엔딩 다시 보기</button>
 +          <button v-if="endingsSeen[1]" type="button" @click="replaySecond">두 번째 엔딩 다시 보기</button>
++          <button v-if="endingsSeen[0]" type="button" @click="$refs.newGame.showModal()">처음부터 다시 시작</button>
 +        </div>
++        <dialog ref="newGame" class="yg-reset utils-new-game" aria-label="처음부터 다시 시작">
++          <h3>처음부터 다시 시작</h3>
++          <p>엔딩 화면의 "처음부터 다시"와 같습니다. 지금 게임은 이그드라실까지 모두 끝나고 새 게임이 시작됩니다. 엔딩을 본 횟수, 설정, 외형은 남습니다. 되돌릴 수 없습니다.</p>
++          <div>
++            <button type="button" class="ygg-control" autofocus @click="$refs.newGame.close()">취소</button>
++            <button type="button" class="ygg-control" @click="startNewGame">새 게임 시작</button>
++          </div>
++        </dialog>
 +      </template>
 +      <template v-if="page === 'challenges'">
 +        <h2 class="own-sr">도전 기록</h2>
@@ -19749,7 +19775,7 @@ index 0000000000000000000000000000000000000000..f07b07b9ba094371fab6cc59ca6c9013
 +</style>
 diff --git a/src/components/own-game/YggdrasilEnding.vue b/src/components/own-game/YggdrasilEnding.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..8e166679ef79825caa3c07f5b941b638cf176c96
+index 0000000000000000000000000000000000000000..6eeb1cb67e7ef1a521dd990cbe48c289b1d5c0d5
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilEnding.vue
 @@ -0,0 +1,69 @@
@@ -19757,7 +19783,7 @@ index 0000000000000000000000000000000000000000..8e166679ef79825caa3c07f5b941b638
 +import { YGG_FIRST_OPEN_TEXT } from "@/own-game/ygg/extras-data.mjs";
 +import { yggEndingView } from "@/own-game/ygg/ending.mjs";
 +
-+// The yggdrasil opening notice (after the first ending). Mounted only with the live gate on (flag.mjs). A fixed
++// The yggdrasil opening notice (after the first ending). Mounted in every lane (flag.mjs). A fixed
 +// overlay: it never moves the page under it. The second ending is drawn by OwnEndSequence.vue.
 +export default {
 +  name: "YggdrasilEnding",
@@ -41181,10 +41207,10 @@ index 3e6ba5f01c42c3e91006c5f3f369ccb69d8bdb0b..34d236b022ebdb927605c5ca85924e70
      "automator data": "EndOfAutomatorData",
      "glyph filter": "EndOfGlyphFilter",
 diff --git a/src/core/storage/storage.js b/src/core/storage/storage.js
-index c2a32a946c6ff5af8705940ca46f897230905082..5c140e542a140d0b231592e78fe0e5f65d743909 100644
+index c2a32a946c6ff5af8705940ca46f897230905082..c43e69bf83e9f9bc7645ae71c59e741889c40a76 100644
 --- a/src/core/storage/storage.js
 +++ b/src/core/storage/storage.js
-@@ -1,10 +1,17 @@
+@@ -1,10 +1,18 @@
  import * as ADNotations from "@antimatter-dimensions/notations";
  
 +import { repairAtlasMemory } from "@/own-game/atlas-memory-health.mjs";
@@ -41199,10 +41225,11 @@ index c2a32a946c6ff5af8705940ca46f897230905082..5c140e542a140d0b231592e78fe0e5f6
  import { deepmergeAll } from "@/utility/deepmerge";
 +import { normalizeYggCore } from "@/own-game/ygg/core-state.mjs";
 +import { migrateYggResearch } from "@/own-game/ygg/research-state.mjs";
++import { noteLoadedSave } from "@/own-game/ygg/ending.mjs";
  
  export const BACKUP_SLOT_TYPE = {
    ONLINE: 0,
-@@ -89,19 +96,38 @@ export const GameStorage = {
+@@ -89,19 +97,38 @@ export const GameStorage = {
    },
  
    get localStorageKey() {
@@ -41245,7 +41272,7 @@ index c2a32a946c6ff5af8705940ca46f897230905082..5c140e542a140d0b231592e78fe0e5f6
      const root = GameSaveSerializer.deserialize(save);
  
      this.loadRoot(root);
-@@ -132,7 +158,7 @@ export const GameStorage = {
+@@ -132,7 +159,7 @@ export const GameStorage = {
  
      this.saves = root.saves;
      this.currentSlot = root.current;
@@ -41254,7 +41281,7 @@ index c2a32a946c6ff5af8705940ca46f897230905082..5c140e542a140d0b231592e78fe0e5f6
      this.loadBackupTimes();
      this.backupOfflineSlots();
    },
-@@ -259,7 +285,7 @@ export const GameStorage = {
+@@ -259,7 +286,7 @@ export const GameStorage = {
        current: this.currentSlot,
        saves: this.saves
      };
@@ -41263,7 +41290,7 @@ index c2a32a946c6ff5af8705940ca46f897230905082..5c140e542a140d0b231592e78fe0e5f6
      if (!silent) GameUI.notify.info("Game saved");
    },
  
-@@ -423,13 +449,29 @@ export const GameStorage = {
+@@ -423,13 +450,29 @@ export const GameStorage = {
    loadPlayerObject(playerObject) {
      this.saved = 0;
  
@@ -41294,7 +41321,7 @@ index c2a32a946c6ff5af8705940ca46f897230905082..5c140e542a140d0b231592e78fe0e5f6
        player.records.gameCreatedTime = Date.now();
        player.lastUpdate = Date.now();
        if (DEV) {
-@@ -460,6 +502,14 @@ export const GameStorage = {
+@@ -460,6 +503,14 @@ export const GameStorage = {
        // which themselves must happen after the deepmerge
        player = migrations.patchPostReality(player);
      }
@@ -41309,7 +41336,12 @@ index c2a32a946c6ff5af8705940ca46f897230905082..5c140e542a140d0b231592e78fe0e5f6
  
      this.saves[this.currentSlot] = player;
      this.lastUpdateOnLoad = player.lastUpdate;
-@@ -482,6 +532,35 @@ export const GameStorage = {
+@@ -479,9 +530,40 @@ export const GameStorage = {
+     V.updateTotalRunUnlocks();
+     Enslaved.boostReality = false;
+     GameEnd.additionalEnd = 0;
++    // A save that reached the first ending before 이그드라실 went live opens it on its first tick (ending.mjs).
++    noteLoadedSave();
      Theme.set(Theme.currentName());
      Glyphs.unseen = [];
      Glyphs.unequipped = [];
@@ -44625,7 +44657,7 @@ index 0000000000000000000000000000000000000000..b84e50d9896714796434e0214a90baf5
 +}
 diff --git a/src/own-game/resource-summary.mjs b/src/own-game/resource-summary.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..1f340bd3b4c6223f5823c4dc4cb3f82e53121ccd
+index 0000000000000000000000000000000000000000..98dc7598259c88ef156641529cfc5789af22c505
 --- /dev/null
 +++ b/src/own-game/resource-summary.mjs
 @@ -0,0 +1,27 @@
@@ -44638,7 +44670,7 @@ index 0000000000000000000000000000000000000000..1f340bd3b4c6223f5823c4dc4cb3f82e
 +    .map(row => (im && row.id === "rm" ? { ...row, imag: im.value } : row));
 +  const byId = new Map(merged.map(row => [row.id, row]));
 +  const order = byId.has("shards") ? ["shards", "ep", "ex"] : ["ex", "ep", "rm"];
-+  // 이그드라실 YG (only in the ?review=yggdrasil preview) joins the main rows as the newest layer.
++  // 이그드라실 YG (once the first ending opened it, or in the ?review=yggdrasil preview) joins the main rows as the newest layer.
 +  const primary = [...order, "yg"].map(id => byId.get(id)).filter(Boolean);
 +  const primaryIds = new Set(primary.map(row => row.id));
 +  return { primary, extra: merged.filter(row => !primaryIds.has(row.id)) };
@@ -49314,15 +49346,15 @@ index 0000000000000000000000000000000000000000..0735a7b0daf1028cb734180090c0b8a9
 +}
 diff --git a/src/own-game/ygg/ending.mjs b/src/own-game/ygg/ending.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..a449d4b9000a93ceba3c4a37ea75c972c70c8ada
+index 0000000000000000000000000000000000000000..725da613a5cb7078036ea550eb151a838232f6cf
 --- /dev/null
 +++ b/src/own-game/ygg/ending.mjs
-@@ -0,0 +1,138 @@
+@@ -0,0 +1,154 @@
 +// The two endings. First ending: the first time antimatter reaches e9e15 in Armageddon the engine's ending plays
 +// (game-end.js; the shell draws it with end-sequence.mjs / OwnEndSequence.vue: tab names, hiding, fade, credits).
-+// With the live gate on (flag.mjs), where the engine would offer a new game (SHOW_NEW_GAME), yggdrasil opens instead:
-+// player.yggdrasil.unlocked = true (CORE's key), extras.endingSeen = true, and a short Korean notice shows. With the
-+// gate off nothing here acts and the save ends exactly as in the engine.
++// Where the engine would offer a new game (SHOW_NEW_GAME), yggdrasil opens instead (live since 2026-12-21, flag.mjs):
++// player.yggdrasil.unlocked = true (CORE's key), extras.endingSeen = true, and a short Korean notice shows. The
++// engine's new game stays on the statistics screen (UtilityPanels "처음부터 다시 시작").
 +// Second ending: after all 25 trial completions "세계를 다시 심은 자" plays once (story lines, credits, title with the
 +// stats, then 계속하기 / 처음부터 다시). Both can be watched again from the statistics screen (replays change nothing).
 +import { trialCompletions, yggUnlocked } from "./progress.mjs";
@@ -49364,8 +49396,24 @@ index 0000000000000000000000000000000000000000..a449d4b9000a93ceba3c4a37ea75c972
 +  for (const fn of openHandlers) fn();
 +}
 +
++// A save that already reached the ending (player.isGameEnd; the engine stops saving at SAVE_DISABLED, so an ended
++// save is one saved in the ending, also one finished before 이그드라실 went live) is handed over at once on its first
++// game tick instead of replaying the sequence. Before the ending (isGameEnd false) nothing changes.
++let endedSaveLoaded = false;
++export function noteLoadedSave() {
++  endedSaveLoaded = yggLive && player.isGameEnd === true && player.yggdrasil?.unlocked !== true &&
++    extras()?.endingSeen !== true;
++}
++
 +// Called at the end of GameEnd.gameLoop.
 +export function yggEndingTick(endState) {
++  if (endedSaveLoaded) {
++    endedSaveLoaded = false;
++    if (!player.yggdrasil?.unlocked) {
++      openYggdrasil();
++      return;
++    }
++  }
 +  if (!yggLive || yggEndingDone() || !player.isGameEnd) return;
 +  if (endState >= YGG_OPEN_AT_END_STATE) openYggdrasil();
 +}
@@ -49695,26 +49743,15 @@ index 0000000000000000000000000000000000000000..7a136da8ffbb2dbdf039b6b029c23a20
 +export { finishSecondEnding };
 diff --git a/src/own-game/ygg/flag.mjs b/src/own-game/ygg/flag.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..7298273a027f118ddf62eb37d5baf4fdd339b82a
+index 0000000000000000000000000000000000000000..512531c189e54d49ec758e1cede23d42c2b6db33
 --- /dev/null
 +++ b/src/own-game/ygg/flag.mjs
-@@ -0,0 +1,16 @@
-+// Live gate for the post-ending system. Until the owner approves going live, the ending flow and the new
-+// achievement rows run only in the ?review=yggdrasil lane or with the owner-device dev setting
-+// (localStorage "infinite-simulation:yggdrasil-live" = "1"). With the gate off, saves end exactly as before.
-+import { isOwnerDevice, isYggdrasilReview } from "@/continuation";
-+
-+export const YGG_DEV_KEY = "infinite-simulation:yggdrasil-live";
-+
-+function devSetting() {
-+  try {
-+    return isOwnerDevice && window.localStorage.getItem(YGG_DEV_KEY) === "1";
-+  } catch {
-+    return false;
-+  }
-+}
-+
-+export const yggLive = isYggdrasilReview || devSetting();
+@@ -0,0 +1,5 @@
++// Live gate for the post-ending system. The owner approved going live (2026-12-21): the first ending hands over to
++// 이그드라실 in every lane, and everything after it (menu, tabs, achievement rows, help) shows once
++// player.yggdrasil.unlocked is set. Before the ending nothing here changes the game. The ?review=yggdrasil lane stays
++// as a separate save with its review-only tools.
++export const yggLive = true;
 diff --git a/src/own-game/ygg/hooks.mjs b/src/own-game/ygg/hooks.mjs
 new file mode 100644
 index 0000000000000000000000000000000000000000..abc1081da87fb0d0f476c1c9e2273d66fcbc7c29
