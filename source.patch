@@ -10839,10 +10839,10 @@ index 0000000000000000000000000000000000000000..975286b11f3c7fee6dce120dc4af27e1
 +</style>
 diff --git a/src/components/own-game/OwnGameShell.vue b/src/components/own-game/OwnGameShell.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..f773dfd4be565fefae5208ea8d3858ec0a0a7ec1
+index 0000000000000000000000000000000000000000..8064b4d134f289d4291422502db91f39c7ec2b77
 --- /dev/null
 +++ b/src/components/own-game/OwnGameShell.vue
-@@ -0,0 +1,766 @@
+@@ -0,0 +1,769 @@
 +<script>
 +import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import OperationsPanel from "./OperationsPanel";
@@ -10860,7 +10860,8 @@ index 0000000000000000000000000000000000000000..f773dfd4be565fefae5208ea8d3858ec
 +import InstallGame from "./InstallGame";
 +import StageProgress from "./StageProgress";
 +import YggdrasilReview from "./YggdrasilReview";
-+import { YGGDRASIL_SECTIONS } from "@/own-game/yggdrasil-mock.mjs";
++import { YGGDRASIL_CODES, YGGDRASIL_SECTIONS } from "@/own-game/yggdrasil-mock.mjs";
++import { readYggdrasilBalance } from "@/own-game/yggdrasil-state.mjs";
 +import { beginProcessReality, getRealityProps, isInCelestialReality } from "@/core/reality";
 +import { getTachyonGain } from "@/core/dilation";
 +import { DC } from "@/core/constants";
@@ -10917,6 +10918,7 @@ index 0000000000000000000000000000000000000000..f773dfd4be565fefae5208ea8d3858ec
 +    return {
 +      armKey: "", scopeKey: laneKey, icons: ICONS, gates: {}, review: isAtlasReview, ownerDevice: isOwnerDevice,
 +      yggdrasilAccess: YGGDRASIL_SECTIONS.filter(section => section.open).map(section => section.id),
++      yggBalance: isYggdrasilReview ? readYggdrasilBalance() : 0,
 +      snapshotLane: isSnapshotLane, snapshots: [], snapshotStatus: "", story: STORY, storyIntro: false,
 +      // Reserved widths of the summary values (own-game.css: 12ch/15ch, 11ch/13ch at 360 px and below).
 +      summaryStacked: false,
@@ -11322,15 +11324,15 @@ index 0000000000000000000000000000000000000000..f773dfd4be565fefae5208ea8d3858ec
 +        add("singularities","특이점",Currency.singularities.value);
 +      }
 +      if (Pelle.hasGalaxyGenerator) add("galaxy","생성 은하",GalaxyGenerator.galaxies);
++      if (isYggdrasilReview) add("yg",`이그드라실 ${YGGDRASIL_CODES.world}`,new Decimal(this.yggBalance));
 +      const now = Date.now();
 +      const list = rawResources.map(([id, amount, label]) => {
 +        const capped = (id === "im" && Currency.imaginaryMachines.value >= MachineHandler.currentIMCap) ||
 +          (id === "rm" && Currency.realityMachines.value.gte(MachineHandler.hardcapRM)) ||
-+          (id === "darkMatter" && Currency.darkMatter.value.gte(Number.MAX_VALUE)) ||
-+          ((id === "signal" || id === "archive") && amount >= Number.MAX_SAFE_INTEGER);
++          (id === "darkMatter" && Currency.darkMatter.value.gte(Number.MAX_VALUE));
 +        let output = capped ? 0 : productionMeter.read(id, now);
 +        // These clocks can emit in batches longer than a readout window; their nominal rates remain defined.
-+        if (!capped && !Decimal.gt(output, 0) && ["darkMatter", "darkEnergy", "signal", "archive"].includes(id))
++        if (!capped && !Decimal.gt(output, 0) && ["darkMatter", "darkEnergy"].includes(id))
 +          output = this.resourceProduction(id);
 +        // Some currencies change outside the passive formulas (autobuyer purchases, generators, spending), so the
 +        // observed change over the last seconds is used when the formula reads 0 or clearly undercounts.
@@ -11490,7 +11492,7 @@ index 0000000000000000000000000000000000000000..f773dfd4be565fefae5208ea8d3858ec
 +      <button v-else type="button" class="own-help" aria-label="진행 방법" @click="selectPanel('help')">?</button>
 +    </header>
 +
-+    <section v-if="!yggdrasilActive" class="own-resources" aria-label="해금된 자원">
++    <section class="own-resources" aria-label="해금된 자원">
 +      <div v-if="prestigeTiles.length" class="own-prestige-tiles" aria-label="초기화 보상">
 +        <!-- Keyed by slot so a tile that changes kind (transcend <-> distortion) updates in place, never remounts. -->
 +        <button v-for="(tile, slot) in prestigeTiles" :key="'tile-' + slot" type="button" :data-prestige="tile.id"
@@ -11562,7 +11564,8 @@ index 0000000000000000000000000000000000000000..f773dfd4be565fefae5208ea8d3858ec
 +      <p v-if="offline && !yggdrasilActive" class="own-status">오프라인 계산 중…</p>
 +      <p v-if="hasSaveError && !yggdrasilActive" class="own-status" role="status">브라우저에 진행 상태를 저장할 수 없습니다.</p>
 +
-+      <YggdrasilReview v-if="yggdrasilActive" ref="yggdrasil" :panel="tab" @access="yggdrasilAccess = $event" />
++      <YggdrasilReview v-if="yggdrasilActive" ref="yggdrasil" :panel="tab" @access="yggdrasilAccess = $event"
++                       @balance="yggBalance = $event" />
 +      <OperationsPanel ref="operators" :mode="yggdrasilActive ? 'dock' : tab === 'boundary-operations' ? 'boundary' : 'basic'"
 +                       :yggdrasil-reset="yggdrasilActive" @yggdrasil-reset="$refs.yggdrasil.showReset()"
 +                       :class="{ 'ops-dock-only': tab !== 'operations' && tab !== 'boundary-operations' }" />
@@ -17975,7 +17978,7 @@ index 0000000000000000000000000000000000000000..4a259fa50e17dd8fd31c92141434e6cd
 +</style>
 diff --git a/src/components/own-game/YggdrasilPanel.vue b/src/components/own-game/YggdrasilPanel.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..7cb370510e0e953c5578729947f55f8af1718b1e
+index 0000000000000000000000000000000000000000..c768a62b01a3c4d847cbd51fa3977f850466b79f
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilPanel.vue
 @@ -0,0 +1,386 @@
@@ -18217,7 +18220,7 @@ index 0000000000000000000000000000000000000000..7cb370510e0e953c5578729947f55f8a
 +.yg-panel h4 { color:#e4dfe6; font-size:12px; line-height:1.22; }
 +.yg-panel-head { display:grid; justify-items:center; gap:3px; color:#d7d1d7; }
 +.yg-panel-head p { font-size:13px; }
-+.yg-panel-head p strong { display:inline-block; min-width:5.5ch; color:var(--section-accent); font-size:clamp(19px,5.25vw,25px); }
++.yg-panel-head p strong { display:inline-block; min-width:12ch; font-variant-numeric:tabular-nums; text-align:center; /* fits 9,999,999.99: a digit-count change never moves the label */ color:var(--section-accent); font-size:clamp(19px,5.25vw,25px); }
 +.yg-panel-head small { display:inline-block; min-width:8ch; color:#d3cbd6; font-size:11px; text-align:left; }
 +.yg-panel-head b { color:var(--section-accent); }
 +.yg-disclosure { width:min(100%,315px); color:#e6dfe8; border:1px solid var(--section-accent); border-radius:4px; background:var(--control); }
@@ -18668,19 +18671,18 @@ index 0000000000000000000000000000000000000000..ac6a34d9648607804aa5cd111e4b8a2d
 +</style>
 diff --git a/src/components/own-game/YggdrasilReview.vue b/src/components/own-game/YggdrasilReview.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..470f578cb31cfeae4b6941cff301b681aec18715
+index 0000000000000000000000000000000000000000..9644f8f4358b2de71e99248ed63d19ad526a12a3
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilReview.vue
-@@ -0,0 +1,206 @@
+@@ -0,0 +1,188 @@
 +<script>
 +import { YGGDRASIL_CIRCUIT, YGGDRASIL_CODES, YGGDRASIL_DEVICE, YGGDRASIL_RESEARCH, YGGDRASIL_SECTIONS } from "@/own-game/yggdrasil-mock.mjs";
-+import { advanceYggdrasil, createYggdrasilState, isYggdrasilOpen, previewRate, upgradeQuote,
-+  yggBalance, yggdrasilGain, yggNumber } from "@/own-game/yggdrasil-state.mjs";
++import { YGGDRASIL_STORAGE_KEY as storageKey, advanceYggdrasil, createYggdrasilState, isYggdrasilOpen, upgradeQuote,
++  yggdrasilGain, yggNumber } from "@/own-game/yggdrasil-state.mjs";
 +import YggdrasilCircuit from "./YggdrasilCircuit";
 +import YggdrasilPanel from "./YggdrasilPanel";
 +import YggdrasilResearch from "./YggdrasilResearch";
 +
-+const storageKey = "infinite-simulation:yggdrasil-review:v1";
 +const researchIds = new Set(YGGDRASIL_RESEARCH.nodes.map(node => node.id));
 +const circuitTypes = new Set(YGGDRASIL_CIRCUIT.categories.flatMap(category => category.blocks.map(type => type.id)));
 +
@@ -18728,6 +18730,10 @@ index 0000000000000000000000000000000000000000..470f578cb31cfeae4b6941cff301b681
 +    section() { return this.sections.find(section => `yggdrasil-${section.id}` === this.panel); },
 +    gain() { return yggdrasilGain(this.preview.play); },
 +  },
++  watch: {
++    // The shell's global summary shows YG on every tab.
++    "preview.play.balances.world": { handler(value) { this.$emit("balance", value); }, immediate: true },
++  },
 +  mounted() {
 +    this.emitAccess();
 +    this.timer = window.setInterval(() => advanceYggdrasil(this.preview.play, 1, this.purchase), 1000);
@@ -18740,8 +18746,6 @@ index 0000000000000000000000000000000000000000..470f578cb31cfeae4b6941cff301b681
 +  },
 +  methods: {
 +    fmt: yggNumber,
-+    balanceText(resource) { return yggBalance(this.preview.play.balances[resource.id], Boolean(resource.rate)); },
-+    rate(section) { return previewRate(section, this.preview.play); },
 +    emitAccess() { this.$emit("access", this.openIds); },
 +    store(key, value) {
 +      this.preview[key] = value;
@@ -18818,14 +18822,6 @@ index 0000000000000000000000000000000000000000..470f578cb31cfeae4b6941cff301b681
 +
 +<template>
 +  <section class="ygg-review" aria-label="이그드라실 시안">
-+    <dl class="yg-wallet" aria-label="이그드라실 자원">
-+      <div v-for="resource in sections" :key="resource.id" :data-resource="resource.id" :data-rate="resource.rate ? 'true' : null"
-+           :style="{ '--resource-color': resource.color }">
-+        <dt>{{ resource.resource }} {{ resource.code }}</dt>
-+        <dd>{{ balanceText(resource) }}</dd>
-+        <dd v-if="resource.rate" class="yg-rate">+{{ fmt(rate(resource)) }}/초</dd>
-+      </div>
-+    </dl>
 +    <YggdrasilResearch v-if="panel === 'yggdrasil-research'" :owned="preview.owned" @change="store('owned', $event)" />
 +    <YggdrasilCircuit v-else-if="panel === 'yggdrasil-circuit'" :owned="preview.owned" :circuit="preview.circuit" @change="store('circuit', $event)" />
 +    <YggdrasilPanel v-else-if="section" :key="section.id" :section="section" :play="preview.play" :open-ids="openIds"
@@ -18861,17 +18857,6 @@ index 0000000000000000000000000000000000000000..470f578cb31cfeae4b6941cff301b681
 +.ygg-review .ygg-feedback { min-height:18px; margin:0; color:#caaff0; font-size:11px; line-height:1.4; }
 +.own-shell[data-menu="yggdrasil"] .own-main { padding-bottom:calc(var(--own-nav-height) + 75px); }
 +.own-shell[data-menu="yggdrasil"] .ops .ops-quick .ops-yggdrasil-reset { color:#c5f3e3; border:1px solid #4b826f; font-size:10px; }
-+.ygg-review .yg-wallet { display:grid; grid-template-columns:minmax(0,1fr); gap:0;
-+  margin:0 0 6px; padding:4px 3px; border-block:1px solid #37333c; }
-+/* One row per resource, as the summary grid: name right-aligned | value | /초, the same fixed columns on every row,
-+   so a value that grows every second never moves its neighbours and the longer names never get cut. */
-+.yg-wallet div { min-width:0; display:grid; grid-template-columns:minmax(0,1fr) 10ch minmax(0,1fr); align-items:baseline;
-+  column-gap:6px; height:19px; line-height:19px; font-size:12px; }
-+.yg-wallet :is(dt,dd) { margin:0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-+.yg-wallet dt { font-size:11px; color:#d1cbd4; text-align:right; }
-+.yg-wallet dd { text-align:left; }
-+.yg-wallet dd:not(.yg-rate) { color:var(--resource-color); font-size:12px; font-weight:750; }
-+.yg-wallet .yg-rate { color:#bbb4be; font-size:9px; }
 +.yg-reset { width:min(325px,calc(100% - 20px)); padding:12px; color:#ece6ed; background:#1d1b20;
 +  border:1px solid #4fd1a5; border-radius:5px; text-align:center; }
 +.yg-reset::backdrop { background:rgb(0 0 0 / 67%); }
@@ -40956,10 +40941,10 @@ index 0000000000000000000000000000000000000000..b84e50d9896714796434e0214a90baf5
 +}
 diff --git a/src/own-game/resource-summary.mjs b/src/own-game/resource-summary.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..2dea1c5065f69bc076e47b22e96f6a1f3de371e1
+index 0000000000000000000000000000000000000000..1f340bd3b4c6223f5823c4dc4cb3f82e53121ccd
 --- /dev/null
 +++ b/src/own-game/resource-summary.mjs
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,27 @@
 +// The base currency remains the headline. Keep at most three additional balances at a glance.
 +// Imaginary machines are shown inside the reality machine row as "<RM> + <iM>i", as the engine's header does
 +// (owner, 2026-12-21), so they get no row of their own here (panels that show iM still read the "im" row).
@@ -40969,7 +40954,8 @@ index 0000000000000000000000000000000000000000..2dea1c5065f69bc076e47b22e96f6a1f
 +    .map(row => (im && row.id === "rm" ? { ...row, imag: im.value } : row));
 +  const byId = new Map(merged.map(row => [row.id, row]));
 +  const order = byId.has("shards") ? ["shards", "ep", "ex"] : ["ex", "ep", "rm"];
-+  const primary = order.map(id => byId.get(id)).filter(Boolean);
++  // 이그드라실 YG (only in the ?review=yggdrasil preview) joins the main rows as the newest layer.
++  const primary = [...order, "yg"].map(id => byId.get(id)).filter(Boolean);
 +  const primaryIds = new Set(primary.map(row => row.id));
 +  return { primary, extra: merged.filter(row => !primaryIds.has(row.id)) };
 +}
@@ -41935,10 +41921,10 @@ index 0000000000000000000000000000000000000000..b85504ccf87338f951c31fff99fc3ea0
 +};
 diff --git a/src/own-game/yggdrasil-state.mjs b/src/own-game/yggdrasil-state.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..2da1039425519b935f3018532c77d381fbef9203
+index 0000000000000000000000000000000000000000..4a8e58a728f420302e4341c09793dfba23974a4d
 --- /dev/null
 +++ b/src/own-game/yggdrasil-state.mjs
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,93 @@
 +import { YGGDRASIL_DEVICE, YGGDRASIL_SECTIONS, YGGDRASIL_SEED } from "./yggdrasil-mock.mjs";
 +
 +// Fixed decimals: a growing balance keeps its width from tick to tick (no layout shift every second).
@@ -41951,6 +41937,17 @@ index 0000000000000000000000000000000000000000..2da1039425519b935f3018532c77d381
 +// A balance that grows every second always keeps two decimals (a whole number in between would change its width).
 +export function yggBalance(value, growing) {
 +  return growing && Math.abs(value) < 1e7 ? fixed.format(value) : yggNumber(value);
++}
++
++export const YGGDRASIL_STORAGE_KEY = "infinite-simulation:yggdrasil-review:v1";
++// The global summary shows only the main currency, 이그드라실 YG (as AD shows a celestial's own resource only in its tab).
++export function readYggdrasilBalance(storage = window.localStorage) {
++  try {
++    const saved = JSON.parse(storage.getItem(YGGDRASIL_STORAGE_KEY));
++    const value = saved?.play?.balances?.world;
++    if (Number.isFinite(value)) return value;
++  } catch { /* storage blocked: fall back to the preview seed */ }
++  return YGGDRASIL_SEED.balances.world;
 +}
 +
 +export function formatYggTime(seconds) {
