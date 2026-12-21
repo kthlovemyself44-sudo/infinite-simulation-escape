@@ -215,3 +215,9 @@ git -C engine diff --cached --binary --full-index --output=../source.patch
 - 이그드라실 행(`own-game/ygg/away.mjs`, `player.yggdrasil.unlocked`일 때만, 완주 횟수로 열리지 않음): YG, 열린 패널의 CN·GM·RX·RU·MD, AT(보유), 이그드라실 초기화 횟수(`loops`), Armageddon 횟수, 시련 완료 수. 잔해(`remnants`) 행은 엔진식 행으로 추가(Pelle 중).
 - Armageddon 횟수: 이그드라실이 열린 동안 보상 있는 Armageddon마다 `player.yggdrasil.extras.stats.armageddons`(extras.mjs). 첫 Armageddon 때 처음 쓰고 불러올 때 있으면 유지하므로, 새 키가 기본값에 없어 예전 저장과 player 해시가 그대로다(bignum-golden 통과).
 - 옵션: `player.options.awayProgress`, 저장에 없는 키는 켜짐으로 읽고 바꿀 때만 쓴다. 설정 > 플레이 "오프라인 요약 항목"(접힘)에 해금된 항목만 체크박스로.
+
+## 생산 연쇄 화면 (브랜치 ygg-gen-ui, 2026-12-22)
+- Cinis·Germen·Radix 패널 머리 바로 아래 "생산 연쇄"(`YggdrasilGenerators.vue`): 1단이 패널 자원(CN/GM/RX), 2단이 1단, 3단이 2단을 만든다. 줄은 기본 연산 연산 줄과 같은 모양(이름·배율 | 보유량·/초 | 가격과 "N개 · 코드"), 줄이나 단추를 누르면 다음 10개까지(모자라면 1개), 줄 아래 막대가 다음 10개까지, 머리의 "최대"는 `buyMaxAllGenerators`, 자동 구매가 있는 단계만 "자동" 체크. 살 수 있음 표시는 `createSteady`(진짜 누름 뒤 바로 회색, 측정 1 ms). 숫자는 모두 `ygg/format.mjs`. `unlocked`가 false면 칸이 없다.
+- API는 `ygg/generators.mjs`(`GENERATOR_PANELS`, `generatorView`, `buyGenerator(panel, tier, "one"|"ten"|"max")`, `buyMaxAllGenerators`, `generatorAutobuyer`, `setGeneratorAutobuyer`). 이 브랜치의 파일은 화면 시험용 가짜 모듈(`// STUB`)이고 병합 때 코어 쪽 모듈로 바뀐다. 자동 구매 값은 null(없음), 참/거짓, `{ unlocked, on }`을 모두 읽는다.
+- 도움말 "이그드라실: 생산 연쇄"(`ygg/generator-guide.mjs`, help-ko·h2p에 펼침, 칸의 "?"도 같은 글). 바뀔 수 있는 수치는 넣지 않았다.
+- 뿌리 회로 칩 줄: "전력 사용/공급"은 스크롤되는 칩 옆 고정 열(두 줄, 오른쪽 정렬)로 옮겨 360 px에서 넘치지 않는다. 전력 값이 있는 동안 열 자리를 늘 차지하고 보기 전환은 visibility만 바꿔 레이아웃 이동 0.

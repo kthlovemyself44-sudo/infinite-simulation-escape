@@ -6797,12 +6797,13 @@ index 488b2afacf09ad0cc124e03c257951b6c0fdac25..145fbc8493058876fce173c335d6a0d9
  </template>
 diff --git a/src/components/modals/help-ko.js b/src/components/modals/help-ko.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..a88922507220cbb1585b082fcacadfb7fc5f51fa
+index 0000000000000000000000000000000000000000..dcb3df33b3e2af3a54751df639ed12b89727a7a6
 --- /dev/null
 +++ b/src/components/modals/help-ko.js
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,56 @@
 +// Localized help is display-only: original entry names remain lookup and navigation keys.
 +import { CIRCUIT_HELP_KO } from "@/own-game/ygg/circuit-guide.mjs";
++import { GENERATOR_HELP_KO } from "@/own-game/ygg/generator-guide.mjs";
 +
 +export const helpKo = {
 +  "This Modal": ["게임 도움말", "기능을 해금할 때마다 관련 도움말이 열려요. 목록에서 항목을 고르거나 검색하세요."],
@@ -6854,6 +6855,7 @@ index 0000000000000000000000000000000000000000..a88922507220cbb1585b082fcacadfb7
 +  "Pelle Strikes": ["Armageddon 스트라이크와 균열", "특정 목표를 달성할 때마다 제약과 균열이 열려요. 균열에 자원을 채워 보상을 얻으며, 진행은 Armageddon 후에도 유지돼요. 균열은 다섯 개예요: 허공(EX 소모), 부식(증식체 소모), 혼탁(부식 균열 충전량 소모), 재귀(BP 소모), 모순(붕괴된 시간 소모)."],
 +  "The Galaxy Generator": ["은하 생성기", "Armageddon 후반에서 은하를 생산하고 생성기를 강화할 수 있어요. 각 단계의 조건과 사용량은 생성기 화면에 표시돼요."],
 +  ...CIRCUIT_HELP_KO,
++  ...GENERATOR_HELP_KO,
 +};
 diff --git a/src/components/modals/options/HotkeysModal.vue b/src/components/modals/options/HotkeysModal.vue
 index 4b9249ebbc18e498c40fc7de28fb0d013285ec3a..a8af47e2b07c3960a65b459e37b72dfe13911b60 100644
@@ -18267,10 +18269,10 @@ index 0000000000000000000000000000000000000000..8ab763a2a0da0fe8ebbc356836d6eb02
 +</style>
 diff --git a/src/components/own-game/YggdrasilCircuit.vue b/src/components/own-game/YggdrasilCircuit.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..abe2c80e669f0c418757ee78fae7bee57531bad8
+index 0000000000000000000000000000000000000000..b508ed6ddef54beaf738588f9ad4bc0e3e7061ea
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilCircuit.vue
-@@ -0,0 +1,1030 @@
+@@ -0,0 +1,1041 @@
 +<script>
 +import { YGGDRASIL_CIRCUIT, YGGDRASIL_RESEARCH } from "@/own-game/ygg/data.mjs";
 +import { circuitLimits, linkCap, planCircuit } from "@/own-game/ygg/circuit.mjs";
@@ -19049,10 +19051,16 @@ index 0000000000000000000000000000000000000000..abe2c80e669f0c418757ee78fae7bee5
 +      </button>
 +    </div>
 +    <div class="yc-overlays" role="group" aria-label="효과 보기">
-+      <button v-for="chip in overlays" :key="chip.id" type="button" class="yc-overlay-chip"
-+              :aria-pressed="String(overlay === chip.id)" @click="overlay = chip.id">{{ chip.name }}</button>
-+      <span v-if="pv && pv.overlay.power && layer('power')" class="yc-power">
-+        전력 {{ number(pv.overlay.power.draw, 1) }} / {{ number(pv.overlay.power.supply, 1) }}
++      <div class="yc-overlay-chips">
++        <button v-for="chip in overlays" :key="chip.id" type="button" class="yc-overlay-chip"
++                :aria-pressed="String(overlay === chip.id)" @click="overlay = chip.id">{{ chip.name }}</button>
++      </div>
++      <!-- Its own column beside the scrolling chips (it overflowed the chip row at 360 px); the column is kept
++           while power exists, so showing or hiding the reading moves nothing. -->
++      <span v-if="pv && pv.overlay.power" class="yc-power" :data-shown="String(layer('power'))"
++            :aria-hidden="String(!layer('power'))"
++            :title="'전력 사용 ' + number(pv.overlay.power.draw, 1) + ' / 공급 ' + number(pv.overlay.power.supply, 1)">
++        <small>전력</small><b>{{ number(pv.overlay.power.draw, 1) }}/{{ number(pv.overlay.power.supply, 1) }}</b>
 +      </span>
 +    </div>
 +    <article class="yc-inspector" aria-label="선택한 블록">
@@ -19237,11 +19245,16 @@ index 0000000000000000000000000000000000000000..abe2c80e669f0c418757ee78fae7bee5
 +.yc-pair[data-kind="conflict"] { stroke:#e58a8a; stroke-dasharray:4 4; }
 +.yc-pair[data-kind="banned"] { stroke:#e58a8a; }
 +/* Overlay chips: one 32 px row, scrolls sideways, never wraps. */
-+.yc-overlays { display:flex; align-items:center; gap:4px; height:32px; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; }
++.yc-overlays { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:6px; height:32px; }
++.yc-overlay-chips { display:flex; align-items:center; gap:4px; min-width:0; height:32px; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; }
 +.yc-overlay-chip { flex:0 0 auto; min-height:26px; padding:2px 8px; border:1px solid var(--ygg-edge); border-radius:13px;
 +  background:var(--ygg-surface); color:var(--ygg-muted); font:600 11px/1 system-ui,sans-serif; white-space:nowrap; }
 +.yc-overlay-chip[aria-pressed="true"] { color:#c8edf5; border-color:#71aabd; }
-+.yc-power { flex:0 0 auto; color:var(--ygg-muted); font-size:11px; white-space:nowrap; font-variant-numeric:tabular-nums; }
++.yc-power { display:grid; grid-template-rows:12px 14px; align-content:center; justify-items:end; min-width:9ch; color:var(--ygg-muted);
++  white-space:nowrap; font-variant-numeric:tabular-nums; text-align:right; }
++.yc-power[data-shown="false"] { visibility:hidden; }
++.yc-power small { font-size:10px; line-height:12px; }
++.yc-power b { display:block; max-width:24vw; overflow:hidden; font-size:11px; font-weight:400; line-height:14px; }
 +.yc-explain { min-height:16px; color:#cfe6d8 !important; }
 +[data-family="wild"] { --block-edge:#f0a35e; --block-ink:#f6c08c; }
 +.yc-dialog p { line-height:1.45; }
@@ -19983,14 +19996,173 @@ index 0000000000000000000000000000000000000000..6eeb1cb67e7ef1a521dd990cbe48c289
 +}
 +.ygg-open-notice p { flex: 1 1 auto; min-width: 0; margin: 0; overflow-wrap: anywhere; word-break: keep-all; }
 +</style>
+diff --git a/src/components/own-game/YggdrasilGenerators.vue b/src/components/own-game/YggdrasilGenerators.vue
+new file mode 100644
+index 0000000000000000000000000000000000000000..30ffa56e04b265d3924740c7c8a89a16c6ff0b00
+--- /dev/null
++++ b/src/components/own-game/YggdrasilGenerators.vue
+@@ -0,0 +1,152 @@
++<script>
++import {
++  GENERATOR_PANELS, buyGenerator, buyMaxAllGenerators, generatorAutobuyer, generatorView, setGeneratorAutobuyer,
++} from "@/own-game/ygg/generators.mjs";
++import { GENERATOR_GUIDE } from "@/own-game/ygg/generator-guide.mjs";
++import { createSteady } from "@/own-game/steady.mjs";
++import { yggAmount, yggCost, yggInt, yggMult, yggRate } from "@/own-game/ygg/format.mjs";
++
++// The production chain at the top of the Cinis, Germen and Radix panels: tier 1 makes the panel resource, tier 2
++// makes tier 1, tier 3 makes tier 2. Rows look like the dimension rows of 기본 연산 (OperationsPanel.vue): name and
++// multiplier | amount and rate | one buy button with its price and "N개 · code" (up to the next 10 when affordable,
++// otherwise one), a rail for the next 10. Buy states use the steady hold (steady.mjs: a player's own tap greys a
++// button at once, a change nobody asked for after 0.8 s); every click re-checks the real state.
++// An autobuyer the API reports (generatorAutobuyer: null = none, boolean, or { unlocked, on }) gets a toggle.
++function autobuyerOf(panelId, tier) {
++  const value = generatorAutobuyer(panelId, tier);
++  if (value === null || value === undefined) return null;
++  if (typeof value === "boolean") return { unlocked: true, on: value };
++  return { unlocked: value.unlocked !== false, on: Boolean(value.on ?? value.active ?? value.isActive) };
++}
++
++export default {
++  name: "YggdrasilGenerators",
++  props: {
++    panelId: { type: String, required: true },
++  },
++  data: () => ({ unlocked: false, code: "", rows: [], canMax: false, hasAuto: false, guide: GENERATOR_GUIDE }),
++  computed: {
++    supported() { return GENERATOR_PANELS.includes(this.panelId); },
++  },
++  created() {
++    // Non-reactive: the steady (held) buy states shown on buttons.
++    this.steady = createSteady();
++    this.live = [];
++  },
++  methods: {
++    update() {
++      if (!this.supported) return;
++      const view = generatorView(this.panelId);
++      this.unlocked = Boolean(view?.unlocked);
++      if (!this.unlocked) return;
++      this.code = view.resourceCode;
++      this.live = view.rows;
++      const rows = view.rows.map(row => {
++        // Up to the next 10 when that is affordable, else one; with neither, the price of the next 10 (as 기본 연산).
++        const ten = Boolean(row.canBuyTen) || !row.canBuy;
++        const quantity = ten ? Number(row.toNextTen) : 1;
++        const auto = autobuyerOf(this.panelId, row.tier);
++        const bought = Number(row.bought);
++        return {
++          tier: row.tier,
++          name: row.name,
++          amount: yggAmount(row.amount),
++          mult: yggMult(row.mult),
++          rate: `+${yggRate(row.rate)}/초`,
++          price: yggCost(ten ? row.tenCost : row.cost),
++          quantity: yggInt(quantity),
++          toNext: yggInt(row.toNextTen),
++          group: (bought % 10) * 10,
++          active: this.steady(`gen${row.tier}`, row.canBuy || row.canBuyTen),
++          auto,
++        };
++      });
++      this.hasAuto = rows.some(row => row.auto);
++      this.canMax = this.steady("max", view.rows.some(row => row.canBuy || row.canBuyTen));
++      this.rows = rows;
++    },
++    buy(tier) {
++      const row = this.live.find(item => item.tier === tier);
++      if (!row || !(row.canBuy || row.canBuyTen)) return;
++      buyGenerator(this.panelId, tier, row.canBuyTen ? "ten" : "one");
++      this.update();
++    },
++    maxAll() {
++      if (!this.live.some(row => row.canBuy || row.canBuyTen)) return;
++      buyMaxAllGenerators(this.panelId);
++      this.update();
++    },
++    setAuto(tier, on) {
++      setGeneratorAutobuyer(this.panelId, tier, on);
++      this.update();
++    },
++  },
++};
++</script>
++
++<template>
++  <section v-if="supported && unlocked" class="yg-gens" :data-auto="String(hasAuto)" aria-label="생산 연쇄">
++    <div class="yg-gens-head">
++      <h3>생산 연쇄</h3>
++      <details class="yg-gens-help">
++        <summary aria-label="생산 연쇄 설명">?</summary>
++        <div class="yg-gens-pop"><p v-for="line in guide.lines" :key="line">{{ line }}</p></div>
++      </details>
++      <button type="button" class="yg-gens-max" :disabled="!canMax" aria-label="생산 연쇄 모두 최대 구매" @click="maxAll">최대</button>
++    </div>
++    <ol class="yg-gens-rows">
++      <li v-for="r in rows" :key="r.tier" class="yg-gen" :class="{ 'yg-gen--active': r.active }" @click="buy(r.tier)">
++        <span class="yg-gen-name"><b>{{ r.tier }}단 {{ r.name }}</b><small :title="'배율 ' + r.mult">{{ r.mult }}</small></span>
++        <span class="yg-gen-count"><strong :title="'보유 ' + r.amount">{{ r.amount }}</strong><small>{{ r.rate }}</small></span>
++        <button type="button" class="yg-gen-buy" :disabled="!r.active"
++                :aria-label="r.name + ' ' + r.quantity + '개 구매: ' + r.price + ' ' + code" @click.stop="buy(r.tier)">
++          <b :title="r.price + ' ' + code">{{ r.price }}</b><small>{{ r.quantity }}개 · {{ code }}</small>
++        </button>
++        <label v-if="hasAuto" class="yg-gen-auto" :data-none="String(!r.auto)" @click.stop>
++          <input v-if="r.auto" type="checkbox" :checked="r.auto.on" :disabled="!r.auto.unlocked"
++                 :aria-label="r.name + ' 자동 구매'" @change="setAuto(r.tier, $event.target.checked)">
++          <span v-if="r.auto">자동</span>
++        </label>
++        <span class="yg-gen-rail" :aria-label="'다음 10개까지 ' + r.toNext + '개'"><i :style="{ width: r.group + '%' }" /></span>
++      </li>
++    </ol>
++  </section>
++</template>
++
++<style>
++.yg-gens { display:grid; gap:4px; min-width:0; text-align:left; }
++.yg-gens-head { position:relative; display:grid; grid-template-columns:auto auto minmax(0,1fr) auto; align-items:center; gap:6px; min-height:30px; }
++.yg-gens-head h3 { margin:0; }
++.yg-gens-help { position:static; }
++.yg-gens-help summary { display:grid; place-items:center; width:22px; height:22px; border:1px solid #524b57; border-radius:50%;
++  color:#d7d1d7; font-size:12px; cursor:pointer; list-style:none; }
++.yg-gens-help summary::-webkit-details-marker { display:none; }
++.yg-gens-pop { position:absolute; z-index:5; top:32px; left:0; right:0; display:grid; gap:4px; padding:6px 8px;
++  border:1px solid var(--section-accent,#6b6771); border-radius:4px; background:#141316; color:#e3dce5; font-size:12px; line-height:1.4; }
++.yg-gens-pop p { margin:0; }
++.yg-gens-max { grid-column:4; min-height:28px; padding:2px 14px; border:1px solid var(--section-accent,#6b6771); border-radius:3px;
++  color:#e5eee5; background:#263b28; font-size:12px; }
++.yg-gens-max:disabled { border-color:#524b57; color:#a59ca8; background:#19181c; }
++.yg-gens-rows { display:grid; margin:0; padding:0; list-style:none; overflow:hidden; border:1px solid #4e4652; border-radius:6px; }
++.yg-gen { position:relative; display:grid; grid-template-columns:minmax(0,30fr) minmax(0,36fr) minmax(0,34fr);
++  align-items:center; gap:4px; block-size:44px; padding:0 6px 3px; background:#1b1a1f; }
++.yg-gens[data-auto="true"] .yg-gen { grid-template-columns:minmax(0,30fr) minmax(0,34fr) minmax(0,30fr) 30px; }
++.yg-gen:nth-child(even) { background:#232127; }
++.yg-gen + .yg-gen { border-top:1px solid #3d3742; }
++.yg-gen--active { cursor:pointer; }
++.yg-gen :is(b,strong,small) { display:block; min-width:0; overflow:hidden; white-space:nowrap; font-variant-numeric:tabular-nums; }
++.yg-gen-name, .yg-gen-count { display:grid; grid-template-rows:17px 14px; align-content:center; min-width:0; }
++.yg-gen-name b { color:#edf2f4; font-size:clamp(11px,3.3vw,13px); line-height:17px; }
++.yg-gen-name small { color:var(--section-accent,#cfc6d2); font-size:11px; line-height:14px; }
++.yg-gen-count strong { color:#f3eef4; font-size:clamp(11px,3.3vw,13px); line-height:17px; }
++.yg-gen-count small { color:#b9b0bd; font-size:11px; line-height:14px; }
++.yg-gen-buy { display:grid; grid-template-rows:17px 13px; align-content:center; min-width:0; min-height:38px; padding:0 4px;
++  border:1px solid #524b57; border-radius:3px; color:#a59ca8; background:#19181c; text-align:center; }
++.yg-gen-buy:not(:disabled) { border-color:#578957; background:#263b28; color:#e5eee5; cursor:pointer; }
++.yg-gen-buy b { font-size:clamp(11px,3.3vw,13px); line-height:17px; }
++.yg-gen-buy small { font-size:10px; line-height:13px; }
++.yg-gen-auto { display:grid; justify-items:center; align-content:center; gap:0; min-width:0; font-size:9px; color:#b9b0bd; }
++.yg-gen-auto input { width:16px; height:16px; margin:0; accent-color:var(--section-accent,#578957); }
++.yg-gen-rail { position:absolute; left:0; right:0; bottom:0; height:2px; background:#2c2930; }
++.yg-gen-rail i { display:block; height:100%; background:var(--section-accent,#578957); }
++</style>
 diff --git a/src/components/own-game/YggdrasilPanel.vue b/src/components/own-game/YggdrasilPanel.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..df861c10b774d92858117ea209c3b16348ecb067
+index 0000000000000000000000000000000000000000..36e84a394cb9abde23a6be0d657f0dc81d559dcd
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilPanel.vue
-@@ -0,0 +1,514 @@
+@@ -0,0 +1,518 @@
 +<script>
 +import { YGGDRASIL_CODES, YGGDRASIL_DEVICE } from "@/own-game/ygg/data.mjs";
++import YggdrasilGenerators from "./YggdrasilGenerators";
 +import { YGG_QUOTES } from "@/own-game/ygg/extras-data.mjs";
 +import { markCluesSeen, storyClues } from "@/own-game/ygg/placement.mjs";
 +import { RESET_GAINED, formatYggTime, previewRate, timeBonus, upgradeQuote, yggdrasilGain } from "@/own-game/ygg/view.mjs";
@@ -20000,6 +20172,7 @@ index 0000000000000000000000000000000000000000..df861c10b774d92858117ea209c3b163
 +
 +export default {
 +  name: "YggdrasilPanel",
++  components: { YggdrasilGenerators },
 +  props: {
 +    section: { type: Object, required: true },
 +    play: { type: Object, required: true },
@@ -20102,6 +20275,8 @@ index 0000000000000000000000000000000000000000..df861c10b774d92858117ea209c3b163
 +        <p v-for="clue in clueLines" :key="clue.id" class="yg-clue">{{ clue.text }}</p>
 +      </details>
 +    </header>
++
++    <YggdrasilGenerators v-if="!world" :panel-id="section.id" />
 +
 +    <section v-if="world" class="yg-device yg-auto" data-device="world" aria-label="자동화">
 +      <h3>자동화</h3>
@@ -38943,18 +39118,19 @@ index ab395b2b5d8075717aabee6086355c6fcf59e90c..bbd79721416b9ae5d42d822d4682cadb
      ),
      effect: () => (Pelle.isDoomed ? 1 + Time.thisReality.totalDays : Math.max(Time.totalTimePlayed.totalDays, 1)),
 diff --git a/src/core/secret-formula/h2p.js b/src/core/secret-formula/h2p.js
-index dd2cf542ae97a564321fce404227831ceae7da52..022b7f5d6117258eb43ada7c2d107604b0797c17 100644
+index dd2cf542ae97a564321fce404227831ceae7da52..ad66449229a322608a6b01e25e61c9d291d35b43 100644
 --- a/src/core/secret-formula/h2p.js
 +++ b/src/core/secret-formula/h2p.js
-@@ -1,6 +1,7 @@
+@@ -1,6 +1,8 @@
  import { DC } from "../constants";
  
  import { credits } from "@/core/secret-formula/credits";
 +import { CIRCUIT_H2P } from "@/own-game/ygg/circuit-guide.mjs";
++import { GENERATOR_H2P } from "@/own-game/ygg/generator-guide.mjs";
  
  export const h2p = {
    /**
-@@ -1771,7 +1772,7 @@ ${Pelle.isDoomed
+@@ -1771,7 +1773,7 @@ ${Pelle.isDoomed
        You can view the "Show effects in Doomed Reality" in Pelle tab for further information.
        <br>
        <br>
@@ -38963,7 +39139,7 @@ index dd2cf542ae97a564321fce404227831ceae7da52..022b7f5d6117258eb43ada7c2d107604
        Infinity Points, and Eternity Points across all Doomed Realities. Remnants produce Reality Shards which can be
        spent on Pelle Upgrades.
        <br>
-@@ -1788,7 +1789,7 @@ ${Pelle.isDoomed
+@@ -1788,7 +1790,7 @@ ${Pelle.isDoomed
        <i class="fas fa-compress-arrows-alt"></i>-icon to collapse and hide the entire panel.
        <br>
        <br>
@@ -38972,14 +39148,16 @@ index dd2cf542ae97a564321fce404227831ceae7da52..022b7f5d6117258eb43ada7c2d107604
      : "<span style='color: var(--color-bad);'><b>You must Doom your Reality to read the rest of this entry.</b></span>"
  }
  `,
-@@ -1833,7 +1834,9 @@ Rifts once the current cap has been reached.`,
+@@ -1833,7 +1835,11 @@ Rifts once the current cap has been reached.`,
        tags: ["reality", "antimatter", "lategame", "endgame", "final", "pelle", "galaxy",
          "galaxies", "generator", "celestial"],
        tab: "celestials/pelle"
 -    }
 +    },
 +    // Yggdrasil root circuit (hidden until the circuit is open).
-+    ...CIRCUIT_H2P
++    ...CIRCUIT_H2P,
++    // Yggdrasil production chain of the Cinis, Germen and Radix panels (hidden until a chain is open).
++    ...GENERATOR_H2P
    ]
  };
  
@@ -50139,6 +50317,171 @@ index 0000000000000000000000000000000000000000..a5af28f8ba6db12ad83439ce704affc3
 +    if (percent) return formatPercents(value / 100, places);
 +    return places ? format(value, 2, places) : formatInt(value);
 +  });
++}
+diff --git a/src/own-game/ygg/generator-guide.mjs b/src/own-game/ygg/generator-guide.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..b003a56497ef33d2038f5bd20cab8d510b983584
+--- /dev/null
++++ b/src/own-game/ygg/generator-guide.mjs
+@@ -0,0 +1,33 @@
++// Plain-Korean guide for the production chain of the Cinis, Germen and Radix panels (YggdrasilGenerators.vue) and
++// its help entry (engine h2p.js spreads GENERATOR_H2P, help-ko.js GENERATOR_HELP_KO). No balance numbers here:
++// prices, multipliers and rates come from generators.mjs and show on the rows themselves.
++import { GENERATOR_PANELS, generatorView } from "./generators.mjs";
++
++const LINES = [
++  "1단 생산기는 이 패널의 자원(Cinis CN, Germen GM, Radix RX)을 만들어요.",
++  "2단은 1단을, 3단은 2단을 만들어요. 위 단계를 사 두면 아래 단계가 저절로 늘어나요.",
++  "기본 연산의 연산기와 같은 방식이에요. 10개 묶음을 채우면 다음 묶음으로 넘어가고, 줄 아래 막대가 다음 10개까지 남은 양이에요.",
++  "줄을 누르면 다음 10개까지(모자라면 1개) 사요. '최대'는 모든 단계를 살 수 있는 만큼 사요. 자동 구매가 열린 단계는 '자동'으로 켜요.",
++];
++
++export const GENERATOR_GUIDE = { title: "생산 연쇄", lines: LINES };
++
++const helpUnlocked = () => {
++  try {
++    return GENERATOR_PANELS.some(id => generatorView(id)?.unlocked === true);
++  } catch {
++    return false;
++  }
++};
++
++const NAME = "Yggdrasil: Production Chain";
++// Engine help entry (hidden until a panel's chain is open, so normal play is unchanged).
++export const GENERATOR_H2P = [{
++  name: NAME,
++  info: () => LINES.map(line => `<p>${line}</p>`).join(""),
++  isUnlocked: helpUnlocked,
++  tags: ["yggdrasil", "generator", "cinis", "germen", "radix", "생산", "생산기", "연쇄", "이그드라실"],
++  tab: "",
++}];
++// [title, text] for help-ko.js.
++export const GENERATOR_HELP_KO = { [NAME]: ["이그드라실: 생산 연쇄", LINES.join(" ")] };
+diff --git a/src/own-game/ygg/generators.mjs b/src/own-game/ygg/generators.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..53af1e757e1ad6f49e00bd177e2a3b230df4d24e
+--- /dev/null
++++ b/src/own-game/ygg/generators.mjs
+@@ -0,0 +1,120 @@
++// STUB: replaced by builder 1's module at merge
++// Fake in-memory generators for building the panel UI (YggdrasilGenerators.vue). It touches no save, no player
++// field and no engine value: three tiers per panel, tier 1 makes a fake panel resource, tier 2 makes tier 1, tier 3
++// makes tier 2, and costs grow so the buttons tick between affordable and not.
++
++export const GENERATOR_PANELS = ["cinis", "germen", "radix"];
++
++const CODES = { cinis: "CN", germen: "GM", radix: "RX" };
++const NAMES = {
++  cinis: ["잿불 화로", "풀무", "재 가마"],
++  germen: ["씨눈", "싹틔우개", "온실"],
++  radix: ["잔뿌리", "물관", "뿌리혹"],
++};
++const BASE_COST = [10, 1e3, 1e6];
++const STEP = [1e3, 1e4, 1e5];
++
++const D = value => new globalThis.Decimal(value);
++const state = {};
++function panelState(panelId) {
++  if (!state[panelId]) {
++    state[panelId] = {
++      resource: D(5e4),
++      last: Date.now(),
++      tiers: [0, 1, 2].map(i => ({ amount: D(i === 0 ? 5 : 0), bought: i === 0 ? 5 : 0, auto: false })),
++    };
++  }
++  return state[panelId];
++}
++
++const unitCost = (index, bought) => D(BASE_COST[index]).times(D(STEP[index]).pow(Math.floor(bought / 10)));
++const multOf = bought => D(2).pow(Math.floor(bought / 10));
++const toNextTen = bought => 10 - (bought % 10);
++
++function advance(panel) {
++  const now = Date.now();
++  const dt = Math.min(1, Math.max(0, (now - panel.last) / 1000));
++  panel.last = now;
++  const [t1, t2, t3] = panel.tiers;
++  t2.amount = t2.amount.plus(t3.amount.times(multOf(t3.bought)).times(dt));
++  t1.amount = t1.amount.plus(t2.amount.times(multOf(t2.bought)).times(dt));
++  panel.resource = panel.resource.plus(t1.amount.times(multOf(t1.bought)).times(dt * 3));
++  for (let i = 0; i < 2; i++) if (panel.tiers[i].auto) buyIn(panel, i, "ten");
++}
++
++function buyIn(panel, index, mode) {
++  const tier = panel.tiers[index];
++  let count = 0;
++  const once = n => {
++    const price = unitCost(index, tier.bought).times(n);
++    if (panel.resource.lt(price)) return false;
++    panel.resource = panel.resource.minus(price);
++    tier.amount = tier.amount.plus(n);
++    tier.bought += n;
++    count += n;
++    return true;
++  };
++  if (mode === "one") once(1);
++  else if (mode === "ten") once(toNextTen(tier.bought));
++  else {
++    // Max: whole steps to the next 10 while affordable, then single ones (as AD's buy max).
++    while (count < 1000 && once(toNextTen(tier.bought)));
++    while (count < 1000 && once(1));
++  }
++  return count;
++}
++
++export function generatorView(panelId) {
++  if (!GENERATOR_PANELS.includes(panelId) || typeof globalThis.Decimal !== "function") return { unlocked: false, resourceCode: "", rows: [] };
++  // Shown only once Yggdrasil is open (the real module decides per panel).
++  if (globalThis.player?.yggdrasil?.unlocked !== true) return { unlocked: false, resourceCode: CODES[panelId], rows: [] };
++  const panel = panelState(panelId);
++  advance(panel);
++  return {
++    unlocked: true,
++    resourceCode: CODES[panelId],
++    rows: panel.tiers.map((tier, index) => {
++      const cost = unitCost(index, tier.bought);
++      const next = toNextTen(tier.bought);
++      const tenCost = cost.times(next);
++      const mult = multOf(tier.bought);
++      return {
++        tier: index + 1,
++        name: NAMES[panelId][index],
++        amount: tier.amount,
++        bought: tier.bought,
++        mult,
++        rate: tier.amount.times(mult).times(index === 0 ? 3 : 1),
++        cost,
++        canBuy: panel.resource.gte(cost),
++        tenCost,
++        canBuyTen: panel.resource.gte(tenCost),
++        toNextTen: next,
++      };
++    }),
++  };
++}
++
++export function buyGenerator(panelId, tier, mode) {
++  if (!GENERATOR_PANELS.includes(panelId)) return 0;
++  return buyIn(panelState(panelId), tier - 1, mode);
++}
++
++export function buyMaxAllGenerators(panelId) {
++  if (!GENERATOR_PANELS.includes(panelId)) return 0;
++  const panel = panelState(panelId);
++  let count = 0;
++  for (let i = 2; i >= 0; i--) count += buyIn(panel, i, "max");
++  return count;
++}
++
++// Tiers 1 and 2 have an autobuyer in the stub, tier 3 none (null), to show both cases.
++export function generatorAutobuyer(panelId, tier) {
++  if (!GENERATOR_PANELS.includes(panelId) || tier > 2) return null;
++  return { unlocked: true, on: panelState(panelId).tiers[tier - 1].auto };
++}
++
++export function setGeneratorAutobuyer(panelId, tier, on) {
++  if (!GENERATOR_PANELS.includes(panelId) || tier > 2) return;
++  panelState(panelId).tiers[tier - 1].auto = Boolean(on);
 +}
 diff --git a/src/own-game/ygg/glitch-text.mjs b/src/own-game/ygg/glitch-text.mjs
 new file mode 100644
