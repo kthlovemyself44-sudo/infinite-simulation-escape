@@ -1,4 +1,4 @@
-const RELEASE_ID = "85127bbbbbd83098d84070f2";
+const RELEASE_ID = "08ce24be5c3780bac6627877";
 const PRECACHE_PATHS = [
   "LICENSE.txt",
   "app-icon-180.png",
@@ -12,7 +12,7 @@ const PRECACHE_PATHS = [
   "fonts/fa-solid-900.3a463ec3..ttf",
   "fonts/fa-solid-900.40ddefd7..woff2",
   "index.html",
-  "js/app.32a5be42.js",
+  "js/app.1a848ad2.js",
   "js/chunk-vendors.12f471f2.js",
   "manifest.webmanifest",
   "own-game.css",

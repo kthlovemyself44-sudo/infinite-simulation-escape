@@ -1,6 +1,6 @@
 diff --git a/build/mobile-files.cjs b/build/mobile-files.cjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..ec083589f2605ca33677393fc455152de6ad8aab
+index 0000000000000000000000000000000000000000..d5887850f2f5063d3b98a9b318a5feb9d8254a7f
 --- /dev/null
 +++ b/build/mobile-files.cjs
 @@ -0,0 +1,28 @@
@@ -140,6 +140,32 @@ index 0000000000000000000000000000000000000000..9e6b3349c4fea4139cccdbe243aa1192
 +    throw error;
 +  }
 +};
+diff --git a/package-lock.json b/package-lock.json
+index 4111397bd244e126e510aaa35e4d8ce8b2d789e4..3a6ede96ec89bf039e0af9670c71f4f602d25944 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -7,7 +7,7 @@
+       "dependencies": {
+         "@antimatter-dimensions/notations": "^3.1.0",
+         "@fortawesome/fontawesome-free": "^6.1.1",
+-        "break_infinity.js": "^2.0.0",
++        "break_infinity.js": "2.0.0",
+         "chevrotain": "^4.8.1",
+         "codemirror": "^5.65.1",
+         "core-js": "^3.6.5",
+diff --git a/package.json b/package.json
+index 57b6cbfeff40990603db9f9f6297e130c9f19d1a..f0c022fef42dd728362e14215bec3761c4d4e88d 100644
+--- a/package.json
++++ b/package.json
+@@ -11,7 +11,7 @@
+   "dependencies": {
+     "@antimatter-dimensions/notations": "^3.1.0",
+     "@fortawesome/fontawesome-free": "^6.1.1",
+-    "break_infinity.js": "^2.0.0",
++    "break_infinity.js": "2.0.0",
+     "chevrotain": "^4.8.1",
+     "codemirror": "^5.65.1",
+     "core-js": "^3.6.5",
 diff --git a/public/LICENSE.txt b/public/LICENSE.txt
 new file mode 100644
 index 0000000000000000000000000000000000000000..651163c00e0330d17bd536c7b0b14a8ac6da8753
@@ -10836,7 +10862,7 @@ index 0000000000000000000000000000000000000000..06d86e5048360ca4bb8ee0173575eed3
 +</style>
 diff --git a/src/components/own-game/OwnGameShell.vue b/src/components/own-game/OwnGameShell.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..fce644ff980dd33c6c3b904ef1c5af49ad8478ff
+index 0000000000000000000000000000000000000000..ea8aa633a5dd1699363994b37ae6140cdb3468f5
 --- /dev/null
 +++ b/src/components/own-game/OwnGameShell.vue
 @@ -0,0 +1,755 @@
@@ -11090,7 +11116,7 @@ index 0000000000000000000000000000000000000000..fce644ff980dd33c6c3b904ef1c5af49
 +        // was taken (no offline catch-up) and the normal save is never touched.
 +        saved.lastUpdate = Date.now();
 +        const slot = GameStorage.currentSlot;
-+        localStorage.setItem(GameStorage.localStorageKey,
++        GameStorage.writeRootText(
 +          GameSaveSerializer.serialize({ current: slot, saves: { ...GameStorage.saves, [slot]: saved } }));
 +        GameStorage.save = () => {};
 +        window.location.reload();
@@ -29697,10 +29723,10 @@ index 0e47f27c69168198954d5a318b5add0794322263..5fe32f16619b081ba1b6f19704e9ee82
  </style>
 diff --git a/src/continuation.js b/src/continuation.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..8cd1b36b865c541c6e615c2906ee6b96d59e0300
+index 0000000000000000000000000000000000000000..61f6035c7d83251bac25e933a087fa9e64915538
 --- /dev/null
 +++ b/src/continuation.js
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,29 @@
 +import { isDemoShop } from "./continuation/supporter-store.mjs";
 +import { readOwnerAccess } from "./own-game/owner-gate.mjs";
 +
@@ -29716,8 +29742,11 @@ index 0000000000000000000000000000000000000000..8cd1b36b865c541c6e615c2906ee6b96
 +export const isDemoShopLane = isOwnerDevice && isDemoShop(location.search);
 +export const lane = isDemoShopLane ? "shop-review" : snapshot ? "snapshot" :
 +  atlas && query.get("phase") === "collapse" ? "atlas-collapse-review" :
++  atlas && query.get("phase") === "bignum" ? "atlas-bignum-review" :
 +  atlas && query.get("phase") === "pre-armageddon" ? "atlas-pre-armageddon-review" : atlas ? "atlas-review" : completed ? "complete-review" : review ? "escape-review" : query.get("fast") === "3600" ? "hyper" : "normal";
-+export const isAtlasCollapseReview = lane === "atlas-collapse-review";
++// Collapse lane with the post-ending flag set: antimatter counts on past e9e15 (owner-only, separate save).
++export const isAtlasBignumReview = lane === "atlas-bignum-review";
++export const isAtlasCollapseReview = lane === "atlas-collapse-review" || isAtlasBignumReview;
 +// Everything before Armageddon completed, Armageddon not entered (owner-only, separate save).
 +export const isPreArmageddonReview = lane === "atlas-pre-armageddon-review";
 +export const isAtlasReview = lane === "atlas-review" || isAtlasCollapseReview || isPreArmageddonReview;
@@ -30609,6 +30638,34 @@ index 8690584362947c31ac92e223b78fa6d7961f5418..32060758970b6df4cafb325985f796d8
      const upgradeInfo = unlockedDimensions
        .map(d => [
          [d.rawIntervalCost, d.intervalCostIncrease, d.maxIntervalPurchases, x => d.buyManyInterval(x)],
+diff --git a/src/core/celestials/pelle/game-end.js b/src/core/celestials/pelle/game-end.js
+index 67fbd8731d6f649c14d0e53da79f4e7bc10a83e8..1a20252edbccf79a8ac09bf46e55abb21caff64a 100644
+--- a/src/core/celestials/pelle/game-end.js
++++ b/src/core/celestials/pelle/game-end.js
+@@ -1,3 +1,5 @@
++import { pastEndUnlocked } from "@/own-game/decimal-range.mjs";
++
+ export const END_STATE_MARKERS = {
+   // Tab zalgoification starts as soon as endState > 0
+   GAME_END: 1,
+@@ -13,12 +15,16 @@ export const END_STATE_MARKERS = {
+   SONG_END: 13.7,
+   CREDITS_END: 14.5,
+ };
++const PAST_END_STATE = END_STATE_MARKERS.GAME_END - 1e-9;
+ 
+ export const GameEnd = {
+   get endState() {
+     if (this.removeAdditionalEnd) return this.additionalEnd;
+-    return Math.max((Math.log10(player.celestials.pelle.records.totalAntimatter.plus(1).log10() + 1) - 8.7) /
++    const state = Math.max((Math.log10(player.celestials.pelle.records.totalAntimatter.plus(1).log10() + 1) - 8.7) /
+       (Math.log10(9e15) - 8.7) + this.additionalEnd, 0);
++    // Post-ending flag: antimatter counts on past e9e15 and the ending sequence never starts (it stays just short
++    // of GAME_END). Without the flag nothing changes.
++    return pastEndUnlocked() ? Math.min(state, PAST_END_STATE) : state;
+   },
+ 
+   _additionalEnd: 0,
 diff --git a/src/core/celestials/pelle/pelle.js b/src/core/celestials/pelle/pelle.js
 index 36e4d2216cbad4819b3a6f3607702c7e63f3848b..dc81ddbb1dedd4e3fb7e9d999c5d85e292d938ec 100644
 --- a/src/core/celestials/pelle/pelle.js
@@ -30651,6 +30708,25 @@ index 5ff398e35e44dc3e188be1abb914bc0a89b0cd26..19b157dcd227dc00f27b7420c1f591f0
 +  if (!String(source).split("?")[0].endsWith(".js")) return;
    GlobalErrorHandler.onerror(event);
  };
+diff --git a/src/core/currency.js b/src/core/currency.js
+index cb16d1ce799c9beaf35f15c5c854efc11cc64a73..10473cbf62ceff6e61ffefe9b1c371068231217c 100644
+--- a/src/core/currency.js
++++ b/src/core/currency.js
+@@ -1,4 +1,5 @@
+ import { DC } from "./constants";
++import { decimalLimit } from "@/own-game/decimal-range.mjs";
+ 
+ 
+ /**
+@@ -248,7 +249,7 @@ Currency.antimatter = new class extends DecimalCurrency {
+ Currency.matter = new class extends DecimalCurrency {
+   get value() { return player.matter; }
+   set value(value) {
+-    player.matter = Decimal.min(value, Decimal.MAX_VALUE);
++    player.matter = Decimal.min(value, decimalLimit());
+   }
+ }();
+ 
 diff --git a/src/core/dimboost.js b/src/core/dimboost.js
 index a39b587d9c463edae338dc1e78169dfb19f341a2..8cfee10838dfbc1a1f0bd272484a2c7ade123fa8 100644
 --- a/src/core/dimboost.js
@@ -30692,6 +30768,27 @@ index a39b587d9c463edae338dc1e78169dfb19f341a2..8cfee10838dfbc1a1f0bd272484a2c7a
    }
  
    static get purchasedBoosts() {
+diff --git a/src/core/dimensions/antimatter-dimension.js b/src/core/dimensions/antimatter-dimension.js
+index a0ae3809855ae447cb7383a97628399df339434b..33dd37c99743fdea4d3f2c17add7b83d3b328952 100644
+--- a/src/core/dimensions/antimatter-dimension.js
++++ b/src/core/dimensions/antimatter-dimension.js
+@@ -1,5 +1,7 @@
+ import { DC } from "../constants";
+ 
++import { decimalLimit } from "@/own-game/decimal-range.mjs";
++
+ import { DimensionState } from "./dimension";
+ 
+ // Multiplier applied to all Antimatter Dimensions, regardless of tier. This is cached using a Lazy
+@@ -573,7 +575,7 @@ class AntimatterDimensionState extends DimensionState {
+     const postBreak = (player.break && !NormalChallenge.isRunning) ||
+       InfinityChallenge.isRunning ||
+       Enslaved.isRunning;
+-    return postBreak ? Decimal.MAX_VALUE : DC.E315;
++    return postBreak ? decimalLimit() : DC.E315;
+   }
+ 
+   get productionPerSecond() {
 diff --git a/src/core/dimensions/dimension.js b/src/core/dimensions/dimension.js
 index e83829de8c347ab8e5aee2d5c830c718a55f2b91..3d2f5596af32fa96e6deb396c925d99628c537da 100644
 --- a/src/core/dimensions/dimension.js
@@ -31440,18 +31537,29 @@ index 877acf111432b3adfa53fbce6b0aa81b63cadc37..b78e63892ec47ffc5166fa935fb42e70
 +});
  export default Payments;
 diff --git a/src/core/player.js b/src/core/player.js
-index eac84b0214c08c718adf46baf132606c3ed40a0f..3ab749fb70482597225da0584dda52e0024a45cf 100644
+index eac84b0214c08c718adf46baf132606c3ed40a0f..98e6adf8748fedcb94a0d627c907c50bee97425b 100644
 --- a/src/core/player.js
 +++ b/src/core/player.js
-@@ -4,6 +4,7 @@ import { GlyphInfo } from "@/components/modals/options/SelectGlyphInfoDropdown";
+@@ -4,6 +4,8 @@ import { GlyphInfo } from "@/components/modals/options/SelectGlyphInfoDropdown";
  import { AUTOMATOR_MODE, AUTOMATOR_TYPE } from "./automator/automator-backend";
  import { DC } from "./constants";
  import { deepmergeAll } from "@/utility/deepmerge";
 +import { isEscapeReview, isHyperMode } from "@/continuation";
++import { decimalLimit } from "@/own-game/decimal-range.mjs";
  import { GlyphTypes } from "./glyph-effects";
  
  // This is actually reassigned when importing saves
-@@ -772,11 +773,18 @@ window.player = {
+@@ -760,6 +762,9 @@ window.player = {
+     }
+   },
+   isGameEnd: false,
++  // Post-ending (Yggdrasil): antimatter may grow past e9e15 and the ending sequence does not start. Set only by the
++  // owner's bignum review lane for now; the real ending flow is a separate task.
++  yggdrasilUnlocked: false,
+   tabNotifications: new Set(),
+   triggeredTabNotificationBits: 0,
+   tutorialState: 0,
+@@ -772,11 +777,18 @@ window.player = {
        speed: 1,
        includeAnimated: true,
      },
@@ -31471,7 +31579,7 @@ index eac84b0214c08c718adf46baf132606c3ed40a0f..3ab749fb70482597225da0584dda52e0
      sidebarResourceID: 0,
      retryChallenge: false,
      retryCelestial: false,
-@@ -833,12 +841,13 @@ window.player = {
+@@ -833,12 +845,13 @@ window.player = {
        glyphInfoType: GlyphInfo.types.NONE,
        showGlyphInfoByDefault: false,
      },
@@ -31489,7 +31597,7 @@ index eac84b0214c08c718adf46baf132606c3ed40a0f..3ab749fb70482597225da0584dda52e0
        background: true,
        blobSnowflakes: 16,
        blobHole: false
-@@ -947,7 +956,7 @@ export const Player = {
+@@ -947,7 +960,7 @@ export const Player = {
    },
  
    get canEternity() {
@@ -31498,7 +31606,16 @@ index eac84b0214c08c718adf46baf132606c3ed40a0f..3ab749fb70482597225da0584dda52e0
    },
  
    get bestRunIPPM() {
-@@ -983,7 +992,8 @@ export const Player = {
+@@ -973,7 +986,7 @@ export const Player = {
+ 
+   get infinityLimit() {
+     const challenge = NormalChallenge.current || InfinityChallenge.current;
+-    return challenge === undefined ? Decimal.MAX_VALUE : challenge.goal;
++    return challenge === undefined ? decimalLimit() : challenge.goal;
+   },
+ 
+   get eternityGoal() {
+@@ -983,7 +996,8 @@ export const Player = {
    },
  
    get automatorUnlocked() {
@@ -36811,8 +36928,60 @@ index 53a404044ee49e44aa32f8bbaa770214c6c07ab6..dd10917ec51dd5ba1499e474a498fd14
 -  simulateTime(3600 * 24);
 -};
 +shop.purchaseLongerTimeSkip = () => false;
+diff --git a/src/core/storage/serializer.js b/src/core/storage/serializer.js
+index 3e6ba5f01c42c3e91006c5f3f369ccb69d8bdb0b..34d236b022ebdb927605c5ca85924e70a6e5e80f 100644
+--- a/src/core/storage/serializer.js
++++ b/src/core/storage/serializer.js
+@@ -2,10 +2,21 @@
+ import pako from "pako/dist/pako.esm.mjs";
+ /* eslint-enable import/extensions */
+ 
++import { DecimalRange } from "@/own-game/decimal-range.mjs";
++
+ export const GameSaveSerializer = {
++  // A save holding any value at or past e9e15 is written in its own format ("bignum savefile"): older builds of
++  // this game read such values wrongly, and with the other starting string they fail to decode it, so their
++  // import refuses it ("Could not load the save") instead of loading clamped or garbled numbers.
+   serialize(save) {
++    DecimalRange.pastLimitWritten = false;
+     const json = JSON.stringify(save, this.jsonConverter);
+-    return this.encodeText(json, "savefile");
++    const pastLimit = DecimalRange.pastLimitWritten;
++    DecimalRange.pastLimitWritten = false;
++    return this.encodeText(json, pastLimit ? "bignum savefile" : "savefile");
++  },
++  isBignumSave(text) {
++    return typeof text === "string" && text.startsWith(this.startingString["bignum savefile"]);
+   },
+   // eslint-disable-next-line no-unused-vars
+   jsonConverter(key, value) {
+@@ -20,7 +31,7 @@ export const GameSaveSerializer = {
+   deserialize(data) {
+     if (typeof data !== "string") return undefined;
+     try {
+-      const json = this.decodeText(data, "savefile");
++      const json = this.decodeText(data, this.isBignumSave(data) ? "bignum savefile" : "savefile");
+       // eslint-disable-next-line no-unused-vars
+       return JSON.parse(json, (k, v) => ((v === Infinity) ? "Infinity" : v));
+     } catch (e) {
+@@ -41,6 +52,7 @@ export const GameSaveSerializer = {
+   // also require changing some other code slightly, particularly decode).
+   startingString: {
+     savefile: "AntimatterDimensionsSavefileFormat",
++    "bignum savefile": "InfiniteArmageddonBignumSavefileFormat",
+     "automator script": "AntimatterDimensionsAutomatorScriptFormat",
+     "automator data": "AntimatterDimensionsAutomatorDataFormat",
+     "glyph filter": "AntimatterDimensionsGlyphFilterFormat",
+@@ -48,6 +60,7 @@ export const GameSaveSerializer = {
+   // The ending strings aren't as verbose so that we can save a little space.
+   endingString: {
+     savefile: "EndOfSavefile",
++    "bignum savefile": "EndOfBignumSavefile",
+     "automator script": "EndOfAutomatorScript",
+     "automator data": "EndOfAutomatorData",
+     "glyph filter": "EndOfGlyphFilter",
 diff --git a/src/core/storage/storage.js b/src/core/storage/storage.js
-index c2a32a946c6ff5af8705940ca46f897230905082..66ffd977301328d610b38c4dc820f2b43d5db63b 100644
+index c2a32a946c6ff5af8705940ca46f897230905082..a8853f21ff815adea357c28cc8766ef3c596f2b1 100644
 --- a/src/core/storage/storage.js
 +++ b/src/core/storage/storage.js
 @@ -1,6 +1,10 @@
@@ -36820,18 +36989,37 @@ index c2a32a946c6ff5af8705940ca46f897230905082..66ffd977301328d610b38c4dc820f2b4
  
 +import { repairAtlasMemory } from "@/own-game/atlas-memory-health.mjs";
  import { DEV } from "@/env";
-+import { isAtlasCollapseReview, isAtlasReview, isCompleteReview, isEscapeReview, isHyperMode, isPreArmageddonReview, lane, laneKey } from "@/continuation";
++import { isAtlasBignumReview, isAtlasCollapseReview, isAtlasReview, isCompleteReview, isEscapeReview, isHyperMode, isPreArmageddonReview, lane, laneKey } from "@/continuation";
 +import { applyAtlasReviewPreset, applyCompleteReviewPreset, applyEscapeReviewPreset, applyPreArmageddonPreset } from "@/escape-review";
 +import { applyHyperPreset } from "@/hyper-preset";
  import { devMigrations } from "./dev-migrations";
  import { migrations } from "./migrations";
  
-@@ -89,15 +93,15 @@ export const GameStorage = {
+@@ -89,19 +93,38 @@ export const GameStorage = {
    },
  
    get localStorageKey() {
 -    return DEV ? "dimensionTestSave" : "dimensionSave";
 +    return laneKey;
++  },
++
++  // Saves holding values past e9e15 go to their own key and leave the main key at the last save below that, so
++  // an older build of this game never reads (and then overwrites) them. Once written, this key is read first.
++  get bignumStorageKey() {
++    return `${laneKey}:bignum`;
++  },
++
++  readRootText() {
++    return localStorage.getItem(this.bignumStorageKey) ?? localStorage.getItem(this.localStorageKey);
++  },
++
++  writeRootText(text) {
++    if (GameSaveSerializer.isBignumSave(text)) {
++      localStorage.setItem(this.bignumStorageKey, text);
++      return;
++    }
++    localStorage.setItem(this.localStorageKey, text);
++    localStorage.removeItem(this.bignumStorageKey);
    },
  
    backupDataKey(saveSlot, backupSlot) {
@@ -36845,7 +37033,12 @@ index c2a32a946c6ff5af8705940ca46f897230905082..66ffd977301328d610b38c4dc820f2b4
    },
  
    load() {
-@@ -132,7 +136,7 @@ export const GameStorage = {
+-    const save = localStorage.getItem(this.localStorageKey);
++    const save = this.readRootText();
+     const root = GameSaveSerializer.deserialize(save);
+ 
+     this.loadRoot(root);
+@@ -132,7 +155,7 @@ export const GameStorage = {
  
      this.saves = root.saves;
      this.currentSlot = root.current;
@@ -36854,7 +37047,16 @@ index c2a32a946c6ff5af8705940ca46f897230905082..66ffd977301328d610b38c4dc820f2b4
      this.loadBackupTimes();
      this.backupOfflineSlots();
    },
-@@ -423,6 +427,7 @@ export const GameStorage = {
+@@ -259,7 +282,7 @@ export const GameStorage = {
+       current: this.currentSlot,
+       saves: this.saves
+     };
+-    localStorage.setItem(this.localStorageKey, GameSaveSerializer.serialize(root));
++    this.writeRootText(GameSaveSerializer.serialize(root));
+     if (!silent) GameUI.notify.info("Game saved");
+   },
+ 
+@@ -423,6 +446,7 @@ export const GameStorage = {
    loadPlayerObject(playerObject) {
      this.saved = 0;
  
@@ -36862,7 +37064,7 @@ index c2a32a946c6ff5af8705940ca46f897230905082..66ffd977301328d610b38c4dc820f2b4
      const checkString = this.checkPlayerObject(playerObject);
      if (playerObject === Player.defaultStart || checkString !== "") {
        if (DEV && checkString !== "") {
-@@ -430,6 +435,16 @@ export const GameStorage = {
+@@ -430,6 +454,17 @@ export const GameStorage = {
          console.log(`Savefile was invalid and has been reset - ${checkString}`);
        }
        player = deepmergeAll([{}, Player.defaultStart]);
@@ -36874,12 +37076,13 @@ index c2a32a946c6ff5af8705940ca46f897230905082..66ffd977301328d610b38c4dc820f2b4
 +      if (isHyperMode) applyHyperPreset(player);
 +      if (isPreArmageddonReview) applyPreArmageddonPreset(player);
 +      else if (isAtlasReview) applyAtlasReviewPreset(player, isAtlasCollapseReview);
++      if (isAtlasBignumReview) player.yggdrasilUnlocked = true;
 +      else if (isCompleteReview) applyCompleteReviewPreset(player);
 +      else if (isEscapeReview) applyEscapeReviewPreset(player);
        player.records.gameCreatedTime = Date.now();
        player.lastUpdate = Date.now();
        if (DEV) {
-@@ -482,6 +497,26 @@ export const GameStorage = {
+@@ -482,6 +517,26 @@ export const GameStorage = {
      Theme.set(Theme.currentName());
      Glyphs.unseen = [];
      Glyphs.unequipped = [];
@@ -37207,7 +37410,7 @@ index 0000000000000000000000000000000000000000..989b07db4bb803ce89af3d22f3dabf97
 +  Laitela.setContinuum(true);
 +}
 diff --git a/src/game.js b/src/game.js
-index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..fa73afe1d315e56d8c4a7f537dd6dc4a0f58bebc 100644
+index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..740948013624fafcc38ded313cbbf2cac2b9db98 100644
 --- a/src/game.js
 +++ b/src/game.js
 @@ -1,3 +1,4 @@
@@ -37385,8 +37588,8 @@ index 41a77d0f5ea2a1e1629d385dc2596a34b8b7873b..fa73afe1d315e56d8c4a7f537dd6dc4a
 -  Cloud.init();
 +  // The mobile shell draws its graph from the utility history (records > graph). The engine-tab recorder
 +  // (resource-graph.mjs) had no reader here and rewrote a large localStorage entry every 30 s, so it is not installed.
-+  const firstNormalStart = lane === "normal" && !localStorage.getItem(GameStorage.localStorageKey);
-+  const firstAtlasStart = isAtlasReview && !localStorage.getItem(GameStorage.localStorageKey);
++  const firstNormalStart = lane === "normal" && !GameStorage.readRootText();
++  const firstAtlasStart = isAtlasReview && !GameStorage.readRootText();
    GameStorage.load();
 +  if (firstAtlasStart && isPreArmageddonReview) {
 +    finishPreArmageddonStart();
@@ -38054,6 +38257,92 @@ index 0000000000000000000000000000000000000000..819e9f350e61ce4c275dfeffaf7f3926
 +    default: return "";
 +  }
 +}
+diff --git a/src/own-game/decimal-range.mjs b/src/own-game/decimal-range.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..b6e88ddfb92f7ac29150497b794eaa489dd4a0f8
+--- /dev/null
++++ b/src/own-game/decimal-range.mjs
+@@ -0,0 +1,80 @@
++// Numbers past e9e15 (post-ending, 2026-12-21).
++//
++// break_infinity.js keeps a value as mantissa * 10^exponent with the exponent in a plain JS number. Its arithmetic
++// never clamps the exponent, so values past 1e9e15 already compute; only the text paths (toString, toJSON,
++// toExponential, toFixed) print "Infinity" from exponent 9e15 on, and a save written there loads back as 1e9e15.
++// This module lifts exactly those text paths for finite values at or past that exponent and leaves every
++// method untouched below it, so nothing changes below e9e15 (same code path, same results).
++//
++// Past 2^53 (about 9.007e15) the exponent is no longer an exact integer: values there keep about 16 significant
++// digits of the exponent itself. break_eternity.js was measured and not used: it stores large values as log10 in
++// a double, which already differs from break_infinity by 8e-10 (relative) at e1e6 and by 78% at e1e15, and was
++// about 20x slower on a mul+add loop.
++import Decimal from "break_infinity.js";
++
++// The exponent from which break_infinity prints "Infinity" (its internal EXP_LIMIT).
++export const ENGINE_EXP_LIMIT = 9e15;
++// Past-end cap on exponents: leaves headroom under Number.MAX_VALUE so exponent sums and products stay finite.
++export const PAST_END_EXP_LIMIT = 1e300;
++const PAST_END_MAX = Decimal.fromMantissaExponent_noNormalize(1, PAST_END_EXP_LIMIT);
++
++// Set whenever a value at or past ENGINE_EXP_LIMIT is written as text; the save serializer reads and clears it.
++export const DecimalRange = { pastLimitWritten: false };
++
++const isPastLimit = d => d.exponent >= ENGINE_EXP_LIMIT && Number.isFinite(d.exponent) &&
++  Number.isFinite(d.mantissa) && d.mantissa !== 0;
++
++// Exponent as text: plain digits below 1e21, JS e notation ("1e+21") from there on.
++const exponentText = e => `${e >= 0 ? "+" : ""}${e}`;
++
++function mantissaText(m, places) {
++  const len = places + 1;
++  const numDigits = Math.max(1, Math.ceil(Math.log10(Math.abs(m))));
++  const rounded = Math.round(m * Math.pow(10, len - numDigits)) * Math.pow(10, numDigits - len);
++  return rounded.toFixed(Math.max(len - numDigits, 0));
++}
++
++// Exactly the shape toString writes past 1e21: "<mantissa>e+<exponent in JS e notation>".
++const NESTED_TEXT = /^(-?\d+(?:\.\d+)?)e\+(\d+(?:\.\d+)?e\+\d+)$/u;
++
++const P = Decimal.prototype;
++if (!P.__pastEndRange) {
++  const base = { toString: P.toString, toExponential: P.toExponential, toFixed: P.toFixed, fromString: P.fromString };
++  Object.defineProperty(P, "__pastEndRange", { value: true });
++
++  P.toString = function() {
++    if (!isPastLimit(this)) return base.toString.call(this);
++    DecimalRange.pastLimitWritten = true;
++    return `${this.mantissa}e${exponentText(this.exponent)}`;
++  };
++
++  P.toExponential = function(places) {
++    if (!isPastLimit(this)) return base.toExponential.call(this, places);
++    const digits = Number.isFinite(places) ? places : 17;
++    return `${mantissaText(this.mantissa, digits)}e${exponentText(this.exponent)}`;
++  };
++
++  // A fixed-point string past e9e15 would have quadrillions of digits; give the exponential form instead.
++  P.toFixed = function(places) {
++    if (!isPastLimit(this)) return base.toFixed.call(this, places);
++    return this.toExponential(places);
++  };
++
++  // Up to 1e21 the engine's own parser reads the exponent digits; only the nested shape above needs help.
++  P.fromString = function(value) {
++    const nested = typeof value === "string" ? NESTED_TEXT.exec(value) : null;
++    if (!nested) return base.fromString.call(this, value);
++    this.mantissa = parseFloat(nested[1]);
++    this.exponent = parseFloat(nested[2]);
++    this.normalize();
++    return this;
++  };
++}
++
++// Post-ending flag. Set by the ending flow (a separate task); for now only the owner's bignum review lane sets it.
++export const pastEndUnlocked = () => globalThis.player?.yggdrasilUnlocked === true;
++
++// The engine's resource cap (1e9e15), or the past-end cap once the post-ending flag is set.
++export const decimalLimit = () => (pastEndUnlocked() ? PAST_END_MAX : Decimal.MAX_VALUE);
++
++export const isPastEngineLimit = value => isPastLimit(Decimal.fromValue_noAlloc(value));
 diff --git a/src/own-game/expansion-labels.mjs b/src/own-game/expansion-labels.mjs
 new file mode 100644
 index 0000000000000000000000000000000000000000..ec5f2edd45ca5d00b1a9464c5770d81a2dcbafa1
@@ -38217,7 +38506,7 @@ index 0000000000000000000000000000000000000000..73211a52e146f041c58efe3306de667f
 +export const unitProgress = value => (Number.isFinite(value) ? Math.max(0, Math.min(100, value * 100)) : 0);
 diff --git a/src/own-game/fit-numbers.mjs b/src/own-game/fit-numbers.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..2ba46d7296a2e48bb8baa12be2a2a0755d412db7
+index 0000000000000000000000000000000000000000..9523a81f63dbd03233267c95ab678be4a1c4ab63
 --- /dev/null
 +++ b/src/own-game/fit-numbers.mjs
 @@ -0,0 +1,72 @@
@@ -39870,7 +40159,7 @@ index 0000000000000000000000000000000000000000..0ef458c5f9a5c363a706bd58e7d2398b
 +}
 diff --git a/src/own-game/steady.mjs b/src/own-game/steady.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..b87e0d647bd7b51c4da542b79bc221dc22897738
+index 0000000000000000000000000000000000000000..d89869d1fe89dbc0a7b637a56d123265d72ac137
 --- /dev/null
 +++ b/src/own-game/steady.mjs
 @@ -0,0 +1,68 @@
@@ -40134,10 +40423,10 @@ index 0000000000000000000000000000000000000000..e37e3744aa9ad98a833915ea01273baf
 +}
 diff --git a/src/own-game/utility-state.mjs b/src/own-game/utility-state.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..5b34e3c4aec845f21d8aebee21049d0e0d3289ed
+index 0000000000000000000000000000000000000000..595d4269b4995d42126ccd74688499d42a8d1d44
 --- /dev/null
 +++ b/src/own-game/utility-state.mjs
-@@ -0,0 +1,129 @@
+@@ -0,0 +1,130 @@
 +// The resource graph history lives in IndexedDB (graph-store*.mjs); this file keeps preferences and marks.
 +// Writes of the utility state are batched at most every PERSIST_INTERVAL.
 +export const PERSIST_INTERVAL = 30000;
@@ -40201,11 +40490,12 @@ index 0000000000000000000000000000000000000000..5b34e3c4aec845f21d8aebee21049d0e
 +const IDS = new Set([...ACHIEVEMENTS, ...SECRETS].filter(x => x.native === undefined).map(x => x.id));
 +const SCHEMA = "infinite-simulation-utility/v1";
 +const ZERO = Object.freeze([0, 0]);
-+const DECIMAL_EXP_LIMIT = 9e15;
-+
++// Exponents up to the past-end cap (PAST_END_EXP_LIMIT in decimal-range.mjs; post-ending values past e9e15).
++// Below 9e15 this is the same check as before.
++const PAST_END_EXP_LIMIT = 1e300;
 +export function decimalPair(mantissa, exponent) {
-+  if (!Number.isFinite(mantissa) || !Number.isSafeInteger(exponent) || mantissa < 0 ||
-+    mantissa >= 10 || Math.abs(exponent) > DECIMAL_EXP_LIMIT || (mantissa !== 0 && mantissa < 1)) return null;
++  if (!Number.isFinite(mantissa) || !Number.isInteger(exponent) || mantissa < 0 ||
++    mantissa >= 10 || Math.abs(exponent) > PAST_END_EXP_LIMIT || (mantissa !== 0 && mantissa < 1)) return null;
 +  return mantissa === 0 ? ZERO : [mantissa, exponent];
 +}
 +
@@ -40470,6 +40760,18 @@ index 0000000000000000000000000000000000000000..f0276032bda649b823feebb0e2e53f12
 +  }
 +  window.addEventListener("pagehide", flush);
 +}
+diff --git a/src/shims.js b/src/shims.js
+index fac7ea727259370aa3a49f2aae0e036426e307e1..cd3c063c5a9759249e28fb78522d8182454a5ca1 100644
+--- a/src/shims.js
++++ b/src/shims.js
+@@ -1,5 +1,7 @@
+ import CodeMirror from "codemirror/lib/codemirror";
+ import Decimal from "break_infinity.js";
++// Lifts break_infinity's e9e15 text limit (values past it print and save instead of reading "Infinity").
++import "@/own-game/decimal-range.mjs";
+ import Vue from "vue";
+ 
+ import "codemirror/addon/mode/simple";
 diff --git a/src/showcase.js b/src/showcase.js
 new file mode 100644
 index 0000000000000000000000000000000000000000..99d61df738a6cfcdde8a400dd35bb393c8a4c9e7

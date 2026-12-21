@@ -1,0 +1,1 @@
+const s = new Proxy(function(){}, { get: (t,k) => k === Symbol.toPrimitive ? () => "" : (k === "then" ? undefined : s), apply: () => s, construct: () => s }); export default s; export const createUserWithEmailAndPassword = s, getAuth = s, GoogleAuthProvider = s, signInWithEmailAndPassword = s, signInWithPopup = s, signOut = s, onAuthStateChanged = s;
