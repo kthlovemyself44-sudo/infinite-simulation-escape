@@ -18269,10 +18269,10 @@ index 0000000000000000000000000000000000000000..8ab763a2a0da0fe8ebbc356836d6eb02
 +</style>
 diff --git a/src/components/own-game/YggdrasilCircuit.vue b/src/components/own-game/YggdrasilCircuit.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..b508ed6ddef54beaf738588f9ad4bc0e3e7061ea
+index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa6288d353cc
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilCircuit.vue
-@@ -0,0 +1,1041 @@
+@@ -0,0 +1,1039 @@
 +<script>
 +import { YGGDRASIL_CIRCUIT, YGGDRASIL_RESEARCH } from "@/own-game/ygg/data.mjs";
 +import { circuitLimits, linkCap, planCircuit } from "@/own-game/ygg/circuit.mjs";
@@ -18349,7 +18349,7 @@ index 0000000000000000000000000000000000000000..b508ed6ddef54beaf738588f9ad4bc0e
 +    size, query: "", mode: "place", openCategories: ["sense"], searchCollapsed: [],
 +    chosenType: types[0].id, selectedId: null, linkSource: null, hover: null, feedback: "",
 +    // Placement (circuit-placement-design.md 7-10).
-+    pv: null, pkey: "", overlay: "all", preview: [], previewSig: "", explain: null, focusChannel: "",
++    pv: null, pkey: "", overlay: "all", bestCell: null, explain: null, focusChannel: "",
 +    wild: { unlocked: false, on: false, pending: false }, wait: 0, presets: [null, null, null], loops: 0,
 +    burst: null, fx: null, glitchTick: 0, searching: false, fxColors: FX_COLORS,
 +    wildText: { on: PLACEMENT_TEXT.wildConfirmOn, off: PLACEMENT_TEXT.wildConfirmOff },
@@ -18388,7 +18388,6 @@ index 0000000000000000000000000000000000000000..b508ed6ddef54beaf738588f9ad4bc0e
 +    },
 +    mixedByCell() { return new Map((this.pv?.overlay.mixed ?? []).map(m => [m.cell, m.channel])); },
 +    resonanceByCell() { return new Map((this.pv?.overlay.resonance ?? []).map(r => [r.cell, r.panel])); },
-+    previewByCell() { return new Map(this.preview.map(p => [cellKey(p.column, p.row), p])); },
 +    hintWaste() {
 +      if (!this.burst?.result || this.burst.wild) return new Set();
 +      const rule = Object.entries(this.burst.result.waste).sort((a, b) => b[1] - a[1])[0]?.[0];
@@ -18454,8 +18453,9 @@ index 0000000000000000000000000000000000000000..b508ed6ddef54beaf738588f9ad4bc0e
 +        const block = this.blockByCell.get(id);
 +        const pb = block && this.pv?.blocks[block.id];
 +        const obstacle = this.obstacleSet.has(id);
-+        // Placement preview: empty cells only, never an obstacle cell (nothing can be placed there).
-+        const preview = !block && !obstacle && this.previewByCell.get(id);
++        // 분석's best empty cell for the chosen or selected block (one cell, for 3 s; never an obstacle cell).
++        const best = this.bestCell;
++        const preview = !block && !obstacle && best && best.column === cell.column && best.row === cell.row ? best : null;
 +        return { ...cell, id, block, type: typeById.get(block?.type), inRange: this.inRange(cell), pb,
 +          obstacle, breath: this.breathByCell.get(id), mixed: this.mixedByCell.get(id),
 +          resonance: this.resonanceByCell.get(id), zone: this.zoneOf(cell), preview };
@@ -18488,14 +18488,15 @@ index 0000000000000000000000000000000000000000..b508ed6ddef54beaf738588f9ad4bc0e
 +  },
 +  watch: {
 +    query() { this.searchCollapsed = []; },
-+    chosenType() { this.previewSig = ""; },
-+    selectedId() { this.previewSig = ""; },
-+    mode() { this.previewSig = ""; },
++    chosenType() { this.bestCell = null; },
++    selectedId() { this.bestCell = null; },
++    mode() { this.bestCell = null; },
 +  },
 +  beforeDestroy() {
 +    window.clearTimeout(this.ambientTimer);
 +    window.clearTimeout(this.hintJob);
 +    window.clearTimeout(this.burstTimer);
++    window.clearTimeout(this.bestTimer);
 +  },
 +  methods: {
 +    // Real state: player.yggdrasil.circuit (the runtime reads the same lists). Copies only change when the saved
@@ -18520,7 +18521,6 @@ index 0000000000000000000000000000000000000000..b508ed6ddef54beaf738588f9ad4bc0e
 +      if (now.key !== this.pkey) {
 +        this.pkey = now.key;
 +        this.pv = placementView(now);
-+        this.previewSig = "";
 +      }
 +      const wild = { unlocked: wildUnlocked(), on: state.wild.on, pending: wildPending() };
 +      if (wild.unlocked !== this.wild.unlocked || wild.on !== this.wild.on || wild.pending !== this.wild.pending) this.wild = wild;
@@ -18535,27 +18535,28 @@ index 0000000000000000000000000000000000000000..b508ed6ddef54beaf738588f9ad4bc0e
 +        if (!first && autoHintDue()) this.runHint("auto");
 +      }
 +      for (const text of takeDiscoveries()) this.feedback = text;
-+      this.updatePreview();
 +      this.updateAmbient();
 +      if (this.fx) {
 +        if (performance.now() > this.fx.until) this.fx = null;
 +        else this.glitchTick++;
 +      }
 +    },
-+    updatePreview() {
++    // 분석 with a block chosen (place mode) or selected (move): the single best empty cell for it, one number, 3 s.
++    markBestCell() {
++      this.bestCell = null;
++      window.clearTimeout(this.bestTimer);
++      if (!this.pv || this.mode !== "place") return;
 +      const type = typeById.get(this.chosenType);
-+      let sig = "";
-+      if (this.pv && this.mode === "place") {
-+        if (this.selectedBlock) sig = `move:${this.selectedId}`;
-+        else if (type && this.unlocked(type)) sig = `place:${type.id}`;
++      let list = [];
++      if (this.selectedBlock) list = movePreview(this.selectedId);
++      else if (type && this.unlocked(type)) {
++        list = previewFor(type.id, Object.fromEntries(type.parameters.map(param => [param.id, param.initial])), "E");
 +      }
-+      sig = sig ? `${sig}|${this.pkey}` : "";
-+      if (sig === this.previewSig) return;
-+      this.previewSig = sig;
-+      if (!sig) { this.preview = []; return; }
-+      if (this.selectedBlock) { this.preview = movePreview(this.selectedId); return; }
-+      const settings = Object.fromEntries(type.parameters.map(param => [param.id, param.initial]));
-+      this.preview = previewFor(type.id, settings, "E");
++      const best = list.filter(p => !this.blockByCell.has(cellKey(p.column, p.row)))
++        .reduce((top, p) => (!top || p.delta > top.delta ? p : top), null);
++      if (!best || !(best.delta > 0)) return;
++      this.bestCell = best;
++      this.bestTimer = window.setTimeout(() => { this.bestCell = null; }, BURST_MS);
 +    },
 +    zoneOf(cell) {
 +      if (!this.openRules.has("N8")) return null;
@@ -18565,8 +18566,8 @@ index 0000000000000000000000000000000000000000..b508ed6ddef54beaf738588f9ad4bc0e
 +      const r = this.columns % 2 ? 1 : 0.5;
 +      return Math.abs(cell.column - mid) <= r && Math.abs(cell.row - mid) <= r ? "centre" : null;
 +    },
-+    // Placement preview number of an empty cell: change of the layout effect in %, whole % from 1% up, one decimal
-+    // below it, nothing under 0.05%. Coloured by its sign in the template (green gain, red loss), no cell fill.
++    // 분석's number on its best empty cell: change of the layout effect in %, whole % from 1% up, one decimal below
++    // it, nothing under 0.05%.
 +    previewPercent(cell) {
 +      if (!cell.preview) return null;
 +      const pp = 100 * cell.preview.delta;
@@ -18657,6 +18658,7 @@ index 0000000000000000000000000000000000000000..b508ed6ddef54beaf738588f9ad4bc0e
 +    // ---- hint glitch (10.1): bounded one-move search in chunks, then a 3 s burst ----
 +    runHint(kind) {
 +      if (this.hintJob || this.burst) return;
++      if (kind === "analyse") this.markBestCell();
 +      const job = startHint(kind);
 +      if (!job) return;
 +      this.searching = true;
@@ -18987,9 +18989,6 @@ index 0000000000000000000000000000000000000000..b508ed6ddef54beaf738588f9ad4bc0e
 +      </button>
 +    </div>
 +    <p class="yc-guidance">{{ text(modeHint) }}</p>
-+    <p class="yc-legend" :style="{ visibility: preview.length ? 'visible' : 'hidden' }" aria-hidden="true">
-+      <b data-sign="up">초록</b> = 이득 · <b data-sign="down">빨강</b> = 손해
-+    </p>
 +    <div ref="board" class="yc-board" :style="{ '--columns': columns, '--rows': rows, '--fx-row': fx ? fx.row : 0,
 +                                                  '--fx-ms': (fx ? Math.round(fx.until - fx.start) : 1200) + 'ms' }"
 +         :data-fx="fx ? (fx.reduced ? 'pulse' : fx.kind) : null" role="group" aria-label="회로판">
@@ -19025,7 +19024,7 @@ index 0000000000000000000000000000000000000000..b508ed6ddef54beaf738588f9ad4bc0e
 +              :data-glitch="cellFx(cell)" :style="cellFxStyle(cell)"
 +              @click="pick(cell, $event)" @pointerdown="startDrag($event, cell.type, cell.block)"
 +              @pointerenter="explainCell(cell)" @focus="explainCell(cell)">
-+        <span v-if="!cell.block && previewText(cell) && !isHintTarget(cell)" class="yc-pv"
++        <span v-if="!cell.block && previewText(cell)" class="yc-pv"
 +              :data-sign="previewPercent(cell) > 0 ? 'up' : 'down'" aria-hidden="true">{{ previewText(cell) }}</span>
 +        <span v-if="cell.block" class="yc-chip">
 +          <b :data-text="cellFx(cell) === 'glitch' ? displayName(cell) : null">{{ displayName(cell) }}</b>
@@ -19047,7 +19046,7 @@ index 0000000000000000000000000000000000000000..b508ed6ddef54beaf738588f9ad4bc0e
 +            {{ "•".repeat(Math.min(3, cell.pb.heat)) }}
 +          </span>
 +        </span>
-+        <span v-if="isHintTarget(cell)" class="yc-hint-type" aria-hidden="true">{{ typeName(burst.result.best.type) }}</span>
++        <span v-if="isHintTarget(cell) && !cell.preview" class="yc-hint-type" aria-hidden="true">{{ typeName(burst.result.best.type) }}</span>
 +      </button>
 +    </div>
 +    <div class="yc-overlays" role="group" aria-label="효과 보기">
@@ -19224,9 +19223,8 @@ index 0000000000000000000000000000000000000000..b508ed6ddef54beaf738588f9ad4bc0e
 +.yc-pv { position:absolute; inset:0; z-index:3; display:grid; place-items:center; overflow:hidden; white-space:nowrap;
 +  font-size:clamp(8px,2.4vw,11px); font-size:min(12px, calc((100cqw / var(--columns) - 4px) / 3.2));
 +  font-weight:700; line-height:1; font-variant-numeric:tabular-nums; pointer-events:none; text-shadow:0 0 2px #000; }
-+.yc-pv[data-sign="up"],.yc-legend [data-sign="up"] { color:#7fd1a8; }
-+.yc-pv[data-sign="down"],.yc-legend [data-sign="down"] { color:#ef8f8f; }
-+.yc-legend { margin:0; height:16px; overflow:hidden; white-space:nowrap; color:var(--ygg-muted); font-size:11px; line-height:16px; }
++.yc-pv[data-sign="up"] { color:#7fd1a8; }
++.yc-pv[data-sign="down"] { color:#ef8f8f; }
 +.yc-hint-type { position:absolute; z-index:4; pointer-events:none; line-height:1; font-size:clamp(7px,1.9vw,10px); }
 +.yc-score { width:4ch; color:#c9f3dd; text-align:left; }
 +.yc-icons { display:flex; gap:1px; color:#e58a8a; }
@@ -46194,7 +46192,7 @@ index 0000000000000000000000000000000000000000..4b668fbbf99800c52e07a491b22cd6f1
 +];
 diff --git a/src/own-game/ygg/circuit-guide.mjs b/src/own-game/ygg/circuit-guide.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..ea3be17db861d6b9f83d5f90cbdc23c798945fa6
+index 0000000000000000000000000000000000000000..a6af3352ac04d9f6a229c4e4a0ca7b888a1f13a4
 --- /dev/null
 +++ b/src/own-game/ygg/circuit-guide.mjs
 @@ -0,0 +1,811 @@
@@ -46605,7 +46603,7 @@ index 0000000000000000000000000000000000000000..ea3be17db861d6b9f83d5f90cbdc23c7
 +export const GLITCH_GUIDE = {
 +  hint: [
 +    "힌트 글리치(보통·광폭 모두): N바퀴마다 이그드라실 초기화 직후에 한 번 옵니다. N은 Cinis 1, Germen 2, Radix 3, Ramus 6, Arbor Mundi 12. 배치가 그 패널 천장의 50% 밑이면 N이 반으로 줄어듭니다(올림).",
-+    "머리줄의 '분석' 단추로도 부를 수 있습니다. 보통 10분, 광폭 30분에 한 번.",
++    "머리줄의 '분석' 단추로도 부를 수 있습니다. 보통 10분, 광폭 30분에 한 번. 놓을 블록을 고르거나 블록을 선택한 채로 누르면, 그 블록에 가장 좋은 빈 칸 하나에 효과 변화 %가 3초 동안 나옵니다.",
 +    "글리치가 판을 위에서 아래로 한 줄씩 훑고(1초 남짓), 3초 동안 블록 점수 자리에 효율 %(지금 점수 ÷ 그 블록에 알려진 최고값)가 나오고, 점수를 낭비하는 규칙이 빨갛게 표시되고, 가장 좋은 한 칸 이동 하나를 보여 줍니다(블록 종류와 도착 칸만). 글리치가 지나갈 때 블록의 색 번짐이 효율을 띱니다(초록 높음, 노랑 중간, 분홍 낮음).",
 +    "광폭에서는 효율이 가장 낮은 한 칸만 빨간 테두리로, 그 칸을 깎는 규칙 이름 하나만 나옵니다.",
 +  ],
