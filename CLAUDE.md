@@ -135,7 +135,7 @@ git -C engine diff --cached --binary --full-index --output=../source.patch
 - 효과 이름 합치기: 연구/부가 기능 이름 `ipPow`→`ipExponent`, `ramusBranch`→`branchEffect`, `dt`→`dilatedTime`, `panelResources`→cn·gm·rx·ru·md(`effects.mjs ALIASES`). `antimatterExponent`, `riftEffect`(균열 효과, `hooks.mjs yggRiftEffect`), `generatorPrice`, `repeatPrice.<패널>`, `branchEffect.<자원>`, `burialRx`, `riftCharge:<균열>`. 더하기 이름은 `yggBonus`(연구는 매장·오프라인을 %p로 넘김).
 - 도전 제한: IC 모양 도전은 `infinity-challenges.js isRunning`에 `yggRestriction("icN")`을 더해 엔진의 IC 규칙을 그대로 쓴다(cinis-c1 IC8, germen-c1 IC3, germen-c2 IC5, radix-c1 IC4, ramus-c2 IC1, arbor-c1 IC6, arbor-c2 IC2). radix-c2는 균열 충전, 균열 효과(`RiftState.canBeApplied`), 균열 이정표(`isEffectActive`)를 끈다.
 - 화면: Radix RM 붓기(누르고 있는 동안), Ramus 단계 올리기, 세계수 자동화(world-14 자동 Armageddon: 잔해 획득 기준, world-19 자동 초기화: YG 기준, world-34 평균 기준). 검토 레인에만 "검토용: 기록 복원"(기록을 e9e15로, `escape-review.js restoreYggdrasilReviewRecords`, 레인 밖에서는 거부).
-- 검사: `node tools/ygg-core-check.mjs`, `ygg-research-check.mjs`, `ygg-circuit-check.mjs`, `ygg-extras-check.mjs`, `ygg-placement-check.mjs`, e9e15 너머 진행은 `ygg-past-end-loops.mjs`(아래 절).
+- 검사: `node tools/ygg-core-check.mjs`, `ygg-research-check.mjs`, `ygg-circuit-check.mjs`, `ygg-extras-check.mjs`, `ygg-placement-check.mjs`, `ygg-guide-check.mjs`, e9e15 너머 진행은 `ygg-past-end-loops.mjs`(아래 절).
 
 ## 엔딩 (첫 엔딩은 일반 플레이 그대로, 두 번째 엔딩은 리뷰 플래그, 2026-12-21)
 - 첫 엔딩: 우리 셸은 엔진의 탭 바와 고정 레이어(GameUiComponentFixed)를 쓰지 않으므로 `own-game/end-sequence.mjs`와 `OwnEndSequence.vue`가 `GameEnd.endState`/`END_STATE_MARKERS`로 엔진 순서를 그대로 그린다: 메뉴·하위 메뉴 이름이 `Pelle.transitionText`로 엔진의 끝 단어로 바뀜(위치별 0.1 지연), TAB_START_HIDE부터 1.5~2.9 순서로 숨김(visibility, 자리 유지), INTERACTIVITY_DISABLED부터 본문·메뉴 inert, FADE_AWAY부터 어두워짐, CREDITS_START부터 엔진 `CreditsDisplay`(원작 제작진 그대로) + 이 게임 제작 블록이 올라감(엔진 노래 audio/credits.mp3), SHOW_NEW_GAME에 처음부터 다시(`NG.startNewGame`), SPECTATE_GAME에 게임 보기/엔딩 보기(creditsClosed). 예전 셸의 2.5에서 creditsEverClosed를 켜던 멈춤은 없앴다. END 숫자는 format.js 그대로.
@@ -175,3 +175,9 @@ git -C engine diff --cached --binary --full-index --output=../source.patch
 - AT 가격은 `atCost` 고리를 읽는다(`research.mjs atPriceLog10`). 화면 설정 "회로 글리치 효과"는 저장(`circuit.glitch`)에 두고 이그드라실이 열린 뒤에만 보인다(`UtilityPanels.vue`).
 - 저장: `player.yggdrasil.circuit`에 `fired`, `presets[3]`, `wild { on, pending, loops, best, bestByPanel, locks }`, `codex { pairs, shapes, clues }`, `hint { lastAuto, lastAnalyse }`, `glitch`, 블록 `facing`/`facingLocked`. 옛 저장은 기본값. 광폭 전환은 다음 이그드라실 초기화 때(`applyPlacementReset`, 초기화 훅 "placement"): 기록 갱신, 광폭 바퀴 수, 업적 211/212, 실행 기록 비움.
 - 열린 것: 조합 자물쇠 단서의 이야기 줄(15장)은 아직 없음(힌트 조각으로만 단서가 열림), Arbor 광폭 무심한 배치는 약 5%(설계 18%).
+
+## 뿌리 회로 안내 (브랜치 ygg-guide 병합, 2026-12-21)
+- 파일: `own-game/ygg/circuit-guide.mjs`(안내 글, 규칙 예시 그림, 시작 배치 3개, 도움말 항목), `YggdrasilCircuitGuide.vue`(회로 머리줄의 "?" 처음 안내 5단계와 "설명" 창의 일반/광폭 탭, 블록 목록 길게 누르기 설명), `help-ko.js`·`h2p.js` 도움말. 검사 `node tools/ygg-guide-check.mjs`(게임 사본 `placement-data.mjs`와 규칙 id·열림·숫자를 맞춤, 숨은 조합 이름이 안내에 없는지).
+- 열린 규칙은 `getOpenRules(mode)` 하나가 정하고, 배치 모듈의 `openPlacementRules(mode)`를 부른다("광폭"은 세계수 회로 용량을 산 뒤 지금 패널까지의 광폭 규칙, 광폭이 꺼져 있어도). 평가기의 N9 무늬 두 부분(`N9.ring`, `N9.patternOfPatterns`)은 안내에서 `N9.patterns` 하나로 보인다. W10은 Radix(결정 5).
+- 처음 안내의 "배치 효과" 단계는 요약 칸 `[data-placement-summary]`을 비춘다. "예시 불러오기"는 배치 모듈의 `applyLayout`(프리셋 불러오기와 같은 길: 기억 정리, 실행 기록 새로 시작, 방금 실행함 표시)으로 판에 놓는다. 발견 목록은 `circuit.codex.pairs/shapes`와 `circuit.wild.locks`를 읽는다. 저장 `circuit.guideSeen`.
+- 광폭 숫자는 측정값(천장 1.5배, 최적 약 135~139%, 대충 놓은 배치 24/18/5%)이다.
