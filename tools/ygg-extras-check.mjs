@@ -41,7 +41,13 @@ registerHooks({
 // --- Engine globals the modules read at call time --------------------------------------------------------------
 const { default: Decimal } = await import(pathToFileURL(path.resolve(src, "../node_modules/break_infinity.js/dist/break_infinity.esm.js")).href);
 globalThis.Decimal = Decimal;
-globalThis.GameEnd = { removeAdditionalEnd: false, additionalEnd: 0, creditsClosed: false, creditsEverClosed: false };
+// endState = base (from the antimatter record) + additionalEnd, as in game-end.js.
+globalThis.GameEnd = { removeAdditionalEnd: false, additionalEnd: 0, creditsClosed: false, creditsEverClosed: false,
+  base: 0, get endState() { return this.base + this.additionalEnd; } };
+// The stored save of slot 0 (GameStorage.readRootText / writeRootText), JSON instead of the engine's encoding.
+let storedRoot = "";
+globalThis.GameSaveSerializer = { serialize: JSON.stringify, deserialize: JSON.parse };
+globalThis.GameStorage = { currentSlot: 0, readRootText: () => storedRoot, writeRootText: text => { storedRoot = text; } };
 const purse = () => ({ value: new Decimal(0), gte(x) { return this.value.gte(x); },
   purchase(c) { if (this.value.lt(c)) return false; this.value = this.value.minus(c); return true; },
   add(x) { this.value = this.value.plus(x); }, subtract(x) { this.value = this.value.minus(x); } });
@@ -191,18 +197,46 @@ check("first ending opens yggdrasil at the engine's new-game point", () => {
   assert.equal(ending.yggEndingView.notice, true);
   ending.yggEndingView.notice = false;
 });
-check("a save loaded in the ending opens yggdrasil on its first tick, once", () => {
+check("a save loaded in the ending plays the credits once (from CREDITS_START), then opens yggdrasil", () => {
   globalThis.player = freshPlayer();
   player.isGameEnd = true;
+  storedRoot = JSON.stringify({ current: 0, saves: { 0: { isGameEnd: true, yggdrasil: { extras: { creditsSeen: false } } } } });
+  Object.assign(GameEnd, { base: 1.07, additionalEnd: 0 });
   ending.noteLoadedSave();
-  ending.yggEndingTick(1.2);
-  assert.equal(player.yggdrasil.unlocked, true, "handed over without replaying the credits");
+  ending.yggEndingTick(GameEnd.endState);
+  assert.notEqual(player.yggdrasil.unlocked, true, "the credits play first");
+  assert.ok(Math.abs(GameEnd.endState - ending.YGG_CREDITS_AT_END_STATE) < 1e-9, "from the credits, not the collapse");
+  assert.equal(player.yggdrasil.extras.creditsSeen, true);
+  assert.equal(JSON.parse(storedRoot).saves[0].yggdrasil.extras.creditsSeen, true, "the mark is in the stored save");
+  assert.equal(JSON.parse(storedRoot).saves[0].isGameEnd, true, "nothing else of the stored save changes");
+  GameEnd.additionalEnd = 13.4 - GameEnd.base;
+  ending.yggEndingTick(GameEnd.endState);
+  assert.notEqual(player.yggdrasil.unlocked, true, "still the credits");
+  GameEnd.additionalEnd = 13.5 - GameEnd.base;
+  ending.yggEndingTick(GameEnd.endState);
+  assert.equal(player.yggdrasil.unlocked, true, "handed over at the usual point");
   assert.equal(player.yggdrasil.extras.endingSeen, true);
   assert.equal(player.isGameEnd, false);
   assert.equal(ending.yggEndingView.notice, true);
   ending.yggEndingView.notice = false;
   ending.yggEndingTick(0);
   assert.equal(ending.yggEndingView.notice, false, "only once");
+});
+check("a save whose credits already played opens yggdrasil on its first ending tick", () => {
+  for (const isGameEnd of [true, false]) {
+    // isGameEnd false: the stored save is from before endState 1 and the mark was written into it later.
+    globalThis.player = freshPlayer();
+    player.isGameEnd = isGameEnd;
+    player.yggdrasil.extras.creditsSeen = true;
+    Object.assign(GameEnd, { base: 1.01, additionalEnd: 0 });
+    ending.noteLoadedSave();
+    player.isGameEnd = true;
+    ending.yggEndingTick(GameEnd.endState);
+    assert.equal(player.yggdrasil.unlocked, true, "no second run of the credits");
+    assert.equal(ending.yggEndingView.notice, true);
+    ending.yggEndingView.notice = false;
+  }
+  Object.assign(GameEnd, { base: 0, additionalEnd: 0 });
   // A save loaded before the ending, or one already opened, is left alone.
   globalThis.player = freshPlayer();
   ending.noteLoadedSave();

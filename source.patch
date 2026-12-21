@@ -49346,10 +49346,10 @@ index 0000000000000000000000000000000000000000..0735a7b0daf1028cb734180090c0b8a9
 +}
 diff --git a/src/own-game/ygg/ending.mjs b/src/own-game/ygg/ending.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..725da613a5cb7078036ea550eb151a838232f6cf
+index 0000000000000000000000000000000000000000..f05bbc8acb0c401e44c11a1f0f0773f088cd03d2
 --- /dev/null
 +++ b/src/own-game/ygg/ending.mjs
-@@ -0,0 +1,154 @@
+@@ -0,0 +1,186 @@
 +// The two endings. First ending: the first time antimatter reaches e9e15 in Armageddon the engine's ending plays
 +// (game-end.js; the shell draws it with end-sequence.mjs / OwnEndSequence.vue: tab names, hiding, fade, credits).
 +// Where the engine would offer a new game (SHOW_NEW_GAME), yggdrasil opens instead (live since 2026-12-21, flag.mjs):
@@ -49361,8 +49361,10 @@ index 0000000000000000000000000000000000000000..725da613a5cb7078036ea550eb151a83
 +import { YGG_SECOND_ENDING } from "./extras-data.mjs";
 +import { yggLive } from "./flag.mjs";
 +
-+// The engine's new-game point of the ending (END_STATE_MARKERS.SHOW_NEW_GAME): with the gate on, yggdrasil opens here.
++// The engine's new-game point of the ending (END_STATE_MARKERS.SHOW_NEW_GAME): yggdrasil opens here.
 +export const YGG_OPEN_AT_END_STATE = 13.5;
++// END_STATE_MARKERS.CREDITS_START (game-end.js imports this module, so the value is repeated here).
++export const YGG_CREDITS_AT_END_STATE = 4.5;
 +const openHandlers = [];
 +// Transient view state (not saved). second: the second ending is showing (replay: watched again, changes nothing);
 +// firstReplay: start time of a replay of the first ending (0 = none).
@@ -49396,26 +49398,56 @@ index 0000000000000000000000000000000000000000..725da613a5cb7078036ea550eb151a83
 +  for (const fn of openHandlers) fn();
 +}
 +
-+// A save that already reached the ending (player.isGameEnd; the engine stops saving at SAVE_DISABLED, so an ended
-+// save is one saved in the ending, also one finished before 이그드라실 went live) is handed over at once on its first
-+// game tick instead of replaying the sequence. Before the ending (isGameEnd false) nothing changes.
++// The credits play once (owner decision, 2026-12-21). The engine stops saving from INTERACTIVITY_DISABLED on, so no save
++// can record that they played: when they start, extras.creditsSeen is set and written into the stored save of this
++// slot (only that mark; the rest of the stored save stays as the engine last saved it).
++// - A save loaded in the ending (player.isGameEnd) whose credits never played continues from CREDITS_START (not from
++//   the collapse) and hands over at the usual point.
++// - A save whose credits already played opens 이그드라실 on its first ending tick.
++// Before the ending (isGameEnd false and no mark) nothing changes.
 +let endedSaveLoaded = false;
++let creditsThisSession = false;
 +export function noteLoadedSave() {
++  creditsThisSession = false;
 +  endedSaveLoaded = yggLive && player.isGameEnd === true && player.yggdrasil?.unlocked !== true &&
 +    extras()?.endingSeen !== true;
 +}
 +
++function persistCreditsMark() {
++  try {
++    const root = GameSaveSerializer.deserialize(GameStorage.readRootText());
++    const saved = root?.saves?.[GameStorage.currentSlot];
++    if (!saved || typeof saved !== "object") return;
++    if (!saved.yggdrasil || typeof saved.yggdrasil !== "object") saved.yggdrasil = {};
++    if (!saved.yggdrasil.extras || typeof saved.yggdrasil.extras !== "object") saved.yggdrasil.extras = {};
++    saved.yggdrasil.extras.creditsSeen = true;
++    GameStorage.writeRootText(GameSaveSerializer.serialize(root));
++  } catch {
++    // Storage blocked or no stored save: the mark stays in memory (the credits may play again after a reload).
++  }
++}
++
 +// Called at the end of GameEnd.gameLoop.
 +export function yggEndingTick(endState) {
++  if (!yggLive || yggEndingDone() || !player.isGameEnd || !extras()) return;
++  if (extras().creditsSeen === true && !creditsThisSession) {
++    endedSaveLoaded = false;
++    openYggdrasil();
++    return;
++  }
++  let stage = endState;
 +  if (endedSaveLoaded) {
 +    endedSaveLoaded = false;
-+    if (!player.yggdrasil?.unlocked) {
-+      openYggdrasil();
-+      return;
-+    }
++    const base = GameEnd.endState - GameEnd.additionalEnd;
++    if (stage < YGG_CREDITS_AT_END_STATE) GameEnd.additionalEnd = YGG_CREDITS_AT_END_STATE - base;
++    stage = GameEnd.endState;
 +  }
-+  if (!yggLive || yggEndingDone() || !player.isGameEnd) return;
-+  if (endState >= YGG_OPEN_AT_END_STATE) openYggdrasil();
++  if (stage >= YGG_CREDITS_AT_END_STATE && !creditsThisSession) {
++    creditsThisSession = true;
++    extras().creditsSeen = true;
++    persistCreditsMark();
++  }
++  if (stage >= YGG_OPEN_AT_END_STATE) openYggdrasil();
 +}
 +
 +export function secondEndingDue() {
@@ -49591,13 +49623,13 @@ index 0000000000000000000000000000000000000000..68631351e0569748a37d0e247ddff2a3
 +});
 diff --git a/src/own-game/ygg/extras-state.mjs b/src/own-game/ygg/extras-state.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..d03a95e56174c176174ec5ff657b71885d9e33a4
+index 0000000000000000000000000000000000000000..3fc31f72f4a5ee8cf68d343eb1944769be1af782
 --- /dev/null
 +++ b/src/own-game/ygg/extras-state.mjs
-@@ -0,0 +1,73 @@
+@@ -0,0 +1,75 @@
 +// Defaults and load repair of player.yggdrasil.extras (owned by EXTRAS; CORE owns the rest of player.yggdrasil).
 +//   revived: ids of the revive items now active (C1 ... A5), refreshed by revive.mjs;
-+//   endingSeen / secondEndingSeen: the two endings played;
++//   endingSeen / secondEndingSeen: the two endings played; creditsSeen: the first ending's credits started (ending.mjs);
 +//   records: the last 10 loops, newest first (see records.mjs);
 +//   stats: counters for the statistics screen, the achievements earned (ids 191-208) and the old-screen purchases.
 +export const RECORD_LIMIT = 10;
@@ -49606,6 +49638,7 @@ index 0000000000000000000000000000000000000000..d03a95e56174c176174ec5ff657b7188
 +  return {
 +    revived: [],
 +    endingSeen: false,
++    creditsSeen: false,
 +    secondEndingSeen: false,
 +    // Runs finished with the second ending and restarted with 처음부터 다시 (kept through the restart).
 +    finishedRuns: [],
@@ -49638,6 +49671,7 @@ index 0000000000000000000000000000000000000000..d03a95e56174c176174ec5ff657b7188
 +  return {
 +    revived: Array.isArray(source.revived) ? source.revived.filter(id => typeof id === "string").slice(0, 32) : [],
 +    endingSeen: source.endingSeen === true,
++    creditsSeen: source.creditsSeen === true,
 +    secondEndingSeen: source.secondEndingSeen === true,
 +    finishedRuns: Array.isArray(source.finishedRuns)
 +      ? source.finishedRuns.filter(r => r && typeof r === "object").slice(-20) : [],
