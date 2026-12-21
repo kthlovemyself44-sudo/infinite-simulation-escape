@@ -47659,18 +47659,23 @@ index 0000000000000000000000000000000000000000..ce6db0ca9ea7ecc9c4381897fbe8a332
 +export const COMPLETE_LINKS = [[1, 12], [8, 12], [12, 27], [17, 23], [2, 14], [14, 18], [18, 28], [19, 25], [19, 26], [21, 30], [3, 13], [4, 16], [16, 22], [7, 15], [9, 20], [10, 43], [11, 41], [5, 40], [6, 42]];
 diff --git a/src/own-game/ygg/core-state.mjs b/src/own-game/ygg/core-state.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..fb339464495fdaf51cb5ae2b7b9410214369e6a4
+index 0000000000000000000000000000000000000000..e81e08289ee35882b12b473682959d48b414b9b7
 --- /dev/null
 +++ b/src/own-game/ygg/core-state.mjs
-@@ -0,0 +1,124 @@
+@@ -0,0 +1,141 @@
 +// Persistent core state of the post-ending system, stored at player.yggdrasil (core keys only; research and extras
 +// add their own sub-objects through research-state.mjs and extras-state.mjs).
 +// Big amounts are Decimals so the engine's deepmerge restores them from a save string (utility/deepmerge.js).
 +// No engine imports: Decimal is read from the global at call time, so node scripts can set it first.
 +
 +export const YGG_PANELS = ["cinis", "germen", "radix", "ramus", "arbor"];
++// Panels with a generator chain (generators.mjs): 3 tiers each.
++export const GEN_PANELS = ["cinis", "germen", "radix"];
 +
 +const D = value => new globalThis.Decimal(value);
++// One generator chain: bought counts (kept by the Yggdrasil reset), amounts (Decimal, back to the bought count on a
++// reset), autobuyer toggles; Radix also keeps the burial value of the last reset (its tier-1 factor).
++const chainDefaults = () => ({ bought: [0, 0, 0], amount: [D(0), D(0), D(0)], auto: [false, false, false], buried: D(0) });
 +
 +function panelDefaults(id) {
 +  const device = {
@@ -47697,6 +47702,7 @@ index 0000000000000000000000000000000000000000..fb339464495fdaf51cb5ae2b7b941021
 +    thisLoopTime: 0,
 +    thisLoopGameTime: 0,
 +    panels: Object.fromEntries(YGG_PANELS.map(id => [id, panelDefaults(id)])),
++    gens: Object.fromEntries(GEN_PANELS.map(id => [id, chainDefaults()])),
 +    main: { upgrades: {}, milestones: [] },
 +    trials: {},
 +    // log10 of the RM poured into Radix (RM is e1000-scale); survives every reset.
@@ -47761,6 +47767,17 @@ index 0000000000000000000000000000000000000000..fb339464495fdaf51cb5ae2b7b941021
 +    panel.device = { ...fresh.panels[id].device, ...(isObject(panel.device) ? panel.device : {}) };
 +    state.panels[id] = panel;
 +  }
++  state.gens = isObject(state.gens) ? state.gens : {};
++  for (const id of GEN_PANELS) {
++    const chain = isObject(state.gens[id]) ? state.gens[id] : chainDefaults();
++    const list = (value, fill) => [0, 1, 2].map(i => fill(Array.isArray(value) ? value[i] : undefined));
++    chain.bought = list(chain.bought, v => (Number.isSafeInteger(v) && v > 0 ? v : 0));
++    chain.amount = list(chain.amount, v => decimal(v));
++    chain.amount = chain.amount.map((v, i) => v.max(chain.bought[i]));
++    chain.auto = list(chain.auto, v => v === true);
++    chain.buried = decimal(chain.buried);
++    state.gens[id] = chain;
++  }
 +  const radix = state.panels.radix.device;
 +  radix.burial = { EX: 10, BP: 10, ...(isObject(radix.burial) ? radix.burial : {}) };
 +  for (const key of ["EX", "BP"]) radix.burial[key] = Math.min(100, Math.max(0, finite(radix.burial[key], 10)));
@@ -47789,10 +47806,10 @@ index 0000000000000000000000000000000000000000..fb339464495fdaf51cb5ae2b7b941021
 +}
 diff --git a/src/own-game/ygg/core.mjs b/src/own-game/ygg/core.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..fd80eb599e7b68ea0fde8eaf79ecf20155137edf
+index 0000000000000000000000000000000000000000..143832bb7ad27918ebcad63b092207b21ff4b5f3
 --- /dev/null
 +++ b/src/own-game/ygg/core.mjs
-@@ -0,0 +1,788 @@
+@@ -0,0 +1,792 @@
 +// Core of the post-ending system: gain formulas, the reset, panel resources, devices, upgrades, milestones, panel
 +// challenges and trials. All numbers come from data.mjs (the design's data file, one source of truth).
 +//
@@ -47807,6 +47824,7 @@ index 0000000000000000000000000000000000000000..fd80eb599e7b68ea0fde8eaf79ecf201
 +} from "./data.mjs";
 +import { meetsAmount, parseAmount } from "./amount.mjs";
 +import { YGG_PANELS } from "./core-state.mjs";
++import { generatorTick, resetGenerators } from "./generators.mjs";
 +import { isYggUnlocked, registerYggEffect, setYggRestrictionReader, yggBonus, yggEffectLog } from "./effects.mjs";
 +
 +export const KNOBS = defaultKnobs();
@@ -48096,6 +48114,15 @@ index 0000000000000000000000000000000000000000..fd80eb599e7b68ea0fde8eaf79ecf201
 +  return pow10(log);
 +}
 +
++// The burial value of a reset (10 x share x (EX x BP)^q, no multipliers): the Radix chain's tier-1 factor for the
++// next loop is (1 + value)^GEN_BURIAL_POWER (generators.mjs radixFactor); the RX multipliers apply there, once.
++export function burialValue(env = readEnv(), s = state()) {
++  const share = burialShare(s);
++  if (!isPanelOpen("radix", s) || share <= 0 || env.exLog <= 0 || env.bpLog <= 0) return D(0);
++  const power = 0.25 + 0.01 * lv("radix-2");
++  return pow10(lg(10 * share) + power * (Math.log10(env.exLog / 3e13) + Math.log10(env.bpLog / 1e11)));
++}
++
 +// RU only when this loop beat the best loop time of the current stage (Iudicium record reward shape).
 +export function ruGain(s = state()) {
 +  if (!isPanelOpen("ramus", s)) return D(0);
@@ -48382,16 +48409,18 @@ index 0000000000000000000000000000000000000000..fd80eb599e7b68ea0fde8eaf79ecf201
 +// doomed start. Everything before Armageddon and every Yggdrasil resource stays.
 +export function yggReset({ gains = true } = {}, s = state()) {
 +  const env = readEnv();
-+  const summary = { yg: D(0), rx: D(0), ru: D(0), md: D(0), time: s.thisLoopTime, gameTime: s.thisLoopGameTime, x: env.x,
++  const summary = { yg: D(0), rx: D(0), buried: D(0), ru: D(0), md: D(0), time: s.thisLoopTime, gameTime: s.thisLoopGameTime, x: env.x,
 +    active: s.active, gains };
 +  if (gains && env.x >= resetThreshold(s)) {
 +    summary.yg = ygGain(env, s);
-+    summary.rx = rxGain(env, s);
++    // RX comes from the Radix generator chain; the burial value becomes its next tier-1 factor (generators.mjs).
++    summary.buried = burialValue(env, s);
 +    summary.ru = ruGain(s);
 +    summary.md = mdGain(summary.yg, env, s);
 +    addAmount("world", summary.yg, s);
-+    for (const [id, key] of [["radix", "rx"], ["ramus", "ru"], ["arbor", "md"]]) addAmount(id, summary[key], s);
++    for (const [id, key] of [["ramus", "ru"], ["arbor", "md"]]) addAmount(id, summary[key], s);
 +  }
++  if (gains) resetGenerators(summary.buried.gt(0) ? summary.buried : null, s);
 +  // New loop records (the circuit's personal-best blocks): loopTime, yg, antimatter.
 +  summary.records = { loopTime: false, yg: false, antimatter: false };
 +  if (gains) {
@@ -48513,16 +48542,8 @@ index 0000000000000000000000000000000000000000..fd80eb599e7b68ea0fde8eaf79ecf201
 +  const seconds = realDiff / 1000;
 +  // Offline (the engine's simulateTime): panel production at the offline efficiency (Germen's time bonus stays real).
 +  const produced = seconds * bridge.offlineEfficiency();
-+  if (isPanelOpen("cinis", s)) {
-+    const panel = s.panels.cinis;
-+    const cap = cnCap(s.loops);
-+    if (panel.amount.lt(cap)) {
-+      const next = panel.amount.plus(cnRate(s).times(produced)).min(cap);
-+      panel.total = panel.total.plus(next.minus(panel.amount));
-+      panel.amount = next;
-+    }
-+  }
-+  if (isPanelOpen("germen", s)) addAmount("germen", gmRate(s).times(produced), s);
++  // CN, GM and RX come from the generator chains (CN up to its holding cap).
++  generatorTick(produced, 1, s);
 +  if (pouring && isPanelOpen("radix", s)) pourStep(seconds, s);
 +  const env = readEnv();
 +  checkRun(env, s);
@@ -48583,10 +48604,10 @@ index 0000000000000000000000000000000000000000..fd80eb599e7b68ea0fde8eaf79ecf201
 +}
 diff --git a/src/own-game/ygg/data.mjs b/src/own-game/ygg/data.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..d6e4d347d20a06757be46303ac58fa8a65379991
+index 0000000000000000000000000000000000000000..7bcc634cb5012f42fbed4163ccb42ddbb75102df
 --- /dev/null
 +++ b/src/own-game/ygg/data.mjs
-@@ -0,0 +1,1094 @@
+@@ -0,0 +1,1125 @@
 +// Copied from the final design (yggdrasil-data.mjs); circuit amount fields have no upper limit (research build). One source of truth for data.
 +// Yggdrasil design draft: data and formulas only (no Vue, no engine imports).
 +// Same exported names and record shapes as src/own-game/yggdrasil-mock.mjs (fd84f0b), so it can replace the mock.
@@ -48611,7 +48632,7 @@ index 0000000000000000000000000000000000000000..d6e4d347d20a06757be46303ac58fa8a
 +// Per-panel curve scale on top of T / 150 (pace-model tuned: tools/ygg-pace-model.mjs). It scales the log10 span of the
 +// panel's goals and first prices.
 +// 2026-12-21 continuous-spending re-tune (pace model --buys): cinis 2.1 -> 2.182, radix 2.2 -> 2.179, ramus 10 -> 11.66.
-+export const YGGDRASIL_CURVE = Object.freeze({ world: 1, cinis: 2.182, germen: 3.7, radix: 2.179, ramus: 11.66, arbor: 7 });
++export const YGGDRASIL_CURVE = Object.freeze({ world: 1, cinis: 2.182, germen: 3.7, radix: 2.179, ramus: 10.59, arbor: 5.75 });
 +export function defaultKnobs(T = DESIGN_T) {
 +  const k = T / 150;
 +  const knobs = { T, lowThreshold: 1 / 3 };
@@ -48630,15 +48651,46 @@ index 0000000000000000000000000000000000000000..d6e4d347d20a06757be46303ac58fa8a
 +export const AD_PRICE_GROWTH = Object.freeze({ world: 50, cinis: 2, germen: 1.15, radix: 5, ramus: 10, arbor: 1000 });
 +export const PACE_SLOWDOWN = 1.5;
 +// Germen x4.35: its production upgrade (x1.5 a level) outgrew its price (x1.23 a level) and was maxed in minutes.
-+export const YGGDRASIL_PRICE_TUNE = Object.freeze({ world: 1, cinis: 1, germen: 4.35, radix: 1, ramus: 0.904, arbor: 1.837 });
++export const YGGDRASIL_PRICE_TUNE = Object.freeze({ world: 1, cinis: 4.13, germen: 12, radix: 1.167, ramus: 0.402, arbor: 1.837 });
 +export const EXPONENT_ROWS = Object.freeze({ "world-2": 0.0125, "arbor-5": 0.008 });
 +// Continuous spending re-tune (owner, 2026-12-21: resources are earned and spent continuously, as in AD; only CN has a
 +// holding cap). PRODUCTION_TUNE scales each panel resource's income (CN and GM per second, RX / RU / MD per reset);
 +// PRICE_SHAPE bends each panel's upgrade price positions (price position = position ^ shape), so with continuous
 +// buying each upgrade is first bought near its designed share of the panel's time (tools/ygg-pace-model.mjs --buys).
-+export const PRODUCTION_TUNE = Object.freeze({ cinis: 0.00866, germen: 1.24, radix: 1, ramus: 1.155, arbor: 3.16 });
-+export const PRICE_SHAPE = Object.freeze({ world: 1, cinis: 1.103, germen: 0.876, radix: 0.736, ramus: 1.541, arbor: 0.736 });
++export const PRODUCTION_TUNE = Object.freeze({ cinis: 1, germen: 1, radix: 1, ramus: 11.55, arbor: 3.16 });
++export const PRICE_SHAPE = Object.freeze({ world: 1, cinis: 0.67, germen: 2.44, radix: 3.41, ramus: 1.378, arbor: 0.736 });
 +export const pricePosition = (id, position) => position ** PRICE_SHAPE[id];
++// Generator chains of Cinis, Germen and Radix (owner, 2026-12-22): AD antimatter-dimension shape. Tier 1 makes the
++// panel resource, tier 2 makes tier 1, tier 3 makes tier 2. Each tier is bought with the panel resource: one price
++// per group of 10 (AD), the price x GEN_BONUS^GEN_COST_POWER x GEN_TIER_GROWTH^(tier-1) after each 10, and
++// x GEN_BONUS production per 10 bought (AD's buy-10 bonus). The price growth is tied to the bonus, so the return of a
++// purchase stays the same along the panel: the resource grows about exponentially and a 2% change of any number
++// moves the panel days about 2% (2026-12-22 measurement, tools/ygg-pace-model.mjs --sensitivity-all). An Yggdrasil reset sets each amount back to the bought count (the
++// produced part is lost, the bought ones and their bonus stay). Tier-1 output = amount x rate x bonus x the panel's
++// old production formula (CN and GM rate, RX burial value), so the existing upgrades multiply it.
++export const GENERATOR_NAMES = Object.freeze({
++  cinis: Object.freeze(["키니스 생성기 1단", "키니스 생성기 2단", "키니스 생성기 3단"]),
++  germen: Object.freeze(["게르멘 생성기 1단", "게르멘 생성기 2단", "게르멘 생성기 3단"]),
++  radix: Object.freeze(["라딕스 생성기 1단", "라딕스 생성기 2단", "라딕스 생성기 3단"]),
++});
++// Tier-1 price; tier k costs GEN_TIER_COST^(k-1) times more.
++export const GEN_BASE_COST = Object.freeze({ cinis: 316, germen: 1000, radix: 562 });
++export const GEN_TIER_COST = Object.freeze({ cinis: 100, germen: 100, radix: 100 });
++// Price x per 10 bought: GEN_BONUS^GEN_COST_POWER for tier 1, GEN_TIER_GROWTH^(tier-1) times more for tier k.
++export const GEN_COST_POWER = Object.freeze({ cinis: 2, germen: 2, radix: 1.8 });
++export const GEN_TIER_GROWTH = Object.freeze({ cinis: 10, germen: 10, radix: 10 });
++export const GEN_BONUS = Object.freeze({ cinis: 2, germen: 2, radix: 2 });
++// Production per generator per second (tier 2 and 3 make the tier below; tier 1's output also takes the panel formula).
++export const GEN_RATE = Object.freeze({ cinis: 0.01, germen: 1e-4, radix: 4.3e-7 });
++// Radix: the reset's burial value (10 x share x (EX x BP)^q, the old RX gain) becomes the next loop's tier-1 factor
++// (1 + value)^GEN_BURIAL_POWER.
++export const GEN_BURIAL_POWER = 0.5;
++// Output softcap (AD softcap shape): once a chain makes more per second than its panel's goal for the next panel
++// (the next panel's opening amount), the log10 of the output above that point is multiplied by GEN_SOFTCAP_POWER.
++// It acts after the panel's own stretch, so the later panels' numbers (YG, exponent) stay near the pre-chain design.
++export const GEN_SOFTCAP_POWER = 0.2;
++// Softcap start = the next panel's opening amount x 10^GEN_SOFTCAP_OFFSET per second.
++export const GEN_SOFTCAP_OFFSET = 3;
 +const tuneText = value => String(Number(value.toPrecision(3)));
 +export const priceGrowthLog = id => PACE_SLOWDOWN * Math.log10(AD_PRICE_GROWTH[id]) * YGGDRASIL_PRICE_TUNE[id];
 +// base: the first goal (kappa-free). span: log10 from the first to the last milestone at kappa = 1.
@@ -49628,11 +49680,11 @@ index 0000000000000000000000000000000000000000..d6e4d347d20a06757be46303ac58fa8a
 +  YG: ["기본 5^(log10(지수 ÷ 9e15))", "세계수 반복(YG 획득)", "세계수 단발(바퀴 배율, 바퀴 기록 연결, 최종 배율)",
 +    "세계수 이정표", "Cinis YG 배율 I", "Germen YG 배율 II", "Radix YG 배율 III", "Ramus YG 배율 IV",
 +    "Arbor YG 배율 V·새로운 시작", "패널 이정표", "연구", "업적", "시련 보상", "묻기 감소 (1 − 비율)", "뿌리 회로 배치"],
-+  CN: [`기본 ${tuneText(0.5 * PRODUCTION_TUNE.cinis)} × (1 + YG 누적)^0.4`, "Cinis CN 생산", "Germen CN 생산 촉진", "Ramus CN·GM 촉진",
++  CN: [`생성기 1단 × 기본 ${tuneText(0.5 * PRODUCTION_TUNE.cinis)} × (1 + YG 누적)^0.4`, "Cinis CN 생산", "Germen CN 생산 촉진", "Ramus CN·GM 촉진",
 +    "Arbor 앞 패널 촉진", "세계수 CN 공급", "이정표", "연구", "도전 보상", "상한(바퀴 수, 증가율, 배율)", "뿌리 회로 배치"],
-+  GM: [`기본 ${tuneText(PRODUCTION_TUNE.germen)} × (1 + log10(CN 누적 + 1))^2`, "시간 보너스", "Germen GM 생산", "Radix GM 생산 촉진",
++  GM: [`생성기 1단 × 기본 ${tuneText(PRODUCTION_TUNE.germen)} × (1 + log10(CN 누적 + 1))^2`, "시간 보너스", "Germen GM 생산", "Radix GM 생산 촉진",
 +    "Ramus CN·GM 촉진", "Arbor 앞 패널 촉진", "세계수 GM 공급", "이정표", "연구", "도전 보상", "뿌리 회로 배치"],
-+  RX: ["기본 10 × 비율 × (EX 지수 ÷ 3e13 × BP 지수 ÷ 1e11)^q", "RM 붓기 배율(상한, RM 가지)", "Radix RX 획득", "Radix 묻기 효율", "Ramus RX 획득 촉진",
++  RX: [`생성기 1단 × (1 + 지난 초기화의 묻은 값 10 × 비율 × (EX 지수 ÷ 3e13 × BP 지수 ÷ 1e11)^q)^${GEN_BURIAL_POWER}`, "RM 붓기 배율(상한, RM 가지)", "Radix RX 획득", "Radix 묻기 효율", "Ramus RX 획득 촉진",
 +    "Arbor 앞 패널 촉진", "세계수 RX 공급", "이정표", "연구", "도전 보상", "뿌리 회로 배치"],
 +  RU: [`기본 ${tuneText(10 * PRODUCTION_TUNE.ramus)} × ((최고 ÷ 이번)^2 − 1)`, "가지 단계 100^단계", "Ramus RU 획득", "Arbor RU 획득 촉진",
 +    "세계수 RU 공급", "이정표", "연구", "도전·시련 보상", "뿌리 회로 배치"],
@@ -49642,9 +49694,9 @@ index 0000000000000000000000000000000000000000..d6e4d347d20a06757be46303ac58fa8a
 +export const YGGDRASIL_HELP = {
 +  overview: "Armageddon에서 파괴력 e9e15에 닿으면 엔딩을 한 번 본 뒤 이그드라실이 열립니다. 이그드라실 초기화는 Armageddon 안의 진행만 지우고 YG를 줍니다. 그 앞의 진행은 모두 남습니다.",
 +  reset: "YG = 5^(log10(파괴력 지수 ÷ 9e15)) × 배율, 지수가 10배가 될 때마다 5배. 첫 엔딩 뒤에는 e3e15부터 초기화할 수 있고 최소 1 YG를 받습니다. 지우는 것: 잔해, 현실 파편, Armageddon 강화, 균열, 은하 생성기, Armageddon 안의 파괴력·EX·BP와 기록. 남는 것: 그 밖의 모든 것과 이그드라실 자원.",
-+  cinis: "CN은 초마다 생기고 상한까지 쌓입니다. 상한은 이그드라실 초기화를 할 때마다 ×1.45씩 오릅니다. 쓰지 않은 CN은 줄지 않습니다.",
-+  germen: "GM은 초마다 생깁니다. 마지막 이그드라실 초기화 뒤 시간이 지날수록 생산이 늘고, 12시간에 최대(×4)입니다. 초기화하면 다시 ×1부터.",
-+  radix: "이그드라실 초기화 때 EX·BP 기록의 일부(기본 10%)를 묻어 RX를 얻습니다. 묻은 비율만큼 그 초기화의 YG가 줄어듭니다. RM은 버튼을 누르고 있는 동안 부어 넣고(돌려받지 못함), 부은 총량이 RX 획득 배율이 됩니다(기본 최대 ×250). 부은 총량은 이그드라실 초기화에도 남습니다.",
++  cinis: "CN은 키니스 생성기 1단이 만들고 상한까지 쌓입니다. 생성기는 CN으로 사며, 2단은 1단을, 3단은 2단을 만듭니다. 10개를 채울 때마다 그 단계의 생산이 오르고 가격도 오릅니다. 이그드라실 초기화를 하면 만들어진 생성기는 사라지고 산 개수만 남습니다. 상한은 이그드라실 초기화를 할 때마다 ×1.45씩 오릅니다. 쓰지 않은 CN은 줄지 않습니다.",
++  germen: "GM은 게르멘 생성기 1단이 만듭니다(생성기는 GM으로 사며 Cinis와 같은 방식). 마지막 이그드라실 초기화 뒤 시간이 지날수록 생산이 늘고, 12시간에 최대(×4)입니다. 초기화하면 다시 ×1부터.",
++  radix: "RX는 라딕스 생성기 1단이 만듭니다(생성기는 RX로 사며 Cinis와 같은 방식). 이그드라실 초기화 때 EX·BP 기록의 일부(기본 10%)를 묻으면 묻은 양이 다음 바퀴 1단 생산을 키웁니다. 묻은 비율만큼 그 초기화의 YG가 줄어듭니다. RM은 버튼을 누르고 있는 동안 부어 넣고(돌려받지 못함), 부은 총량이 RX 획득 배율이 됩니다(기본 최대 ×250). 부은 총량은 이그드라실 초기화에도 남습니다.",
 +  ramus: "바퀴 시간이 최고 기록보다 짧으면 RU를 얻습니다. EX·BP·RM 가지 중 하나를 고르고, 바꾸려면 RU를 냅니다.",
 +  arbor: "이그드라실 초기화마다 MD를 얻습니다. 시련 5개는 각각 5단계이고, 단계가 오를수록 목표 파괴력이 높아집니다. 단계를 끝낼 때마다 MD 획득이 영구히 늘고, 25단계를 모두 끝내면 두 번째 엔딩을 봅니다.",
 +  leaf: "AT는 패널 자원으로 삽니다. 자원마다 가격이 따로 오르고, 많이 살수록 더 가파르게 오릅니다. 연구를 사는 데 쓰고, 다시 고르면 다음 이그드라실 초기화 때 모두 돌려받습니다.",
@@ -50006,7 +50058,7 @@ index 0000000000000000000000000000000000000000..f05bbc8acb0c401e44c11a1f0f0773f0
 +}
 diff --git a/src/own-game/ygg/extras-data.mjs b/src/own-game/ygg/extras-data.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..de52cacf3906ca19df340cd8fb98e2764f5774e8
+index 0000000000000000000000000000000000000000..45fdda869c98abc1a15e3bfe7cc9c93e86ea41e9
 --- /dev/null
 +++ b/src/own-game/ygg/extras-data.mjs
 @@ -0,0 +1,79 @@
@@ -50054,9 +50106,9 @@ index 0000000000000000000000000000000000000000..de52cacf3906ca19df340cd8fb98e276
 +export const YGG_HELP = Object.freeze([
 +  ["이그드라실은 무엇인가요?", "Armageddon에서 파괴력 e9e15에 닿으면 엔딩을 한 번 본 뒤 이그드라실이 열립니다. 이그드라실 초기화는 Armageddon 안의 진행만 지우고 YG를 줍니다. 그 앞의 진행은 모두 남습니다."],
 +  ["이그드라실 초기화", "YG = 5^(log10(파괴력 지수 ÷ 9e15)) × 배율, 지수가 10배가 될 때마다 5배. 첫 엔딩 뒤에는 e3e15부터 초기화할 수 있고 최소 1 YG를 받습니다. 지우는 것: 잔해, 현실 파편, Armageddon 강화, 균열, 은하 생성기, Armageddon 안의 파괴력·EX·BP와 기록. 남는 것: 그 밖의 모든 것과 이그드라실 자원."],
-+  ["Cinis (CN)", "CN은 초마다 생기고 상한까지 쌓입니다. 상한은 이그드라실 초기화를 할 때마다 ×1.45씩 오릅니다. 쓰지 않은 CN은 줄지 않습니다."],
-+  ["Germen (GM)", "GM은 초마다 생깁니다. 마지막 이그드라실 초기화 뒤 시간이 지날수록 생산이 늘고, 12시간에 최대(×4)입니다. 초기화하면 다시 ×1부터."],
-+  ["Radix (RX)", "이그드라실 초기화 때 EX·BP 기록의 일부(기본 10%)를 묻어 RX를 얻습니다. 묻은 비율만큼 그 초기화의 YG가 줄어듭니다. RM은 버튼을 누르고 있는 동안 부어 넣고(돌려받지 못함), 부은 총량이 RX 획득 배율이 됩니다(기본 최대 ×250). 부은 총량은 이그드라실 초기화에도 남습니다."],
++  ["Cinis (CN)", "CN은 키니스 생성기 1단이 만들고 상한까지 쌓입니다. 생성기는 CN으로 사며, 2단은 1단을, 3단은 2단을 만듭니다. 10개를 채울 때마다 그 단계의 생산이 오르고 가격도 오릅니다. 이그드라실 초기화를 하면 만들어진 생성기는 사라지고 산 개수만 남습니다. 상한은 이그드라실 초기화를 할 때마다 ×1.45씩 오릅니다. 쓰지 않은 CN은 줄지 않습니다."],
++  ["Germen (GM)", "GM은 게르멘 생성기 1단이 만듭니다(생성기는 GM으로 사며 Cinis와 같은 방식). 마지막 이그드라실 초기화 뒤 시간이 지날수록 생산이 늘고, 12시간에 최대(×4)입니다. 초기화하면 다시 ×1부터."],
++  ["Radix (RX)", "RX는 라딕스 생성기 1단이 만듭니다(생성기는 RX로 사며 Cinis와 같은 방식). 이그드라실 초기화 때 EX·BP 기록의 일부(기본 10%)를 묻으면 묻은 양이 다음 바퀴 1단 생산을 키웁니다. 묻은 비율만큼 그 초기화의 YG가 줄어듭니다. RM은 버튼을 누르고 있는 동안 부어 넣고(돌려받지 못함), 부은 총량이 RX 획득 배율이 됩니다(기본 최대 ×250). 부은 총량은 이그드라실 초기화에도 남습니다."],
 +  ["Ramus (RU)", "바퀴 시간이 최고 기록보다 짧으면 RU를 얻습니다. EX·BP·RM 가지 중 하나를 고르고, 바꾸려면 RU를 냅니다."],
 +  ["Arbor Mundi (MD)", "이그드라실 초기화마다 MD를 얻습니다. 시련 5개는 각각 5단계이고, 단계가 오를수록 목표 파괴력이 높아집니다. 단계를 끝낼 때마다 MD 획득이 영구히 늘고, 25단계를 모두 끝내면 두 번째 엔딩을 봅니다. MD 누적에는 이자처럼 붙는 몫도 있습니다: 실제 시간 1시간마다 누적의 약 4.7%(끝낸 시련 단계마다 4%씩 빨라짐)가 붙고, 이그드라실 초기화 때 함께 받습니다. 초기화를 자주 해도 이 몫은 늘지 않습니다."],
 +  ["아르보르 정리 (AT)", "AT는 패널 자원으로 삽니다. 자원마다 가격이 따로 오르고, 많이 살수록 더 가파르게 오릅니다. 연구를 사는 데 쓰고, 다시 고르면 다음 이그드라실 초기화 때 모두 돌려받습니다."],
@@ -50359,129 +50411,252 @@ index 0000000000000000000000000000000000000000..b003a56497ef33d2038f5bd20cab8d51
 +export const GENERATOR_HELP_KO = { [NAME]: ["이그드라실: 생산 연쇄", LINES.join(" ")] };
 diff --git a/src/own-game/ygg/generators.mjs b/src/own-game/ygg/generators.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..53af1e757e1ad6f49e00bd177e2a3b230df4d24e
+index 0000000000000000000000000000000000000000..691ec8cfea0034483d0f0e08872058cb59c596df
 --- /dev/null
 +++ b/src/own-game/ygg/generators.mjs
-@@ -0,0 +1,120 @@
-+// STUB: replaced by builder 1's module at merge
-+// Fake in-memory generators for building the panel UI (YggdrasilGenerators.vue). It touches no save, no player
-+// field and no engine value: three tiers per panel, tier 1 makes a fake panel resource, tier 2 makes tier 1, tier 3
-+// makes tier 2, and costs grow so the buttons tick between affordable and not.
+@@ -0,0 +1,243 @@
++// Generator chains of Cinis, Germen and Radix (owner decision 2026-12-22): the AD antimatter-dimension shape.
++// Tier 1 makes the panel resource (CN / GM / RX), tier 2 makes tier 1, tier 3 makes tier 2. Generators are bought with
++// the panel resource at one price per group of 10, the price rising after each 10 and production x GEN_BONUS per 10
++// bought (AD's buy-10 bonus). The Yggdrasil reset sets every amount back to its bought count (generators.mjs
++// resetGenerators, called by core.yggReset); bought counts stay. Numbers in data.mjs (GEN_* tables).
++//
++// UI API (the panel screens code against it): GENERATOR_PANELS, generatorView, buyGenerator, buyMaxAllGenerators,
++// generatorAutobuyer, setGeneratorAutobuyer.
++import {
++  GEN_BASE_COST, GEN_BONUS, GEN_BURIAL_POWER, GEN_COST_POWER, GEN_RATE, GEN_TIER_COST, GEN_TIER_GROWTH,
++  GENERATOR_NAMES, GEN_SOFTCAP_OFFSET, GEN_SOFTCAP_POWER, PRODUCTION_TUNE, YGGDRASIL_SECTIONS,
++} from "./data.mjs";
++import { GEN_PANELS } from "./core-state.mjs";
++import { autobuyerUnlocked, cnCap, cnRate, gmRate, isPanelOpen, pourMultiplierLog, state } from "./core.mjs";
++import { yggEffectLog as effectLogOf } from "./effects.mjs";
 +
-+export const GENERATOR_PANELS = ["cinis", "germen", "radix"];
-+
-+const CODES = { cinis: "CN", germen: "GM", radix: "RX" };
-+const NAMES = {
-+  cinis: ["잿불 화로", "풀무", "재 가마"],
-+  germen: ["씨눈", "싹틔우개", "온실"],
-+  radix: ["잔뿌리", "물관", "뿌리혹"],
-+};
-+const BASE_COST = [10, 1e3, 1e6];
-+const STEP = [1e3, 1e4, 1e5];
-+
++export const GENERATOR_PANELS = GEN_PANELS;
++const CODE = { cinis: "CN", germen: "GM", radix: "RX" };
++const TIERS = [0, 1, 2];
 +const D = value => new globalThis.Decimal(value);
-+const state = {};
-+function panelState(panelId) {
-+  if (!state[panelId]) {
-+    state[panelId] = {
-+      resource: D(5e4),
-+      last: Date.now(),
-+      tiers: [0, 1, 2].map(i => ({ amount: D(i === 0 ? 5 : 0), bought: i === 0 ? 5 : 0, auto: false })),
-+    };
-+  }
-+  return state[panelId];
++const pow10 = log => globalThis.Decimal.pow10(log);
++
++const chainOf = (panelId, s = state()) => s.gens?.[panelId];
++
++// ---------------------------------------------------------------------------------------------------------------
++// Prices (log10) and multipliers
++// ---------------------------------------------------------------------------------------------------------------
++export function generatorCostLog(panelId, tier, bought) {
++  const k = tier - 1;
++  return Math.log10(GEN_BASE_COST[panelId]) + k * Math.log10(GEN_TIER_COST[panelId]) +
++    Math.floor(bought / 10) * (GEN_COST_POWER[panelId] * Math.log10(GEN_BONUS[panelId]) +
++      k * Math.log10(GEN_TIER_GROWTH[panelId]));
++}
++export const generatorCost = (panelId, tier, bought) => pow10(generatorCostLog(panelId, tier, bought));
++
++// Production of one generator per second, log10: rate x bonus^(bought / 10). Tier 1 also takes the panel factor.
++export function generatorMultLog(panelId, tier, s = state()) {
++  const chain = chainOf(panelId, s);
++  return Math.floor(chain.bought[tier - 1] / 10) * Math.log10(GEN_BONUS[panelId]);
 +}
 +
-+const unitCost = (index, bought) => D(BASE_COST[index]).times(D(STEP[index]).pow(Math.floor(bought / 10)));
-+const multOf = bought => D(2).pow(Math.floor(bought / 10));
++// The panel's old production formula, now the tier-1 output factor (its upgrades, milestones and research apply).
++export function panelFactor(panelId, s = state()) {
++  if (panelId === "cinis") return cnRate(s);
++  if (panelId === "germen") return gmRate(s);
++  return radixFactor(s);
++}
++// Radix: (1 + burial value of the last reset)^power x the RX multipliers (pour, upgrades, research).
++export function radixFactor(s = state()) {
++  const chain = chainOf("radix", s);
++  const log = GEN_BURIAL_POWER * chain.buried.plus(1).log10() + effectLogOf("rx") + effectLogOf("burialRx") +
++    pourMultiplierLog(s);
++  return pow10(log).times(PRODUCTION_TUNE.radix);
++}
++
++// Per-second production of each tier, Decimal: tier 1 in the panel resource, tier k in tier k-1.
++function tierRates(panelId, s) {
++  const chain = chainOf(panelId, s);
++  const rate = GEN_RATE[panelId];
++  return TIERS.map(i => {
++    const per = pow10(generatorMultLog(panelId, i + 1, s)).times(rate);
++    return i === 0 ? per.times(panelFactor(panelId, s)) : per;
++  }).map((per, i) => ({ per, total: per.times(chain.amount[i]) }));
++}
++
++// ---------------------------------------------------------------------------------------------------------------
++// Buying
++// ---------------------------------------------------------------------------------------------------------------
 +const toNextTen = bought => 10 - (bought % 10);
-+
-+function advance(panel) {
-+  const now = Date.now();
-+  const dt = Math.min(1, Math.max(0, (now - panel.last) / 1000));
-+  panel.last = now;
-+  const [t1, t2, t3] = panel.tiers;
-+  t2.amount = t2.amount.plus(t3.amount.times(multOf(t3.bought)).times(dt));
-+  t1.amount = t1.amount.plus(t2.amount.times(multOf(t2.bought)).times(dt));
-+  panel.resource = panel.resource.plus(t1.amount.times(multOf(t1.bought)).times(dt * 3));
-+  for (let i = 0; i < 2; i++) if (panel.tiers[i].auto) buyIn(panel, i, "ten");
++function spend(panelId, cost, s) {
++  const panel = s.panels[panelId];
++  panel.amount = panel.amount.minus(cost).max(0);
++}
++function addBought(panelId, tier, count, s) {
++  const chain = chainOf(panelId, s);
++  chain.bought[tier - 1] += count;
++  chain.amount[tier - 1] = chain.amount[tier - 1].plus(count);
++}
++export function canBuyGenerators(panelId, s = state()) {
++  return GENERATOR_PANELS.includes(panelId) && isPanelOpen(panelId, s) && Boolean(chainOf(panelId, s));
 +}
 +
-+function buyIn(panel, index, mode) {
-+  const tier = panel.tiers[index];
++// mode "one" | "ten" | "max"; returns the count bought.
++export function buyGenerator(panelId, tier, mode = "one", s = state()) {
++  if (!canBuyGenerators(panelId, s) || ![1, 2, 3].includes(tier)) return 0;
++  const chain = chainOf(panelId, s);
++  const held = () => s.panels[panelId].amount;
 +  let count = 0;
-+  const once = n => {
-+    const price = unitCost(index, tier.bought).times(n);
-+    if (panel.resource.lt(price)) return false;
-+    panel.resource = panel.resource.minus(price);
-+    tier.amount = tier.amount.plus(n);
-+    tier.bought += n;
-+    count += n;
-+    return true;
-+  };
-+  if (mode === "one") once(1);
-+  else if (mode === "ten") once(toNextTen(tier.bought));
-+  else {
-+    // Max: whole steps to the next 10 while affordable, then single ones (as AD's buy max).
-+    while (count < 1000 && once(toNextTen(tier.bought)));
-+    while (count < 1000 && once(1));
++  for (let guard = 0; guard < 100000; guard++) {
++    const bought = chain.bought[tier - 1];
++    const price = generatorCost(panelId, tier, bought);
++    if (held().lt(price)) break;
++    const left = toNextTen(bought);
++    if (mode === "one") {
++      spend(panelId, price, s);
++      addBought(panelId, tier, 1, s);
++      return 1;
++    }
++    const group = price.times(left);
++    if (held().gte(group)) {
++      spend(panelId, group, s);
++      addBought(panelId, tier, left, s);
++      count += left;
++      if (mode === "ten") return count;
++      continue;
++    }
++    if (mode === "ten") return count;
++    // max: the part of the group that fits, then stop (the next group needs the whole price).
++    const part = Math.floor(held().div(price).toNumber());
++    if (part > 0) {
++      spend(panelId, price.times(part), s);
++      addBought(panelId, tier, part, s);
++      count += part;
++    }
++    break;
 +  }
 +  return count;
 +}
-+
-+export function generatorView(panelId) {
-+  if (!GENERATOR_PANELS.includes(panelId) || typeof globalThis.Decimal !== "function") return { unlocked: false, resourceCode: "", rows: [] };
-+  // Shown only once Yggdrasil is open (the real module decides per panel).
-+  if (globalThis.player?.yggdrasil?.unlocked !== true) return { unlocked: false, resourceCode: CODES[panelId], rows: [] };
-+  const panel = panelState(panelId);
-+  advance(panel);
-+  return {
-+    unlocked: true,
-+    resourceCode: CODES[panelId],
-+    rows: panel.tiers.map((tier, index) => {
-+      const cost = unitCost(index, tier.bought);
-+      const next = toNextTen(tier.bought);
-+      const tenCost = cost.times(next);
-+      const mult = multOf(tier.bought);
-+      return {
-+        tier: index + 1,
-+        name: NAMES[panelId][index],
-+        amount: tier.amount,
-+        bought: tier.bought,
-+        mult,
-+        rate: tier.amount.times(mult).times(index === 0 ? 3 : 1),
-+        cost,
-+        canBuy: panel.resource.gte(cost),
-+        tenCost,
-+        canBuyTen: panel.resource.gte(tenCost),
-+        toNextTen: next,
-+      };
-+    }),
-+  };
-+}
-+
-+export function buyGenerator(panelId, tier, mode) {
-+  if (!GENERATOR_PANELS.includes(panelId)) return 0;
-+  return buyIn(panelState(panelId), tier - 1, mode);
-+}
-+
-+export function buyMaxAllGenerators(panelId) {
-+  if (!GENERATOR_PANELS.includes(panelId)) return 0;
-+  const panel = panelState(panelId);
++// Max all: the highest tier first (AD max all), then the lower ones.
++export function buyMaxAllGenerators(panelId, s = state()) {
 +  let count = 0;
-+  for (let i = 2; i >= 0; i--) count += buyIn(panel, i, "max");
++  for (const tier of [3, 2, 1]) count += buyGenerator(panelId, tier, "max", s);
 +  return count;
 +}
 +
-+// Tiers 1 and 2 have an autobuyer in the stub, tier 3 none (null), to show both cases.
-+export function generatorAutobuyer(panelId, tier) {
-+  if (!GENERATOR_PANELS.includes(panelId) || tier > 2) return null;
-+  return { unlocked: true, on: panelState(panelId).tiers[tier - 1].auto };
++// Autobuyer per tier, unlocked with the panel's upgrade autobuyer (Germen 12 / Radix 13 / Ramus 13).
++export const generatorAutobuyerUnlocked = panelId => GENERATOR_PANELS.includes(panelId) && autobuyerUnlocked(panelId);
++// { unlocked, on }: the toggle shows once the panel's autobuyer is unlocked (null for a panel without a chain).
++export function generatorAutobuyer(panelId, tier, s = state()) {
++  const chain = chainOf(panelId, s);
++  if (!chain || ![1, 2, 3].includes(tier)) return null;
++  return { unlocked: generatorAutobuyerUnlocked(panelId), on: chain.auto[tier - 1] === true };
++}
++export function setGeneratorAutobuyer(panelId, tier, on, s = state()) {
++  const chain = chainOf(panelId, s);
++  if (!chain || ![1, 2, 3].includes(tier)) return;
++  chain.auto[tier - 1] = on === true;
 +}
 +
-+export function setGeneratorAutobuyer(panelId, tier, on) {
-+  if (!GENERATOR_PANELS.includes(panelId) || tier > 2) return;
-+  panelState(panelId).tiers[tier - 1].auto = Boolean(on);
++// ---------------------------------------------------------------------------------------------------------------
++// Tick and reset (called by core.mjs)
++// ---------------------------------------------------------------------------------------------------------------
++// A panel never starts empty: an open panel with no generator bought gets one tier-1 generator (AD's starting 10
++// antimatter), so a new panel, and an old save that had the panel before the chains, can always produce.
++export function ensureStarter(panelId, s = state()) {
++  const chain = chainOf(panelId, s);
++  if (!chain || !isPanelOpen(panelId, s)) return;
++  if (chain.bought.every(n => n === 0) && chain.amount.every(a => a.lte(0))) {
++    chain.bought[0] = 1;
++    chain.amount[0] = D(1);
++  }
++}
++
++// Softcap start (log10 per second): the panel's amount needed to open the next panel.
++const SOFTCAP_LOG = Object.fromEntries(YGGDRASIL_SECTIONS.filter(section => GEN_PANELS.includes(section.id))
++  .map(section => [section.id, Math.log10(section.next.amount) + GEN_SOFTCAP_OFFSET]));
++export function softcapRate(panelId, rate) {
++  if (!(rate.gt(0))) return rate;
++  const log = rate.log10();
++  const start = SOFTCAP_LOG[panelId];
++  return log <= start ? rate : pow10(start + (log - start) * GEN_SOFTCAP_POWER);
++}
++
++// Exact integration over `seconds` with the rates fixed: a3 constant, a2 += a3 p3 t, a1 += a2 p2 t + a3 p3 p2 t^2/2,
++// output = p1 (a1 t + a2 p2 t^2/2 + a3 p3 p2 t^3/6). Returns the panel resource made (Decimal).
++function integrate(panelId, seconds, s) {
++  const chain = chainOf(panelId, s);
++  const [r1, r2, r3] = tierRates(panelId, s);
++  const t = D(seconds);
++  const [a1, a2, a3] = chain.amount;
++  const made2 = a3.times(r3.per).times(t);
++  const made1 = a2.times(r2.per).times(t).plus(a3.times(r3.per).times(r2.per).times(t.pow(2)).div(2));
++  const out = r1.per.times(a1.times(t).plus(a2.times(r2.per).times(t.pow(2)).div(2))
++    .plus(a3.times(r3.per).times(r2.per).times(t.pow(3)).div(6)));
++  chain.amount[1] = a2.plus(made2);
++  chain.amount[0] = a1.plus(made1);
++  return seconds > 0 ? softcapRate(panelId, out.div(seconds)).times(seconds) : out;
++}
++
++// `seconds` of production at `efficiency` (offline); autobuyers buy after it.
++export function generatorTick(seconds, efficiency, s = state()) {
++  for (const panelId of GENERATOR_PANELS) {
++    if (!isPanelOpen(panelId, s) || !chainOf(panelId, s)) continue;
++    ensureStarter(panelId, s);
++    const made = integrate(panelId, seconds, s).times(efficiency);
++    const panel = s.panels[panelId];
++    if (panelId === "cinis") {
++      const cap = cnCap(s.loops);
++      if (panel.amount.lt(cap)) {
++        const next = panel.amount.plus(made).min(cap);
++        panel.total = panel.total.plus(next.minus(panel.amount));
++        panel.amount = next;
++      }
++    } else if (made.gt(0)) {
++      panel.amount = panel.amount.plus(made);
++      panel.total = panel.total.plus(made);
++    }
++    if (generatorAutobuyerUnlocked(panelId)) {
++      for (const tier of [3, 2, 1]) if (chainOf(panelId, s).auto[tier - 1]) buyGenerator(panelId, tier, "max", s);
++    }
++  }
++}
++
++// Yggdrasil reset: amounts back to the bought counts; Radix keeps this reset's burial value as its next factor.
++export function resetGenerators(buriedValue, s = state()) {
++  for (const panelId of GENERATOR_PANELS) {
++    const chain = chainOf(panelId, s);
++    if (!chain) continue;
++    chain.amount = chain.bought.map(n => D(n));
++  }
++  if (buriedValue && chainOf("radix", s)) chainOf("radix", s).buried = buriedValue;
++}
++
++// Per-second output of the panel resource now (the panel head's rate).
++export function generatorOutput(panelId, s = state()) {
++  if (!isPanelOpen(panelId, s) || !chainOf(panelId, s)) return D(0);
++  return softcapRate(panelId, tierRates(panelId, s)[0].total);
++}
++
++// ---------------------------------------------------------------------------------------------------------------
++// View for the panel screens (numbers unformatted: Decimal or number)
++// ---------------------------------------------------------------------------------------------------------------
++export function generatorView(panelId, s = state()) {
++  const unlocked = canBuyGenerators(panelId, s);
++  const chain = chainOf(panelId, s);
++  if (!unlocked) return { unlocked: false, resourceCode: CODE[panelId] ?? "", autoUnlocked: false, rows: [] };
++  const rates = tierRates(panelId, s);
++  const held = s.panels[panelId].amount;
++  const rows = TIERS.map(i => {
++    const tier = i + 1;
++    const bought = chain.bought[i];
++    const cost = generatorCost(panelId, tier, bought);
++    const next = toNextTen(bought);
++    const tenCost = cost.times(next);
++    return {
++      tier, name: GENERATOR_NAMES[panelId][i], amount: chain.amount[i], bought,
++      mult: pow10(generatorMultLog(panelId, tier, s)), rate: rates[i].total,
++      cost, canBuy: held.gte(cost), tenCost, canBuyTen: held.gte(tenCost), toNextTen: next,
++      auto: chain.auto[i],
++    };
++  });
++  return { unlocked, resourceCode: CODE[panelId], autoUnlocked: generatorAutobuyerUnlocked(panelId), rows };
 +}
 diff --git a/src/own-game/ygg/glitch-text.mjs b/src/own-game/ygg/glitch-text.mjs
 new file mode 100644
@@ -53716,13 +53891,14 @@ index 0000000000000000000000000000000000000000..af4e40bfc2cfbc82afb143a99d42ba72
 +}
 diff --git a/src/own-game/ygg/view.mjs b/src/own-game/ygg/view.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..c6881ffc1c2a4ce0fd8ee5bf6cefe0f43b7f9b16
+index 0000000000000000000000000000000000000000..f885adb53da0e93bad698ef5d4b7dd0e1d8f83fe
 --- /dev/null
 +++ b/src/own-game/ygg/view.mjs
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,120 @@
 +// Read-only view of the real post-ending state in the shape the screens were built on (the mock's `play` object), so
 +// the panels keep their markup. Numbers here are for display only (toNumber of Decimals; every panel amount of the
 +// design stays far below 1e300). Actions go through core.mjs.
++import { generatorOutput } from "./generators.mjs";
 +import { YGGDRASIL_DEVICE, YGGDRASIL_FORMULAS, YGGDRASIL_SECTIONS } from "./data.mjs";
 +import {
 +  CHALLENGES, SECTION, TRIALS, autoArmageddonUnlocked, autoAverageUnlocked, autoResetUnlocked, averageRecentYg, canPour,
@@ -53740,8 +53916,9 @@ index 0000000000000000000000000000000000000000..c6881ffc1c2a4ce0fd8ee5bf6cefe0f4
 +  return YGGDRASIL_SECTIONS.filter(section => isPanelOpen(section.id)).map(section => section.id);
 +}
 +
-+// Panels whose resource is gained on a reset (RX, RU, MD): the head shows the next reset's gain, not a rate.
-+export const RESET_GAINED = ["radix", "ramus", "arbor"];
++// Panels whose resource is gained on a reset (RU, MD): the head shows the next reset's gain, not a rate. CN, GM and RX
++// come from the generator chains (generators.mjs) and show their per-second output.
++export const RESET_GAINED = ["ramus", "arbor"];
 +
 +export function buildYggView() {
 +  const s = state();
@@ -53800,7 +53977,8 @@ index 0000000000000000000000000000000000000000..c6881ffc1c2a4ce0fd8ee5bf6cefe0f4
 +    canReset: canYggReset(env, s),
 +    x: env.x,
 +    nextGains: { radix: num(rxGain(env, s)), ramus: num(ruGain(s)), arbor: num(mdGain(gain, env, s)) },
-+    rates: { world: 0, cinis: num(cnRate(s)), germen: num(gmRate(s)) },
++    rates: { world: 0, cinis: num(generatorOutput("cinis", s)), germen: num(generatorOutput("germen", s)),
++      radix: num(generatorOutput("radix", s)) },
 +    cap: num(cnCap(s.loops)),
 +    nextCap: num(cnCap(s.loops + 1)),
 +    // The same caps unconverted for display (past 1e308 a JS number reads Infinity; format takes the Decimal).
@@ -53839,7 +54017,7 @@ index 0000000000000000000000000000000000000000..c6881ffc1c2a4ce0fd8ee5bf6cefe0f4
 +export const sectionById = id => SECTION[id];
 diff --git a/src/own-game/ygg/wire.mjs b/src/own-game/ygg/wire.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..2b9905927cc5be29cc02af91102f2bfc569cde76
+index 0000000000000000000000000000000000000000..e5861d1106a7a216c59687ea4f7cfe826609e8e0
 --- /dev/null
 +++ b/src/own-game/ygg/wire.mjs
 @@ -0,0 +1,93 @@
@@ -53922,7 +54100,7 @@ index 0000000000000000000000000000000000000000..2b9905927cc5be29cc02af91102f2bfc
 +  const records = summary.records ?? {};
 +  yggLoopFinished({
 +    realTime: summary.time, gameTime: summary.gameTime, yg: summary.yg, exponent: summary.x,
-+    gains: { cinis: 0, germen: 0, radix: summary.rx, ramus: summary.ru, arbor: summary.md },
++    gains: { cinis: 0, germen: 0, radix: 0, ramus: summary.ru, arbor: summary.md },
 +    branch: s.panels.ramus.device.branch,
 +    burial: Math.round(100 * burialShare(s)),
 +    challenge: summary.active || "",

@@ -89,6 +89,7 @@ const { yggResearchDefaults, AT_RESOURCES } = await load("engine/src/own-game/yg
 const research = await load("engine/src/own-game/ygg/research.mjs");
 const effects = await load("engine/src/own-game/ygg/effects.mjs");
 const core = await load("engine/src/own-game/ygg/core.mjs");
+const gens = await load("engine/src/own-game/ygg/generators.mjs");
 const data = await load("engine/src/own-game/ygg/data.mjs");
 const { PANEL_ORDER, PANEL_DAY_TARGETS, MODEL_LAYOUT_RATIO } = await load("tools/ygg-panel-states.mjs");
 const placement = await load("engine/src/own-game/ygg/placement-data.mjs");
@@ -118,6 +119,9 @@ const DAY = 86400;
 const STEP_SECONDS = Number(opt("step", 120));
 const MAX_STEPS = 720;
 const AT_SHARE = 0.1;
+// Generators (Cinis, Germen, Radix chains): the player buys max all every step, except while the panel's cheapest
+// upgrade it can still buy (and, for CN, hold under the cap) is within SAVE_SECONDS of income: then it saves for it.
+const SAVE_SECONDS = Number(opt("save-seconds", 600));
 // Model clock (seconds) and the first purchase time of every upgrade (for the per-purchase table).
 let clock = 0;
 const firstBuy = {};
@@ -165,6 +169,22 @@ function buyAll(s) {
     if (!(best.id in firstBuy)) firstBuy[best.id] = clock;
   }
   while (core.canRaiseStage(s)) core.raiseStage(s);
+  for (const id of gens.GENERATOR_PANELS) {
+    if (!core.isPanelOpen(id, s)) continue;
+    const held = core.amountOf(id, s);
+    const limit = id === "cinis" ? core.cnCap(s.loops) : null;
+    let target = null;
+    for (const u of Object.keys(core.UPGRADES)) {
+      if (core.UPGRADES[u].section !== id) continue;
+      const cap = core.upgradeCap(u);
+      if (cap !== null && core.upgradeLevel(u, s) >= cap) continue;
+      const cost = core.upgradeCost(u);
+      if (limit && cost.gt(limit)) continue;
+      if (!target || cost.lt(target)) target = cost;
+    }
+    if (target && target.lte(held.plus(gens.generatorOutput(id, s).times(SAVE_SECONDS)))) continue;
+    gens.buyMaxAllGenerators(id, s);
+  }
   for (const code of AT_RESOURCES) {
     for (let guard = 0; guard < 1000; guard++) {
       if (!research.canBuyAt(code)) break;
@@ -226,7 +246,8 @@ function run(circuitOn) {
       ygLog: effects.yggEffectLog("yg"), parts: ygBreakdown(s, x), power: exponentPower(),
       world1: core.upgradeLevel("world-1", s), world2: core.upgradeLevel("world-2", s),
       arbor5: core.upgradeLevel("arbor-5", s), stage: s.panels.ramus.device.stage, mdTotal: s.panels.arbor.total.toString(),
-      at: { ...s.research.atBought } });
+      at: { ...s.research.atBought }, gens: Object.fromEntries(gens.GENERATOR_PANELS.map(id => [id, [...s.gens[id].bought]])),
+      totals: Object.fromEntries(PANEL_ORDER.map(id => [id, s.panels[id].total.toExponential(2)])) });
   };
   s.panels.cinis.open = true;
   const buyAndNote = () => {
@@ -329,8 +350,14 @@ export const ARBOR_KNOBS = [
   "MD_GAIN.ygPower", "MD_GROWTH.perHour", "MD_GROWTH.perCompletion", "TRIAL_FIRST_GOAL", "TRIAL_GOAL_INCREASE",
 ];
 // --sensitivity-all (2026-12-21 re-tune rule): every panel knob x0.98 and x1.02; each panel's days may move 5% at most.
-const PANEL_KNOBS = ["YGGDRASIL_CURVE", "YGGDRASIL_PRICE_TUNE", "PRODUCTION_TUNE", "PRICE_SHAPE", "AD_PRICE_GROWTH"]
-  .flatMap(table => PANEL_ORDER.map(panel => `${table}.${panel}`));
+const PANEL_KNOBS = [
+  ...["YGGDRASIL_CURVE", "YGGDRASIL_PRICE_TUNE", "PRODUCTION_TUNE", "PRICE_SHAPE", "AD_PRICE_GROWTH"]
+    .flatMap(table => PANEL_ORDER.map(panel => `${table}.${panel}`)),
+  // Generator chains (Cinis, Germen, Radix).
+  ...["GEN_RATE", "GEN_BASE_COST", "GEN_TIER_COST", "GEN_COST_POWER", "GEN_TIER_GROWTH", "GEN_BONUS"]
+    .flatMap(table => ["cinis", "germen", "radix"].map(panel => `${table}.${panel}`)),
+  "GEN_BURIAL_POWER",
+];
 if (args.includes("--sensitivity-all")) {
   const { execFileSync } = await import("node:child_process");
   const self = new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");

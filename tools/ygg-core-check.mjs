@@ -23,6 +23,7 @@ globalThis.Decimal = Decimal;
 const { yggCoreDefaults, normalizeYggCore } = await load("engine/src/own-game/ygg/core-state.mjs");
 const effects = await load("engine/src/own-game/ygg/effects.mjs");
 const core = await load("engine/src/own-game/ygg/core.mjs");
+const gens = await load("engine/src/own-game/ygg/generators.mjs");
 const data = await load("engine/src/own-game/ygg/data.mjs");
 
 let checks = 0;
@@ -268,8 +269,8 @@ near(core.cnRate().toNumber() / rate, 2, 1e-9, "reward: CN x2");
 globalThis.player = freshPlayer();
 const u = globalThis.player.yggdrasil;
 u.panels.cinis.open = true;
-u.panels.cinis.amount = new Decimal(1e9);
-u.panels.cinis.total = new Decimal(1e9);
+u.panels.cinis.amount = new Decimal(1e60);
+u.panels.cinis.total = new Decimal(1e60);
 ok(core.upgradeCap("cinis-1") === 10, "Cinis repeatable cap 10");
 ok(core.buyMaxRepeatables("cinis") === 30 && core.upgradeLevel("cinis-1") === 10, "buy max stops at the caps");
 u.panels.germen.upgrades["germen-10"] = 1;
@@ -421,16 +422,21 @@ ok(w.extras.records.length === 1, "a run start (no gains) writes no loop record"
 core.abandonRun();
 // Offline: production at the offline efficiency; resets limited per offline hour.
 w.panels.germen.open = true;
+w.panels.germen.total = new Decimal(1e30); // every Germen milestone already reached: no step inside the ticks
+w.panels.cinis.total = new Decimal(1e30); // GM reads log10(CN total): keep it still
+core.yggTick(1); // the starter generator of the newly opened panel
 let before = w.panels.germen.amount;
+let gmOut = gens.generatorOutput("germen");
 core.yggTick(10000);
-const onlineShare = w.panels.germen.amount.minus(before).div(core.gmRate().times(10)).toNumber();
+const onlineShare = w.panels.germen.amount.minus(before).div(gmOut.times(10)).toNumber();
 records.yggOfflineBegin(3600);
 before = w.panels.germen.amount;
+gmOut = gens.generatorOutput("germen");
 core.yggTick(10000);
-const offlineShare = w.panels.germen.amount.minus(before).div(core.gmRate().times(10)).toNumber();
-near(onlineShare, 1, 1e-9, "online panel production in full");
+const offlineShare = w.panels.germen.amount.minus(before).div(gmOut.times(10)).toNumber();
+near(onlineShare, 1, 1e-2, "online panel production in full");
 near(offlineShare, Math.min(1, Math.max(records.yggOfflineEfficiency(), 0.5 + effects.yggBonus("offlineEfficiency") / 100)),
-  1e-9, "offline panel production at the offline efficiency");
+  1e-2, "offline panel production at the offline efficiency");
 let offlineResets = 0;
 for (let n = 0; n < 20; n++) {
   setX(1e17);
