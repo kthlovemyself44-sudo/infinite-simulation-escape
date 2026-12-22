@@ -104,6 +104,25 @@ offline(600);
 online(3);
 check("a second, short absence: opened again, its own offline time", counted(2) === 2 && counted(4) === 1,
   `(${counted(2)},${counted(4)})`);
+// The game saved during the "app opened" step (its signal still on), then opened again: a new rising edge, also behind
+// a judge block. A save outside the step keeps its timing: the signal is on in the first step.
+for (const [when, wait, first] of [["during", 0.5, 0], ["after", 3, 1]]) {
+  start();
+  online(1);
+  board([[1, "reopen", 0, 0], [2, "count", 1, 0], [5, "reopen", 0, 1], [3, "or", 1, 1], [4, "count", 2, 1]],
+    [[1, 2], [5, 3], [3, 4]]);
+  markCircuitLoad(0);
+  online(wait);
+  const opened = [counted(2), counted(4)].join();
+  boot(GameSaveSerializer.serialize(player));
+  GameUI.dispatch = () => {};
+  online(0.5);
+  const early = counted(2) - 1;
+  online(3);
+  check(`opened again after a save ${when} the "app opened" step: it fires again, once`,
+    opened === "1,1" && early === first && counted(2) === 2 && counted(4) === 2,
+    `(${opened}, first half second ${early}, ${counted(2)},${counted(4)})`);
+}
 board([[1, "every", 0, 0, { amount: 1 }], [2, "count", 1, 0]], [[1, 2]]);
 markCircuitLoad(0);
 const pulses = [];

@@ -11,7 +11,7 @@ const revive = await import("@/own-game/ygg/revive.mjs");
 const achievements = await import("@/own-game/ygg/achievements.mjs");
 const records = await import("@/own-game/ygg/records.mjs");
 const hooks = await import("@/own-game/ygg/hooks.mjs");
-const { engineActions } = await import("@/own-game/ygg/actions.mjs");
+const { engineActions, syncRiftOrder } = await import("@/own-game/ygg/actions.mjs");
 const { RAMUS_STAGE, YGGDRASIL_TRIALS } = await import("@/own-game/ygg/data.mjs");
 
 let failures = 0;
@@ -80,6 +80,77 @@ check("a normal reset counts the loop, its time and its YG", () => {
   assert.equal(summary.gains, true);
   assert.equal(s.loops, 1);
   assert.equal(s.bestLoopTime, 600000);
+});
+
+// ---- loop-time records written by a give-up in an older version (record-repair.mjs) ----
+// Loops oldest first: [real ms, YG]; a give-up has 0 YG. The records follow the old rule: every loop counted.
+function oldSave(loops, { dropped = 0, ruTotal = 0, change = () => {} } = {}) {
+  const s = start();
+  s.loops = loops.length;
+  const times = loops.map(([time]) => time).filter(time => time > 0);
+  s.bestLoopTime = times.length ? Math.min(...times) : 0;
+  if (s.bestLoopTime) s.panels.ramus.device.stageBest = { 0: Math.max(5000, s.bestLoopTime) };
+  s.panels.cinis.open = true;
+  s.panels.cinis.total = new Decimal(1e15);
+  s.panels.ramus.total = new Decimal(ruTotal);
+  s.extras.records = loops.map(([realTime, yg]) => ({ realTime, yg })).slice(dropped).reverse().slice(0, 10);
+  s.extras.stats.bestLoopRecords = 9;
+  delete s.loopRecordsChecked;
+  change(s);
+  boot(GameSaveSerializer.serialize(player));
+  GameUI.dispatch = () => {};
+  return player.yggdrasil;
+}
+const stageRecord = s => s.panels.ramus.device.stageBest[0];
+
+check("old save: a 3-second give-up is no record; the next real loop earns RU again", () => {
+  const s = oldSave([[0, 1], [1800000, 2], [900000, 3], [3000, 0]]);
+  assert.equal(s.bestLoopTime, 900000);
+  assert.equal(stageRecord(s), 900000);
+  assert.equal(s.extras.stats.bestLoopRecords, 2, "achievement 195 counts the two true time records");
+  s.panels.ramus.open = true;
+  reach(REACHED);
+  s.thisLoopTime = 600000;
+  assert.ok(core.yggReset().ru.gt(0));
+});
+
+check("old save: give-ups only leave no record, and an earned achievement 195 stays", () => {
+  const s = oldSave([[4000, 0], [3000, 0]], { change: y => { y.extras.stats.achievements = [195]; } });
+  assert.equal(s.bestLoopTime, 0);
+  assert.equal(stageRecord(s), undefined);
+  assert.ok(achievements.yggAchievementEarned(195));
+  assert.equal(s.extras.stats.bestLoopRecords, 9);
+});
+
+const older = Array.from({ length: 10 }, (_, i) => [1200000 + i, 5]);
+check("old save: true records stay (reached by a rewarded loop, or older than the list)", () => {
+  let s = oldSave([[1800000, 2], [4000, 3], [3000, 0], [4500, 1]], { change: y => { y.bestLoopTime = 4000; } });
+  assert.equal(s.bestLoopTime, 4000);
+  assert.equal(stageRecord(s), 5000);
+  s = oldSave([[600000, 4], ...older], { dropped: 1, ruTotal: 50 });
+  assert.equal(s.bestLoopTime, 600000);
+  assert.equal(stageRecord(s), 600000);
+  assert.equal(s.extras.stats.bestLoopRecords, 9, "the count stays when loops are missing from the list");
+});
+
+check("old save: a give-up out of the list frees only the stage record that never paid RU", () => {
+  const s = oldSave([[3000, 0], ...older], { dropped: 1 });
+  assert.equal(s.bestLoopTime, 3000, "cannot be told from a true one: it stays");
+  assert.equal(stageRecord(s), 1200000);
+});
+
+check("the record repair runs once, and never on a save of this version", () => {
+  let s = oldSave([[1800000, 2], [3000, 0]]);
+  assert.equal(s.loopRecordsChecked, true);
+  s.bestLoopTime = 3000;
+  boot(GameSaveSerializer.serialize(player));
+  assert.equal(player.yggdrasil.bestLoopTime, 3000);
+  s = start();
+  reach(REACHED);
+  s.thisLoopTime = 600000;
+  core.yggReset();
+  assert.equal(s.loopRecordsChecked, true);
+  assert.equal("loopRecordsChecked" in start(false), false, "nothing is written before Yggdrasil opens");
 });
 
 check("the dilation of the last loop's strike does not stay on with kept time studies (world-24)", () => {
@@ -381,6 +452,44 @@ check("a rift never fills with a negative amount past e9e15", () => {
   }
 });
 
+check("past e9e15 a rift costs the share it is filled with, as far as the digits show it", () => {
+  start();
+  player.celestials.pelle.progressBits = 31;
+  const rift = PelleRifts.vacuum;
+  const pay = (value, ms) => {
+    rift.totalFill = new Decimal(0);
+    rift.reducedTo = 1;
+    player.celestials.pelle.rifts.vacuum.active = true;
+    Currency.infinityPoints.value = Decimal.fromMantissaExponent_noNormalize(...value);
+    rift.fill(ms);
+    assert.ok(rift.totalFill.gt(0));
+    return Currency.infinityPoints.value;
+  };
+  let left = pay([5, 9e15], 1000);
+  assert.ok(Math.abs(left.mantissa - 4.85) < 1e-9 && left.exponent === 9e15, `5e9e15 -> ${left.mantissa}e${left.exponent}`);
+  left = pay([1.01, 9e15], 1000);
+  assert.ok(Math.abs(left.mantissa - 9.797) < 1e-9 && left.exponent === 9e15 - 1, `one digit down: ${left.mantissa}`);
+  left = pay([5, 1e22], 1000);
+  assert.ok(Math.abs(left.mantissa - 4.85) < 1e-9 && left.exponent === 1e22, `5e1e22 -> ${left.mantissa}`);
+  left = pay([1.01, 1e22], 1000);
+  assert.ok(left.mantissa === 1 && left.exponent === 1e22, `the exponent cannot show it: ${left.mantissa}e${left.exponent}`);
+});
+
+check("rifts turned on by hand keep the order of the presses, also while the circuit is locked", () => {
+  for (const [first, second, left] of [["paradox", "vacuum", "vacuum"], ["vacuum", "paradox", "paradox"]]) {
+    const s = start();
+    player.celestials.pelle.progressBits = 63;
+    PelleRifts.decay.toggle();
+    PelleRifts.decay.toggle();
+    PelleRifts[first].toggle();
+    PelleRifts[second].toggle();
+    syncRiftOrder(s.circuit.riftOrder);
+    assert.equal(engineActions.switchRift("부식", s.circuit.riftOrder), true);
+    assert.equal(PelleRifts.all.filter(rift => rift.isActive).map(rift => rift.config.key).sort().join(),
+      [left, "decay"].sort().join());
+  }
+});
+
 // ---- screens ----
 const generatorsPanel = (await import("@/components/own-game/YggdrasilGenerators.vue")).default;
 check("the generator rows draw on the first update (the global mixin updates before created())", () => {
@@ -391,6 +500,7 @@ check("the generator rows draw on the first update (the global mixin updates bef
   generatorsPanel.beforeCreate?.call(vm);
   vm.update();
   assert.equal(vm.rows.length, 3);
+  assert.deepEqual(vm.rows.map(row => row.name.match(/\d단/gu)), [["1단"], ["2단"], ["3단"]]);
 });
 
 const { buildYggView } = await import("@/own-game/ygg/view.mjs");

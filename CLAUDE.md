@@ -232,18 +232,20 @@ git -C engine diff --cached --binary --full-index --output=../source.patch
 - cinis-7(오프라인 CN 100%)은 `generatorTick(패널별 초)`, cinis-8(자동 구매 최소 간격)은 `autobuyer.js reset`이 `autobuyersStartMaxed()`로 적용한다.
 - 업적: 192는 `cnCap()`, 195는 바퀴 시간 기록만(`timeRecord`), 197은 `byCircuit`, 202는 초기화 전의 업그레이드 합, 203은 RU 누적.
 - 표시: 이그드라실이 열려 있으면 임계 돌파 전에도 "Infinite"로 쓰지 않는다(`notations.js`). JS 숫자 범위를 넘는 패널 값과 업그레이드 효과는 Decimal로 넘긴다(`view.mjs shown`, `data.mjs effectAt`).
-- 아주 큰 값(후반 바퀴): `bulkBuyBinarySearch`는 2^53을 넘으면 던지지 않고 거기까지 산다, `maxBuyDimBoosts`는 끝나지 않는 탐색을 멈춘다(예전에는 화면이 멈췄다), 균열은 e9e15를 넘는 EX·BP에서 음수로 차거나 자원을 비우지 않는다.
+- 아주 큰 값(후반 바퀴): `bulkBuyBinarySearch`는 2^53을 넘으면 던지지 않고 거기까지 산다, `maxBuyDimBoosts`는 끝나지 않는 탐색을 멈춘다(예전에는 화면이 멈췄다), 균열은 e9e15를 넘는 EX·BP에서 음수로 차거나 자원을 비우지 않는다. 자원은 숫자로 나타낼 수 있는 만큼 줄어든다(`decimal-range.mjs keepShare`: 가수로, 안 되면 지수로, 그것도 안 되면 그 지수의 1까지).
 - 패널 화면: `YggdrasilGenerators.vue`는 `beforeCreate`에서 `steady`를 만든다(전역 믹스인이 `created` 전에 `update`를 부른다). 패널 단추·입력칸은 40 px 이상.
 - 기록이나 보유량에 따라 커지는 효과는 기록이 낮아도 ×1 아래로 내려가지 않는다(radix-2, ramus-15, Fames 시련의 MD 밑, arbor-9). 새 업그레이드를 더하면 `ygg-progress-check`가 낮은 기록과 높은 기록에서 모든 업그레이드·시련을 하나씩 켜 보고 확인한다.
 - 오프라인 진행 효율은 "그만큼의 시간만 흐른 것"이다. 연쇄의 단이 서로 쌓이므로 받는 양은 온라인의 그 비율과 다르다. 글도 그렇게 쓴다.
 - `RegionFirstPanels.vue`·`SealPanels.vue`에 `arm` 메서드가 없어 Omen·Mors·Pestis·Fames 진입 단추와 현실 다시 시작 단추가 아무 일도 하지 않았다(두 번 눌러 확인을 넣은 db11069부터). 번역이 바꿔 놓은 변수 이름(`current상수`, `is충전됨`, `last목표`)도 되돌렸다. 화면이 없는 이름을 부르는지는 `tools/template-names-check.mjs`가 모든 템플릿에서 확인한다(엔진의 node_modules 필요). 화면을 고치면 함께 돌린다.
 
+- 옛 저장의 잘못된 바퀴 기록(`own-game/ygg/record-repair.mjs`, 불러올 때 한 번, `player.yggdrasil.loopRecordsChecked`): d4f7559까지는 기준 아래 포기도 바퀴로 기록해, 3초 포기 뒤에는 그 단계의 RU가 영원히 0이었다. 보상 있는 바퀴는 YG가 늘 1 이상이라 최근 10바퀴에서 YG 0인 줄이 포기다. 포기 줄과 시간이 같거나 모든 바퀴가 목록에 있는데, 보상 있는 바퀴 중 그 시간에 닿은 것이 없으면 잘못된 기록이다. 목록의 가장 빠른 보상 바퀴로 바꾸고, 없으면 기록 없음으로 둔다. 목록에서 밀려나 구별할 수 없으면 최고 바퀴 시간은 그대로 두고, RU를 한 번도 받지 않은 0단계 기록만 목록의 가장 빠른 바퀴로 늘린다(더 느린 기록은 RU를 더 줄 뿐이다). 업적 195의 횟수는 모든 바퀴가 목록에 있을 때만 다시 세고, 얻은 업적은 그대로 둔다.
+
 ## 뿌리 회로·연구 점검 (2026-12-22)
 - 검사 추가: `node tools/ygg-circuit-live-check.mjs`(진짜 엔진, 저장 폴더는 `YGG_SAVES`). 최고 기록 블록 위치, 앱 다시 켜기와 오프라인 시간, 오프라인 칸 수와 초기화 한도, 균열 바꾸기, 분석 칸 숫자 = 실제 변화. `ygg-circuit-check.mjs`의 가짜 환경으로는 잡히지 않던 것들이다.
-- 자리 비움은 두 가지다: 불러오기(`markCircuitLoad`)와, 불러오기 없이 돌아온 것(뒤로 보낸 앱을 엔진이 오프라인으로 계산, `beginAbsence`/`endAbsence`). 칸 수·초기화 한도·"앱 다시 켰을 때"는 자리 비움마다 새로 센다.
+- 자리 비움은 두 가지다: 불러오기(`markCircuitLoad`)와, 불러오기 없이 돌아온 것(뒤로 보낸 앱을 엔진이 오프라인으로 계산, `beginAbsence`/`endAbsence`). 칸 수·초기화 한도·"앱 다시 켰을 때"는 자리 비움마다 새로 센다. 그 신호가 켜진 단계에서 저장된 판이면 한 단계 꺼졌다가 켜진다(`reopenFrom`): 그러지 않으면 참에서 참이라 새 신호가 없다.
 - `env.act`가 `HELD`를 돌려주면 블록은 신호 하나를 들고 있다가 다음 평가 때 다시 시도한다(오프라인 초기화 한도). 버리면 값이 계속 참이라 회로가 멈춘다.
 - 입력의 이전 값(`memory.last`)은 연결별("보낸 블록:출력")로 둔다. 순서로 두면 입력을 더할 때 헛신호가 난다.
-- `riftOrder`는 틱마다 실제로 켜진 균열과 맞춘다(`syncRiftOrder`). 고른 균열을 켤 수 없으면 켜져 있던 균열을 끄지 않는다.
+- `riftOrder`는 균열 단추를 누를 때 바로 적고(`hooks.mjs yggRiftToggled`, 회로가 잠겨 있어도), 틱마다 실제로 켜진 균열과 맞춘다(`syncRiftOrder`). 고른 균열을 켤 수 없으면 켜져 있던 균열을 끄지 않는다.
 - 분석 칸 숫자(`previewForSteps`, `movePreviewSteps`)는 화면이 실제로 만들 판으로 계산한다: 새 블록은 가운데를 보고 방금 실행한 것으로, 옮기는 블록은 id·연결·방향 그대로. 분석 계산은 조각으로 나누고, 한 조각은 방금 기다린 시간만큼(16~100ms) 일한다. 느린 휴대폰에서는 조각 사이에 게임 틱이 끼어 짧은 조각이 일보다 기다림이 길었다.
 - 판 화면: 칩 위에 표시 줄(`--mark`)을 따로 두어 점수·방향·표시가 이름을 가리지 않는다. 표시의 뜻은 블록을 고르면 상자 두 번째 줄에 나온다. 신호가 가지 않는 연결은 흐린 점선.
 - 메뉴 이름은 굵기 700. 900이면 Windows 대체 글꼴에 결합 문자가 없어 엔딩의 섞인 이름이 네모로 나온다.

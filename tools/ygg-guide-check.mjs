@@ -48,6 +48,13 @@ for (const rule of G.ALL_RULE_TEXTS) {
   const filled = [rule.name, rule.summary, rule.caption, rule.tradeoff, rule.unlock].every(v => typeof v === "string" && v.trim()) &&
     Array.isArray(rule.numbers) && rule.numbers.length > 0 && rule.numbers.every(line => line.trim());
   const grid = G.parseDiagram(rule.diagram);
+  // A caption that names 막힘 or a neighbour count must match its diagram's centre block.
+  const at = (c, r) => rule.diagram[r].trim().split(/\s+/u)[c][0] !== ".";
+  const [, around] = rule.caption.match(/주변 (\d)칸이 차서/u) ?? [];
+  if (/막힘 −/u.test(rule.caption)) {
+    check(`rule ${rule.id}: the drawn centre block is enclosed as its caption says`, at(1, 0) && at(0, 1) && at(2, 1) && at(1, 2) &&
+      (!around || [0, 1, 2].flatMap(r => [0, 1, 2].map(c => at(c, r))).filter(Boolean).length - 1 === Number(around)));
+  }
   const tokens = rule.diagram.flatMap(row => row.trim().split(/\s+/u));
   const diagramOk = grid.length === 3 && grid.every(row => row.length === 3) && tokens.every(token => G.DIAGRAM_KINDS[token[0]]);
   check(`rule ${rule.id} has a sentence, numbers, a 3x3 diagram and a trade-off line`, filled && diagramOk);

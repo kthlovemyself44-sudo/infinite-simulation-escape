@@ -10941,7 +10941,7 @@ index 0000000000000000000000000000000000000000..bb5133814be917ba9ee59709a84278de
 +</style>
 diff --git a/src/components/own-game/OwnEndSequence.vue b/src/components/own-game/OwnEndSequence.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..949e1577cca56ba82468869b925d0db06cbd19f2
+index 0000000000000000000000000000000000000000..a17e01121ba232c65132e2c4adfed51a78ebf4fc
 --- /dev/null
 +++ b/src/components/own-game/OwnEndSequence.vue
 @@ -0,0 +1,238 @@
@@ -10987,7 +10987,7 @@ index 0000000000000000000000000000000000000000..949e1577cca56ba82468869b925d0db0
 +        ["이그드라실 초기화", `${formatInt(this.stats.loops)}회`],
 +        ["최단 바퀴", time(this.stats.fastestLoop)],
 +        ["최고 YG 획득", `${format(this.stats.bestYg, 2, 0)} YG`],
-+        ["시련 완료", `${formatInt(this.stats.trials)} / 25`],
++        ["시련 단계 완료", `${formatInt(this.stats.trials)} / 25`],
 +      ];
 +    },
 +  },
@@ -17312,7 +17312,7 @@ index 0000000000000000000000000000000000000000..d82bb4e893c2a711fe0097100767c4d7
 +</style>
 diff --git a/src/components/own-game/UtilityPanels.vue b/src/components/own-game/UtilityPanels.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..8ab763a2a0da0fe8ebbc356836d6eb024208b0ae
+index 0000000000000000000000000000000000000000..01c47ceb214845256fa02742e4f47a7f983a6ba2
 --- /dev/null
 +++ b/src/components/own-game/UtilityPanels.vue
 @@ -0,0 +1,870 @@
@@ -17944,7 +17944,7 @@ index 0000000000000000000000000000000000000000..8ab763a2a0da0fe8ebbc356836d6eb02
 +        </dl>
 +        <dl v-if="yggStat" class="utils-ledger" aria-label="이그드라실 기록">
 +          <div><dt>이그드라실 초기화</dt><dd>{{ yggStat.loops }}회</dd></div><div><dt>최단 바퀴</dt><dd>{{ yggStat.best }}</dd></div>
-+          <div><dt>최고 YG 획득</dt><dd>{{ yggStat.bestYg }} YG</dd></div><div><dt>시련 완료</dt><dd>{{ yggStat.trials }}</dd></div>
++          <div><dt>최고 YG 획득</dt><dd>{{ yggStat.bestYg }} YG</dd></div><div><dt>시련 단계 완료</dt><dd>{{ yggStat.trials }}</dd></div>
 +        </dl>
 +        <div v-if="yggStat && (endingsSeen[0] || endingsSeen[1])" class="utils-endings" aria-label="엔딩 다시 보기">
 +          <button v-if="endingsSeen[0]" type="button" @click="replayFirst">첫 엔딩 다시 보기</button>
@@ -19986,7 +19986,7 @@ index 0000000000000000000000000000000000000000..6eeb1cb67e7ef1a521dd990cbe48c289
 +</style>
 diff --git a/src/components/own-game/YggdrasilGenerators.vue b/src/components/own-game/YggdrasilGenerators.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..4046bee6fd92f336573b707307a47a1a4bcb9ec1
+index 0000000000000000000000000000000000000000..d2ea6b1d1e09637254b41c00f6a4d987eb79c84d
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilGenerators.vue
 @@ -0,0 +1,155 @@
@@ -20089,7 +20089,7 @@ index 0000000000000000000000000000000000000000..4046bee6fd92f336573b707307a47a1a
 +    </div>
 +    <ol class="yg-gens-rows">
 +      <li v-for="r in rows" :key="r.tier" class="yg-gen" :class="{ 'yg-gen--active': r.active }" @click="buy(r.tier)">
-+        <span class="yg-gen-name"><b>{{ r.tier }}단 {{ r.name }}</b><small :title="'배율 ' + r.mult">{{ r.mult }}</small></span>
++        <span class="yg-gen-name"><b>{{ r.name }}</b><small :title="'배율 ' + r.mult">{{ r.mult }}</small></span>
 +        <span class="yg-gen-count"><strong :title="'보유 ' + r.amount">{{ r.amount }}</strong><small>{{ r.rate }}</small></span>
 +        <button type="button" class="yg-gen-buy" :disabled="!r.active"
 +                :aria-label="r.name + ' ' + r.quantity + '개 구매: ' + r.price + ' ' + code" @click.stop="buy(r.tier)">
@@ -34826,17 +34826,18 @@ index 36e4d2216cbad4819b3a6f3607702c7e63f3848b..f0277cae8618fcf17dc30450fa19c3a8
  
    get isAvailableForPurchase() {
 diff --git a/src/core/celestials/pelle/rifts.js b/src/core/celestials/pelle/rifts.js
-index 59c6020cc4ed307e0fbb478536ee29bb7d73f107..094b858542dc85d61b16da0358628b4a92f8408a 100644
+index 59c6020cc4ed307e0fbb478536ee29bb7d73f107..dbee4acfe89e27217ae49eb08fd8194ad5a7ed04 100644
 --- a/src/core/celestials/pelle/rifts.js
 +++ b/src/core/celestials/pelle/rifts.js
-@@ -1,4 +1,6 @@
+@@ -1,4 +1,7 @@
  import { GameMechanicState } from "../../utils";
 +import { yggRestriction, yggTimes } from "@/own-game/ygg/effects.mjs";
-+import { yggRiftEffect } from "@/own-game/ygg/hooks.mjs";
++import { ENGINE_EXP_LIMIT, keepShare } from "@/own-game/decimal-range.mjs";
++import { yggRiftEffect, yggRiftToggled } from "@/own-game/ygg/hooks.mjs";
  
  class RiftMilestoneState extends GameMechanicState {
  
-@@ -25,7 +27,8 @@ class RiftMilestoneState extends GameMechanicState {
+@@ -25,7 +28,8 @@ class RiftMilestoneState extends GameMechanicState {
    }
  
    get isEffectActive() {
@@ -34846,7 +34847,7 @@ index 59c6020cc4ed307e0fbb478536ee29bb7d73f107..094b858542dc85d61b16da0358628b4a
    }
  
    get description() {
-@@ -54,7 +57,8 @@ class RiftState extends GameMechanicState {
+@@ -54,7 +58,8 @@ class RiftState extends GameMechanicState {
    }
  
    get canBeApplied() {
@@ -34856,7 +34857,7 @@ index 59c6020cc4ed307e0fbb478536ee29bb7d73f107..094b858542dc85d61b16da0358628b4a
    }
  
    get name() {
-@@ -120,7 +124,7 @@ class RiftState extends GameMechanicState {
+@@ -120,7 +125,7 @@ class RiftState extends GameMechanicState {
    get isCustomEffect() { return true; }
  
    get effectValue() {
@@ -34865,7 +34866,19 @@ index 59c6020cc4ed307e0fbb478536ee29bb7d73f107..094b858542dc85d61b16da0358628b4a
    }
  
    get maxValue() {
-@@ -152,22 +156,35 @@ class RiftState extends GameMechanicState {
+@@ -138,7 +143,10 @@ class RiftState extends GameMechanicState {
+   toggle() {
+     const active = PelleRifts.all.filter(r => r.isActive).length;
+     if (!this.isActive && active === 2) GameUI.notify.error(`You can only have 2 rifts active at the same time!`);
+-    else this.rift.active = !this.rift.active;
++    else {
++      this.rift.active = !this.rift.active;
++      yggRiftToggled(this.config.key, this.rift.active);
++    }
+   }
+ 
+   checkMilestoneStates() {
+@@ -152,22 +160,38 @@ class RiftState extends GameMechanicState {
        return;
      }
      if (!this.isActive || this.isMaxed) return;
@@ -34879,20 +34892,24 @@ index 59c6020cc4ed307e0fbb478536ee29bb7d73f107..094b858542dc85d61b16da0358628b4a
        // Don't drain resources if you only have 1 of it.
        // This is in place due to the fix to replicanti below.
        if (this.fillCurrency.value.lte(1)) return;
-       const afterTickAmount = this.fillCurrency.value.times((1 - Pelle.riftDrainPercent) ** (diff / 1000));
+-      const afterTickAmount = this.fillCurrency.value.times((1 - Pelle.riftDrainPercent) ** (diff / 1000));
 -      const spent = this.fillCurrency.value.minus(afterTickAmount);
++      const keptShare = (1 - Pelle.riftDrainPercent) ** (diff / 1000);
++      const afterTickAmount = this.fillCurrency.value.times(keptShare);
 +      // Past e9e15 the exponent has no unit digit left: x0.97 can read as a gain and the subtraction as zero, which
 +      // filled the rift with a negative amount or emptied the currency. The share is taken from the value itself then,
-+      // and the currency, which cannot show the loss, stays as it is.
-+      const pastPrecision = this.fillCurrency.value.exponent >= 9e15;
++      // and the currency pays as much of it as its digits can show (decimal-range.mjs keepShare).
++      const pastPrecision = this.fillCurrency.value.exponent >= ENGINE_EXP_LIMIT;
 +      const spent = pastPrecision
-+        ? this.fillCurrency.value.times(1 - (1 - Pelle.riftDrainPercent) ** (diff / 1000))
++        ? this.fillCurrency.value.times(1 - keptShare)
 +        : this.fillCurrency.value.minus(afterTickAmount);
        // We limit this to 1 instead of 0 specifically for the case of replicanti; certain interactions with offline
        // time can cause it to drain to 0, where it gets stuck unless you reset it with some prestige
 -      this.fillCurrency.value = this.fillCurrency.value.minus(spent).max(1);
 -      this.totalFill = this.totalFill.plus(spent).min(this.maxValue);
-+      if (!pastPrecision) this.fillCurrency.value = this.fillCurrency.value.minus(spent).max(1);
++      this.fillCurrency.value = pastPrecision
++        ? keepShare(this.fillCurrency.value, keptShare)
++        : this.fillCurrency.value.minus(spent).max(1);
 +      this.totalFill = this.totalFill.max(0).plus(yggTimes(yggTimes(spent, "riftCharge"), `riftCharge:${this.config.key}`))
 +        .min(this.maxValue);
      } else {
@@ -43644,10 +43661,10 @@ index 0000000000000000000000000000000000000000..819e9f350e61ce4c275dfeffaf7f3926
 +}
 diff --git a/src/own-game/decimal-range.mjs b/src/own-game/decimal-range.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..93d73635dd27aae8387d345997f6fe577e32e1f7
+index 0000000000000000000000000000000000000000..56da1395294e1890b8f6bc9ad2675e5c5dcd2667
 --- /dev/null
 +++ b/src/own-game/decimal-range.mjs
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,96 @@
 +// Numbers past e9e15 (post-ending, 2026-12-21).
 +//
 +// break_infinity.js keeps a value as mantissa * 10^exponent with the exponent in a plain JS number. Its arithmetic
@@ -43719,6 +43736,21 @@ index 0000000000000000000000000000000000000000..93d73635dd27aae8387d345997f6fe57
 +    this.normalize();
 +    return this;
 +  };
++}
++
++// value x share (0 < share <= 1) for a value past ENGINE_EXP_LIMIT. The mantissa shows the loss as long as it stays at 1
++// or more, or while the exponent can still move down by exactly that many digits; beyond that the value drops to the
++// lowest one of its exponent. Never above the value, and never a larger loss than the share.
++export function keepShare(value, share) {
++  const mantissa = value.mantissa * share;
++  if (mantissa >= 1) return Decimal.fromMantissaExponent_noNormalize(mantissa, value.exponent);
++  const digits = Math.ceil(-Math.log10(mantissa));
++  const exponent = value.exponent - digits;
++  const scaled = mantissa * 10 ** digits;
++  if (value.exponent - exponent !== digits || !(scaled >= 1 && scaled < 10)) {
++    return Decimal.fromMantissaExponent_noNormalize(1, value.exponent);
++  }
++  return Decimal.fromMantissaExponent_noNormalize(scaled, exponent);
 +}
 +
 +// Post-ending flag: the one Yggdrasil unlock (player.yggdrasil.unlocked, set when the first ending opens Yggdrasil,
@@ -46541,7 +46573,7 @@ index 0000000000000000000000000000000000000000..4b668fbbf99800c52e07a491b22cd6f1
 +];
 diff --git a/src/own-game/ygg/circuit-guide.mjs b/src/own-game/ygg/circuit-guide.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..7a38d49c4b75c4005869fcfb67d90218cad526c7
+index 0000000000000000000000000000000000000000..bff5e3ec8899f5b4d31e9d04511db3ce41a33a87
 --- /dev/null
 +++ b/src/own-game/ygg/circuit-guide.mjs
 @@ -0,0 +1,811 @@
@@ -46726,7 +46758,7 @@ index 0000000000000000000000000000000000000000..7a38d49c4b75c4005869fcfb67d90218
 +    summary: "블록이 너무 빽빽하면 점수를 잃습니다.",
 +    numbers: ["막힘: 상하좌우 4칸이 모두 차면 −1점.",
 +      "붐빔: 주변 8칸 중 5칸 이상이 차면 그 블록의 양수 점수 ×0.35."],
-+    diagram: ["S F J", "X R- F", "S . X"], caption: "가운데 블록: 막힘 −1, 주변 7칸이 차서 ×0.35.",
++    diagram: ["S F J", "X R- F", ". S X"], caption: "가운데 블록: 막힘 −1, 주변 7칸이 차서 ×0.35.",
 +    tradeoff: "짧은 연결과 증폭을 위해 블록을 모으면 붐빔에 걸립니다." },
 +  { id: "N6", name: "신호 사슬", unlock: "연구 RX 증폭(yr-30)",
 +    summary: "실행 블록은 자기로 들어오는 가장 긴 연결 사슬에서 점수를 받습니다.",
@@ -46778,9 +46810,9 @@ index 0000000000000000000000000000000000000000..7a38d49c4b75c4005869fcfb67d90218
 +    tradeoff: "Omen에서는 증폭을 일하는 블록 사이에 두는 자동화 배치가 오히려 맞습니다." },
 +  { id: "N12", name: "먼 증폭", unlock: "연구 MD 증폭(yr-56)",
 +    summary: "문디 핵 블록에서 정확히 2칸 떨어진 증폭 블록은 기운이 커집니다.",
-+    numbers: ["문디 핵 블록에서 체비셰프 거리(가로·세로·대각선 중 먼 쪽)가 정확히 2인 증폭 블록은 숨 칸 기운 ×1.5."],
++    numbers: ["문디 핵 블록에서 체비셰프 거리(가로 차와 세로 차 중 큰 값)가 정확히 2인 증폭 블록은 숨 칸 기운 ×1.5."],
 +    diagram: ["A+ . a", ". . .", ". . ."], caption: "오른쪽 증폭이 문디 핵 블록, 2칸 떨어진 왼쪽 증폭이 ×1.5.",
-+    tradeoff: "사이 칸을 비워야 해서 연결 거리가 늘어납니다." },
++    tradeoff: "정확히 2칸을 지켜야 해서 증폭을 놓을 자리가 줄어듭니다. 사이 칸에는 블록이 있어도 됩니다." },
 +];
 +
 +export const WILD_RULES = [
@@ -46822,7 +46854,7 @@ index 0000000000000000000000000000000000000000..7a38d49c4b75c4005869fcfb67d90218
 +  { id: "W6", name: "엄격한 붐빔·다툼", unlock: "Radix",
 +    summary: "붐빔과 다툼의 벌이 커집니다.",
 +    numbers: ["붐빔 배율 0.35 → 0.2. 단, 감소를 모두 곱해도 ×0.3에서 멈춥니다.", "막힘 −1 → −2.", "다툼 2배(−4)."],
-+    diagram: ["S F J", "X R- F", "S . X"], caption: "가운데 블록: 막힘 −2, 붐빔은 ×0.3에서 멈춤.",
++    diagram: ["S F J", "X R- F", ". S X"], caption: "가운데 블록: 막힘 −2, 붐빔은 ×0.3에서 멈춤.",
 +    tradeoff: "자동화를 위해 뭉친 무리가 보통 모드보다 훨씬 크게 깎입니다." },
 +  { id: "W7", name: "짧은 최근 창", unlock: "Radix",
 +    summary: "최근 실행으로 치는 시간이 짧아집니다.",
@@ -46840,7 +46872,7 @@ index 0000000000000000000000000000000000000000..7a38d49c4b75c4005869fcfb67d90218
 +  { id: "W9", name: "방향", unlock: "Radix",
 +    summary: "블록마다 보는 방향이 있습니다.",
 +    numbers: ["방향은 위, 오른쪽, 아래, 왼쪽 중 하나.",
-+      "숨 칸 기운과 열은 앞과 양옆으로만 나갑니다(뒤로는 안 나감). 열은 앞으로만 퍼집니다.",
++      "숨 칸 기운은 앞과 양옆으로만 나갑니다(뒤로는 안 나감). 열은 앞으로만 퍼집니다.",
 +      "짝은 둘 중 하나가 상대를 보고 있어야 셉니다.",
 +      "새 블록은 판 가운데를 봅니다. 연결을 만들면 보내는 블록이 받는 블록 쪽으로 돕니다. 회전 도구로 바꾼 방향은 그대로 둡니다."],
 +    diagram: [". o .", "x A> o", ". o ."], caption: "오른쪽을 보는 증폭: 뒤(왼쪽) 칸은 세지 않음.",
@@ -47113,7 +47145,7 @@ index 0000000000000000000000000000000000000000..7a38d49c4b75c4005869fcfb67d90218
 +  }
 +  if (has("W2")) aura.push(`전력 ${isRelay ? WILD_POWER.relay : WILD_POWER[family]}을 씁니다.`);
 +  if (has("W3") && family !== "action" && family !== "boost" && typeId !== "notify") aura.push("연결은 2칸까지입니다.");
-+  if (has("W9")) aura.push("보는 방향이 있습니다. 기운과 열은 앞과 양옆으로만 나갑니다.");
++  if (has("W9")) aura.push("보는 방향이 있습니다. 기운은 앞과 양옆으로, 열은 앞으로만 나갑니다.");
 +  if (has("W16") && isAmp) {
 +    aura.push(typeId === "ember" || typeId === "sap" ? "기운은 바퀴 앞 절반에만 셉니다." : "기운은 바퀴 뒤 절반에만 셉니다.");
 +  }
@@ -47358,10 +47390,10 @@ index 0000000000000000000000000000000000000000..7a38d49c4b75c4005869fcfb67d90218
 +}
 diff --git a/src/own-game/ygg/circuit-session.mjs b/src/own-game/ygg/circuit-session.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..2e533c1423c7e5e172e672bfab08806d054fd867
+index 0000000000000000000000000000000000000000..14cd3432b8af2fd1f5b9d46adfde4426fea2cbb7
 --- /dev/null
 +++ b/src/own-game/ygg/circuit-session.mjs
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,39 @@
 +// Per-app-session circuit values (never saved): offline accounting, the "app opened" step, record pulses.
 +// markCircuitLoad runs from the load migration, before the engine simulates the offline time. An absence without a load
 +// (the app was in the background and the engine simulates the gap, hibernation catch-up) is opened by beginAbsence and
@@ -47374,6 +47406,7 @@ index 0000000000000000000000000000000000000000..2e533c1423c7e5e172e672bfab08806d
 +  // Offline time at the last load (seconds) and whether the "app opened" step is still to come.
 +  lastOfflineSeconds: 0,
 +  reopenPending: false,
++  reopenFrom: 0,
 +  reopenUntil: -1,
 +  personalBestFrom: {},
 +  personalBestUntil: {},
@@ -47388,7 +47421,7 @@ index 0000000000000000000000000000000000000000..2e533c1423c7e5e172e672bfab08806d
 +  Object.assign(circuitSession, {
 +    accumulator: 0, offlineSteps: 0, offlineSeconds: 0, offlineResets: 0,
 +    lastOfflineSeconds: Math.max(0, Number(offlineMs) || 0) / 1000,
-+    reopenPending: true, reopenUntil: -1, personalBestFrom: {}, personalBestUntil: {}, lastMode: undefined,
++    reopenPending: true, reopenFrom: 0, reopenUntil: -1, personalBestFrom: {}, personalBestUntil: {}, lastMode: undefined,
 +    resumed: false, loads: circuitSession.loads + 1,
 +  });
 +}
@@ -47402,10 +47435,10 @@ index 0000000000000000000000000000000000000000..2e533c1423c7e5e172e672bfab08806d
 +}
 diff --git a/src/own-game/ygg/circuit-tick.mjs b/src/own-game/ygg/circuit-tick.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..8bf7153b471c014325aff173c77aacd1e2dfc6a6
+index 0000000000000000000000000000000000000000..9248c0683cf867c135fc9e5cc947d0c89654798f
 --- /dev/null
 +++ b/src/own-game/ygg/circuit-tick.mjs
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,119 @@
 +// Connects the circuit evaluator to the game: the environment it reads and acts through, and the game tick.
 +// gameLoop calls tickYggCircuit(realDiff, simulated) once per tick; `simulated` is true while the engine
 +// simulates offline time (simulateTime passes its own diff), so the offline rules apply.
@@ -47461,7 +47494,7 @@ index 0000000000000000000000000000000000000000..8bf7153b471c014325aff173c77aacd1
 +  hasMilestone: (panel, n) => core.hasMilestone(panel, n),
 +  canBuyAnyUpgrade: panel => core.canBuyAnyUpgrade(panel) === true,
 +  trialRunning: kind => core.trialRunning(TRIAL_KIND[kind] ?? "both") === true,
-+  reopen: () => runtime.substep < session.reopenUntil,
++  reopen: () => runtime.substep >= session.reopenFrom && runtime.substep < session.reopenUntil,
 +  offlineSeconds: () => session.lastOfflineSeconds,
 +  personalBest: label => runtime.substep >= (session.personalBestFrom[label] ?? 0) &&
 +    runtime.substep < (session.personalBestUntil[label] ?? -1),
@@ -47489,6 +47522,14 @@ index 0000000000000000000000000000000000000000..8bf7153b471c014325aff173c77aacd1
 +  session.personalBestUntil[label] = from + SUBSTEPS;
 +}
 +
++// A save written during the "app opened" step (or an absence that began in it) still holds that signal as on. Without a
++// step of "off" in between, the new opening would not be a rising edge and the blocks after it would miss it.
++function openingStillOn(circuit) {
++  const senders = circuit.blocks.filter(block => block.type === "reopen" || block.type === "offline");
++  return senders.some(({ id }) => Object.values(circuit.memory).some(memory =>
++    Object.entries(memory?.last ?? {}).some(([key, on]) => on && key.startsWith(`${id}:`))));
++}
++
 +export function tickYggCircuit(realDiffMs, simulated) {
 +  const circuit = globalThis.player?.yggdrasil?.circuit;
 +  if (!circuit || !isCircuitOpen()) return 0;
@@ -47509,7 +47550,8 @@ index 0000000000000000000000000000000000000000..8bf7153b471c014325aff173c77aacd1
 +  }
 +  if (!environment.offline && session.reopenPending) {
 +    session.reopenPending = false;
-+    session.reopenUntil = runtime.substep + SUBSTEPS;
++    session.reopenFrom = runtime.substep + (openingStillOn(circuit) ? SUBSTEPS : 0);
++    session.reopenUntil = session.reopenFrom + SUBSTEPS;
 +  }
 +  syncRiftOrder(circuit.riftOrder);
 +  const steps = advanceCircuit(circuit, environment, runtime, session, realDiffMs / 1000);
@@ -48086,10 +48128,10 @@ index 0000000000000000000000000000000000000000..ce6db0ca9ea7ecc9c4381897fbe8a332
 +export const COMPLETE_LINKS = [[1, 12], [8, 12], [12, 27], [17, 23], [2, 14], [14, 18], [18, 28], [19, 25], [19, 26], [21, 30], [3, 13], [4, 16], [16, 22], [7, 15], [9, 20], [10, 43], [11, 41], [5, 40], [6, 42]];
 diff --git a/src/own-game/ygg/core-state.mjs b/src/own-game/ygg/core-state.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..c7ff27006a1c64f39b96348be1f0fc8d7d3db637
+index 0000000000000000000000000000000000000000..34fad5f24e0a42c92bf35b9fe96b244df9ffa61e
 --- /dev/null
 +++ b/src/own-game/ygg/core-state.mjs
-@@ -0,0 +1,144 @@
+@@ -0,0 +1,146 @@
 +// Persistent core state of the post-ending system, stored at player.yggdrasil (core keys only; research and extras
 +// add their own sub-objects through research-state.mjs and extras-state.mjs).
 +// Big amounts are Decimals so the engine's deepmerge restores them from a save string (utility/deepmerge.js).
@@ -48101,6 +48143,7 @@ index 0000000000000000000000000000000000000000..c7ff27006a1c64f39b96348be1f0fc8d
 +
 +// The highest Ramus stage (data.mjs RAMUS_STAGE, the same number core.canRaiseStage uses).
 +import { RAMUS_STAGE } from "./data.mjs";
++import { repairLoopRecords } from "./record-repair.mjs";
 +
 +const D = value => new globalThis.Decimal(value);
 +// One generator chain: bought counts (kept by the Yggdrasil reset), amounts (Decimal, back to the bought count on a
@@ -48232,14 +48275,15 @@ index 0000000000000000000000000000000000000000..c7ff27006a1c64f39b96348be1f0fc8d
 +  for (const key of ["remnants", "yg"]) auto[key] = typeof auto[key] === "string" && auto[key] ? auto[key] : "1";
 +  auto.times = Math.min(1e6, Math.max(0, finite(Number(auto.times), 1)));
 +  state.autoRun = auto;
++  repairLoopRecords(state);
 +  return state;
 +}
 diff --git a/src/own-game/ygg/core.mjs b/src/own-game/ygg/core.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..fabd2a6d8e306b3ed4cfbf5572f8d17e35f17357
+index 0000000000000000000000000000000000000000..329a13132575cfa28051c59256743dcba743262f
 --- /dev/null
 +++ b/src/own-game/ygg/core.mjs
-@@ -0,0 +1,809 @@
+@@ -0,0 +1,811 @@
 +// Core of the post-ending system: gain formulas, the reset, panel resources, devices, upgrades, milestones, panel
 +// challenges and trials. All numbers come from data.mjs (the design's data file, one source of truth).
 +//
@@ -48857,6 +48901,8 @@ index 0000000000000000000000000000000000000000..fabd2a6d8e306b3ed4cfbf5572f8d17e
 +  // New loop records (the circuit's personal-best blocks): loopTime, yg, antimatter.
 +  summary.records = { loopTime: false, yg: false, antimatter: false };
 +  if (gains) {
++    // Records from the first loop on are written by this rule: nothing for the load repair (record-repair.mjs).
++    if (!s.loops) s.loopRecordsChecked = true;
 +    s.loops++;
 +    const time = s.thisLoopTime;
 +    if (time > 0) {
@@ -49051,7 +49097,7 @@ index 0000000000000000000000000000000000000000..fabd2a6d8e306b3ed4cfbf5572f8d17e
 +}
 diff --git a/src/own-game/ygg/data.mjs b/src/own-game/ygg/data.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..58be88316b2e2d885e51870856f515bd18464c99
+index 0000000000000000000000000000000000000000..7573c24bf6ea2529fccfb9852df74db7b0ac1b18
 --- /dev/null
 +++ b/src/own-game/ygg/data.mjs
 @@ -0,0 +1,1172 @@
@@ -49454,8 +49500,8 @@ index 0000000000000000000000000000000000000000..58be88316b2e2d885e51870856f515bd
 +      "이번 이그드라실 바퀴의 실제 시간(오프라인 포함) ≥ 기준이면 참. 숫자 입력이 연결되면 그 값을 기준으로 씁니다."],
 +    ["yggdrasil-gain", "이그드라실 획득량 ○ 이상", "지금 초기화하면 받을 YG가 기준 이상인 동안 참입니다.", [number("기준량", 5)], "",
 +      "현재 YG 획득량(묻기 감소 반영) ≥ 기준이면 참."],
-+    ["rift-charge", "균열 충전 ○%", "선택한 균열의 충전률이 기준 이상인 동안 참입니다.", [rift, number("충전률", 80, "%", 0, 100)], "",
-+      "균열 충전률(엔진 rifts.js의 fill 비율) ≥ 기준이면 참."],
++    ["rift-charge", "균열 충전 ○%", "선택한 균열의 충전율이 기준 이상인 동안 참입니다.", [rift, number("충전율", 80, "%", 0, 100)], "",
++      "균열 충전율(엔진 rifts.js의 fill 비율) ≥ 기준이면 참."],
 +    ["generator-stage", "은하 생성기 단계", "은하 생성기 단계가 기준 이상인 동안 참입니다.", [wholeNumber("단계", 2, "", 0, 5)], "",
 +      "은하 생성기 단계(희생한 균열 수, 0~5) ≥ 기준이면 참."],
 +    ["reopen", "앱 다시 켰을 때", "앱을 다시 열면 한 단계 동안 참입니다.", [], "",
@@ -49758,7 +49804,7 @@ index 0000000000000000000000000000000000000000..58be88316b2e2d885e51870856f515bd
 +    ],
 +    goals: [
 +      `잔해 전환: Armageddon 안 파괴력 지수 ×(1 + log10(Cinis 잔해 배율) ÷ 4)^${CONVERSION_POWERS.cinis}`, "자동 구매 복구(C1)", "CN 상한 ×3", "Armageddon 강화(현실 파편) 가격 ÷10",
-+      "업적 효과 복구(C2)", "폭발 업그레이드 카드 4장 강화됨 (아래 unlocksInOld)", "폭발 업그레이드 효과 복구(C3)", "잔해 획득 ×10",
++      "업적 효과 복구(C2)", "폭발 업그레이드 카드 4장 강화됨", "폭발 업그레이드 효과 복구(C3)", "잔해 획득 ×10",
 +    ],
 +    challenges: [
 +      { id: "cinis-c1", name: "생산 감쇠", pattern: "IC8",
@@ -49800,7 +49846,7 @@ index 0000000000000000000000000000000000000000..58be88316b2e2d885e51870856f515bd
 +    ],
 +    goals: [
 +      `증식 전환: Armageddon 안 파괴력 지수 ×(1 + log10(Germen 증식체 속도 배율) ÷ 4)^${CONVERSION_POWERS.germen}`, "대폭발 획득 배율 복구(G1)", "CN 생산 ×2", "현실 법칙 연구 효과 복구(G2)", "회로 블록 상한 +2",
-+      "시간 보너스 최대 +1, Armageddon 안 파괴력 지수 ×1.2", "시간 정리 복구(G3)", "증식체 화면에 새 카드 2장 (아래 unlocksInOld)", "증식체 속도 ×100",
++      "시간 보너스 최대 +1, Armageddon 안 파괴력 지수 ×1.2", "시간 정리 복구(G3)", "증식체 화면에 새 카드 2장", "증식체 속도 ×100",
 +      "대폭발 도전 자동 완료 복구(G4)", "GM 생산 ×3",
 +    ],
 +    challenges: [
@@ -49846,7 +49892,7 @@ index 0000000000000000000000000000000000000000..58be88316b2e2d885e51870856f515bd
 +    ],
 +    goals: [
 +      `붕괴 전환: Armageddon 안 파괴력 지수 ×(1 + log10(Radix 붕괴된 시간 배율) ÷ 4)^${CONVERSION_POWERS.radix}`, "증식체 간격 복구(R1)", "최대 묻기 비율 50% → 60%", "GM 생산 ×2", "붕괴 배율 복구(R2)",
-+      "회로 블록 상한 +3", "시간 연구 나무 맨 아래에 새 연구 4개 (아래 unlocksInOld)", "초신성 설비 효과 복구(R3)", "CN 상한 ×10", "RX 획득 ×3",
++      "회로 블록 상한 +3", "시간 연구 나무 맨 아래에 새 연구 4개", "초신성 설비 효과 복구(R3)", "CN 상한 ×10", "RX 획득 ×3",
 +      "영구 특전 효과 복구(R4)", "붕괴된 시간 획득 ×1e3", "RM 붓기 속도 ×100", "Omen 해금 효과 복구(R5)",
 +    ],
 +    challenges: [
@@ -49854,7 +49900,7 @@ index 0000000000000000000000000000000000000000..58be88316b2e2d885e51870856f515bd
 +        condition: "마지막에 산 기본 연산기만 정상 생산합니다. 나머지 연산기 배율에는 ^0.25가 걸립니다.",
 +        goalPos: 0.4, unlockAt: 0.3, reward: "RX 획득 ×2" },
 +      { id: "radix-c2", name: "균열 봉쇄", pattern: "IC (disable one mechanic)",
-+        condition: "균열을 채울 수 없습니다. 균열 효과와 균열 마일스톤이 없습니다.",
++        condition: "균열을 채울 수 없습니다. 균열 효과와 균열 이정표가 없습니다.",
 +        goalPos: 0.7, unlockAt: 0.6, reward: "최대 묻기 비율 +10%p" },
 +    ],
 +    quotes: [
@@ -49894,7 +49940,7 @@ index 0000000000000000000000000000000000000000..58be88316b2e2d885e51870856f515bd
 +    ],
 +    goals: [
 +      `시간 정리 전환: Armageddon 안 파괴력 지수 ×(1 + log10(Ramus 시간 정리 배율) ÷ 4)^${CONVERSION_POWERS.ramus}`, "가지 교체 가격 ÷2", "인장 복구(M1)", "RX 획득 ×2", "회로판 한 변 +1칸, 블록 상한 +4",
-+      "인장 변형 복구(M2)", "대폭발 업그레이드 카드 3장 강화됨 (아래 unlocksInOld)", "가지 단계 보상 ×2", "Mors 효과 복구(M3)", "잔해 획득 ×10",
++      "인장 변형 복구(M2)", "대폭발 업그레이드 카드 3장 강화됨", "가지 단계 보상 ×2", "Mors 효과 복구(M3)", "잔해 획득 ×10",
 +      "GM 생산 ×3", "시간 버퍼 복구(M4)", "시간 정리 획득 ×10", "CN 생산 ×10", "Fames 효과 복구(M5)",
 +      "RU 획득 ×3", "YG 획득 ×1.5", "Pestis 시간 저장 강화 복구(M6)",
 +    ],
@@ -49944,7 +49990,7 @@ index 0000000000000000000000000000000000000000..58be88316b2e2d885e51870856f515bd
 +      `Armageddon 안 파괴력 지수 ×(1 + log10(MD 누적 + 1) ÷ S)^${CONVERSION_POWERS.arbor} (S = 마지막 이정표의 log10)`, "RU 획득 ×2", "회로 블록 상한 +7", "법칙 합성 복구(A1)", "YG 획득 ×1.5", "RX 획득 ×3",
 +      "은하 생성기 속도 ×1e4", "Bellum 기억 보상 복구(A2)", "MD 획득 ×2 (추가)", "EX·BP 획득 지수 +1%",
 +      "은하 생성기 속도 ×1e5", "잔광 설비 반복 효과 복구(A3)", "Cinis·Germen·Radix 반복 업그레이드 가격 ÷100",
-+      "RU 획득 ×3", "Armageddon 강화 화면에 새 반복 카드 (아래 unlocksInOld)", "잔광 설비 단발 효과 복구(A4)", "MD 획득 ×3", "Armageddon 안 파괴력 지수 ×1.5",
++      "RU 획득 ×3", "Armageddon 강화 화면에 새 반복 카드", "잔광 설비 단발 효과 복구(A4)", "MD 획득 ×3", "Armageddon 안 파괴력 지수 ×1.5",
 +      "모든 패널 자원 획득 ×10", "Iudicium 효과 복구(A5)", "YG 획득 ×3", "MD 획득 ×5",
 +    ],
 +    challenges: [
@@ -49958,7 +50004,7 @@ index 0000000000000000000000000000000000000000..58be88316b2e2d885e51870856f515bd
 +    quotes: [
 +      "다섯 세계의 짐을 지고 끝까지 가야 한다.",
 +      "제약을 하나 넘을 때마다 문디 핵이 하나 맺힌다.",
-+      "다섯 문디 핵이 모이면 세계를 다시 심을 수 있다.",
++      "다섯 시련이 모두 끝나면 세계를 다시 심을 수 있다.",
 +      "Armageddon은 끝이 아니라 흙이었다.",
 +    ],
 +  },
@@ -50122,7 +50168,7 @@ index 0000000000000000000000000000000000000000..58be88316b2e2d885e51870856f515bd
 +  { id: 191, name: "두 번째 끝", requirement: "처음으로 이그드라실 초기화", reward: "YG 획득 ×1.1" },
 +  { id: 192, name: "불씨 관리", requirement: "CN이 상한에 닿기", reward: null },
 +  { id: 193, name: "열두 시간", requirement: "시간 보너스가 최대인 채로 바퀴 끝내기", reward: null },
-+  { id: 194, name: "묻어 둔 것", requirement: "묻기 비율 50%로 이그드라실 초기화", reward: null },
++  { id: 194, name: "묻어 둔 것", requirement: "묻기 비율 50% 이상으로 이그드라실 초기화", reward: null },
 +  { id: 195, name: "기록 경신", requirement: "최고 바퀴 시간 10번 갱신", reward: "RU 획득 ×1.1" },
 +  { id: 196, name: "첫 문디 핵", requirement: "시련 단계 하나 완료", reward: null },
 +  { id: 197, name: "회로 기사", requirement: "블록 20개 이상인 회로가 이그드라실 초기화 실행", reward: null },
@@ -50133,7 +50179,7 @@ index 0000000000000000000000000000000000000000..58be88316b2e2d885e51870856f515bd
 +  { id: 204, name: "모든 도전", requirement: "패널 도전 10개 모두 완료", reward: "모든 패널 자원 획득 ×1.5" },
 +  { id: 205, name: "가득 찬 회로", requirement: "블록 43개 배치", reward: null },
 +  { id: 206, name: "숲", requirement: "YG 누적 1e8", reward: "YG 획득 ×1.2" },
-+  { id: 207, name: "고르기는 한 번", requirement: "다시 고르기 없이 연구 52개(갈림길 제외 전부) 보유", reward: null },
++  { id: 207, name: "고르기는 한 번", requirement: "다시 고르기 없이 연구 52개 보유(네 갈림길에서 하나씩)", reward: null },
 +  { id: 208, name: "다시 심기", requirement: "두 번째 엔딩 보기", reward: null },
 +  // Row 21: root circuit placement (circuit-placement-design.md 8.6).
 +  { id: 211, name: "광폭", requirement: "광폭 모드로 이그드라실 초기화 1번", reward: null },
@@ -50175,7 +50221,7 @@ index 0000000000000000000000000000000000000000..58be88316b2e2d885e51870856f515bd
 +    "세계수 이정표", "Cinis YG 배율 I", "Germen YG 배율 II", "Radix YG 배율 III", "Ramus YG 배율 IV",
 +    "Arbor YG 배율 V·새로운 시작", "패널 이정표", "연구", "업적", "시련 보상", "묻기 감소 (1 − 비율)", "뿌리 회로 배치"],
 +  CN: [`생성기 1단 × 기본 ${tuneText(0.5 * PRODUCTION_TUNE.cinis)} × (1 + YG 누적)^0.4`, "Cinis CN 생산", "Germen CN 생산 촉진", "Ramus CN·GM 촉진",
-+    "Arbor 앞 패널 촉진", "세계수 CN 공급", "이정표", "연구", "도전 보상", "상한(바퀴 수, 증가율, 배율)", "뿌리 회로 배치"],
++    "Arbor 앞 패널 촉진", "세계수 CN 공급", "이정표", "연구", "도전 보상", "상한(CN 상한 업그레이드, 이정표, 도전, 연구)", "뿌리 회로 배치"],
 +  GM: [`생성기 1단 × 기본 ${tuneText(PRODUCTION_TUNE.germen)} × (1 + log10(CN 누적 + 1))^2`, "시간 보너스", "Germen GM 생산", "Radix GM 생산 촉진",
 +    "Ramus CN·GM 촉진", "Arbor 앞 패널 촉진", "세계수 GM 공급", "이정표", "연구", "도전 보상", "뿌리 회로 배치"],
 +  RX: [`생성기 1단 × (1 + 지난 초기화의 묻은 값 10 × 비율 × (EX 지수 ÷ 3e13 × BP 지수 ÷ 1e11)^q)^${GEN_BURIAL_POWER}`, "RM 붓기 배율(상한, RM 가지)", "Radix RX 획득", "Radix 묻기 효율", "Ramus RX 획득 촉진",
@@ -50552,7 +50598,7 @@ index 0000000000000000000000000000000000000000..f05bbc8acb0c401e44c11a1f0f0773f0
 +}
 diff --git a/src/own-game/ygg/extras-data.mjs b/src/own-game/ygg/extras-data.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..1643cc660d37cf9dd293dfb19d3aa3a80f17fb82
+index 0000000000000000000000000000000000000000..16e8fbcb1619be566fe82bc9cd2cb5f99b7112fa
 --- /dev/null
 +++ b/src/own-game/ygg/extras-data.mjs
 @@ -0,0 +1,79 @@
@@ -50562,7 +50608,7 @@ index 0000000000000000000000000000000000000000..1643cc660d37cf9dd293dfb19d3aa3a8
 +  { id: 191, name: "두 번째 끝", goal: "처음으로 이그드라실 초기화", reward: "YG 획득 ×1.1" },
 +  { id: 192, name: "불씨 관리", goal: "CN이 상한에 닿기", reward: null },
 +  { id: 193, name: "열두 시간", goal: "시간 보너스가 최대인 채로 바퀴 끝내기", reward: null },
-+  { id: 194, name: "묻어 둔 것", goal: "묻기 비율 50%로 이그드라실 초기화", reward: null },
++  { id: 194, name: "묻어 둔 것", goal: "묻기 비율 50% 이상으로 이그드라실 초기화", reward: null },
 +  { id: 195, name: "기록 경신", goal: "최고 바퀴 시간 10번 갱신", reward: "RU 획득 ×1.1" },
 +  { id: 196, name: "첫 문디 핵", goal: "시련 단계 하나 완료", reward: null },
 +  { id: 197, name: "회로 기사", goal: "블록 20개 이상인 회로가 이그드라실 초기화 실행", reward: null },
@@ -50573,7 +50619,7 @@ index 0000000000000000000000000000000000000000..1643cc660d37cf9dd293dfb19d3aa3a8
 +  { id: 204, name: "모든 도전", goal: "패널 도전 10개 모두 완료", reward: "모든 패널 자원 획득 ×1.5" },
 +  { id: 205, name: "가득 찬 회로", goal: "블록 43개 배치", reward: null },
 +  { id: 206, name: "숲", goal: "YG 누적 1e8", reward: "YG 획득 ×1.2" },
-+  { id: 207, name: "고르기는 한 번", goal: "다시 고르기 없이 연구 52개(갈림길 제외 전부) 보유", reward: null },
++  { id: 207, name: "고르기는 한 번", goal: "다시 고르기 없이 연구 52개 보유(네 갈림길에서 하나씩)", reward: null },
 +  { id: 208, name: "다시 심기", goal: "두 번째 엔딩 보기", reward: null },
 +  // Row 21: root circuit placement (circuit-placement-design.md 8.6).
 +  { id: 211, name: "광폭", goal: "광폭 모드로 이그드라실 초기화 1번", reward: null },
@@ -50593,7 +50639,7 @@ index 0000000000000000000000000000000000000000..1643cc660d37cf9dd293dfb19d3aa3a8
 +  ramus: ["가지는 한 방향으로만 뻗는다.", "더 빨리 닿을 때마다 라무스 포인트가 하나 늘어난다.",
 +    "어느 쪽을 골라도 줄기는 하나다."],
 +  arbor: ["다섯 세계의 짐을 지고 끝까지 가야 한다.", "제약을 하나 넘을 때마다 문디 핵이 하나 맺힌다.",
-+    "다섯 문디 핵이 모이면 세계를 다시 심을 수 있다.", "Armageddon은 끝이 아니라 흙이었다."],
++    "다섯 시련이 모두 끝나면 세계를 다시 심을 수 있다.", "Armageddon은 끝이 아니라 흙이었다."],
 +});
 +
 +// Help entries (design YGGDRASIL_HELP), shown in 설정 > 도움말.
@@ -50866,7 +50912,7 @@ index 0000000000000000000000000000000000000000..a5af28f8ba6db12ad83439ce704affc3
 +}
 diff --git a/src/own-game/ygg/generator-guide.mjs b/src/own-game/ygg/generator-guide.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..b003a56497ef33d2038f5bd20cab8d510b983584
+index 0000000000000000000000000000000000000000..2843142e187a1b0dc63a2d4c8884c5213574eba2
 --- /dev/null
 +++ b/src/own-game/ygg/generator-guide.mjs
 @@ -0,0 +1,33 @@
@@ -50876,9 +50922,9 @@ index 0000000000000000000000000000000000000000..b003a56497ef33d2038f5bd20cab8d51
 +import { GENERATOR_PANELS, generatorView } from "./generators.mjs";
 +
 +const LINES = [
-+  "1단 생산기는 이 패널의 자원(Cinis CN, Germen GM, Radix RX)을 만들어요.",
++  "1단 생성기는 이 패널의 자원(Cinis CN, Germen GM, Radix RX)을 만들어요.",
 +  "2단은 1단을, 3단은 2단을 만들어요. 위 단계를 사 두면 아래 단계가 저절로 늘어나요.",
-+  "기본 연산의 연산기와 같은 방식이에요. 10개 묶음을 채우면 다음 묶음으로 넘어가고, 줄 아래 막대가 다음 10개까지 남은 양이에요.",
++  "기본 연산의 연산기와 같은 방식이에요. 10개 묶음을 채우면 다음 묶음으로 넘어가고, 줄 아래 막대는 이번 묶음에서 산 양이에요.",
 +  "줄을 누르면 다음 10개까지(모자라면 1개) 사요. '최대'는 모든 단계를 살 수 있는 만큼 사요. 자동 구매가 열린 단계는 '자동'으로 켜요.",
 +];
 +
@@ -50898,7 +50944,7 @@ index 0000000000000000000000000000000000000000..b003a56497ef33d2038f5bd20cab8d51
 +  name: NAME,
 +  info: () => LINES.map(line => `<p>${line}</p>`).join(""),
 +  isUnlocked: helpUnlocked,
-+  tags: ["yggdrasil", "generator", "cinis", "germen", "radix", "생산", "생산기", "연쇄", "이그드라실"],
++  tags: ["yggdrasil", "generator", "cinis", "germen", "radix", "생산", "생산기", "생성기", "연쇄", "이그드라실"],
 +  tab: "",
 +}];
 +// [title, text] for help-ko.js.
@@ -51227,10 +51273,10 @@ index 0000000000000000000000000000000000000000..b686cbc0f7c26d26c63861b2b1e04667
 +}
 diff --git a/src/own-game/ygg/hooks.mjs b/src/own-game/ygg/hooks.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..9eb3ed3aea5d4c4deef22cdc99d9640a2d1fd74e
+index 0000000000000000000000000000000000000000..f7dafbf051ea4d709648ccec2c6bd2e7193d4658
 --- /dev/null
 +++ b/src/own-game/ygg/hooks.mjs
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,81 @@
 +// Engine hook helpers for gains that combine a multiplier, a power and run restrictions. Each one returns the value it
 +// was given, untouched, while the post-ending system is locked (no arithmetic at all).
 +import { isYggUnlocked, yggEffectLog, yggPow, yggRestriction, yggTimes } from "./effects.mjs";
@@ -51267,6 +51313,16 @@ index 0000000000000000000000000000000000000000..9eb3ed3aea5d4c4deef22cdc99d9640a
 +// given up to the generator (reducedTo below 1).
 +export function yggRiftLocked(rift) {
 +  return globalThis.Pelle.hasGalaxyGenerator && !(isYggUnlocked() && rift.reducedTo >= 1);
++}
++
++// A rift button was pressed (rifts.js toggle): the root circuit's "turned on first" order follows the presses, also for
++// two rifts between two circuit ticks or while the circuit is still locked.
++export function yggRiftToggled(key, active) {
++  const order = isYggUnlocked() ? globalThis.player.yggdrasil.circuit?.riftOrder : null;
++  if (!Array.isArray(order)) return;
++  const index = order.indexOf(key);
++  if (index >= 0) order.splice(index, 1);
++  if (active) order.push(key);
 +}
 +
 +// Tachyon particles: multiplier, then the Pestis trial power ^0.3.
@@ -53590,6 +53646,73 @@ index 0000000000000000000000000000000000000000..95c1bb13d126d6803b2177c03b6dc223
 +  const ms = Number(globalThis.player?.yggdrasil?.thisLoopTime ?? 0);
 +  return Number.isFinite(ms) && ms > 0 ? ms / 1000 : 0;
 +}
+diff --git a/src/own-game/ygg/record-repair.mjs b/src/own-game/ygg/record-repair.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..8b4361cb19d0382c113a93bd74c15610ce9a05a2
+--- /dev/null
++++ b/src/own-game/ygg/record-repair.mjs
+@@ -0,0 +1,61 @@
++// One-time repair of loop-time records a give-up left behind. Before 2026-12-22 a reset inside a running challenge or
++// trial below the reset threshold counted as a loop: it paid nothing but wrote its few seconds as the best loop time
++// and as the stage's best, and a stage record that no real loop can beat pays no RU ever again.
++//
++// What tells the two apart: a reset with a reward always gives at least 1 YG, so a loop row (extras.records, the last
++// 10 loops) with 0 YG is a give-up. A record is wrong when
++//   - no rewarded row reached it, and
++//   - a give-up row holds exactly this time, or every loop of the save is still in the list.
++// The replacement is the best rewarded loop of the list, or no record (the next loop then sets it).
++// When the give-up has already left the list, the record cannot be told from a true one: the best loop time stays (it
++// only raises effects), and the first stage's record is replaced only while RU was never earned. It has paid nothing
++// until then, so a longer time there can only give the player more RU, never less.
++// No engine imports; called by normalizeYggCore after the extras were repaired.
++import { YGGDRASIL_FORMULAS, YGGDRASIL_SECTIONS } from "./data.mjs";
++
++const RECORD_ACHIEVEMENT = 195;
++
++// A give-up needs a challenge that could be started (trials come long after the first challenges).
++function challengeReached(state) {
++  return Boolean(state.active) || YGGDRASIL_SECTIONS.some(section => {
++    const panel = state.panels[section.id];
++    return panel?.open && section.challenges.some(row => panel.challenges[row.id] || panel.total.gte(row.amount));
++  });
++}
++
++export function repairLoopRecords(state) {
++  if (!state.unlocked || state.loopRecordsChecked || !(state.loops > 0)) return;
++  state.loopRecordsChecked = true;
++  const rows = (Array.isArray(state.extras?.records) ? state.extras.records : []).filter(row => row);
++  const timed = rows.filter(row => row.realTime > 0);
++  const isGiveUp = row => Number(row.yg) === 0;
++  const giveUps = timed.filter(isGiveUp).map(row => row.realTime);
++  const rewarded = timed.filter(row => !isGiveUp(row)).map(row => row.realTime);
++  const complete = rows.length >= state.loops;
++  const best = rewarded.length ? Math.min(...rewarded) : 0;
++  // `counted`: the time a loop is recorded with (a stage record never goes under its floor).
++  const isWrong = (record, counted) => record > 0 && !rewarded.some(time => counted(time) <= record) &&
++    (complete || giveUps.some(time => counted(time) === record));
++
++  if (isWrong(state.bestLoopTime, time => time)) state.bestLoopTime = best;
++
++  const ramus = state.panels.ramus;
++  const stageBest = { ...ramus.device.stageBest };
++  for (const stage of Object.keys(stageBest)) {
++    const counted = time => Math.max(time, YGGDRASIL_FORMULAS.stageFloorSeconds(Number(stage)) * 1000);
++    const unpaid = stage === "0" && ramus.total.eq(0) && challengeReached(state) &&
++      !rewarded.some(time => counted(time) <= stageBest[stage]);
++    if (!unpaid && !isWrong(stageBest[stage], counted)) continue;
++    if (best) stageBest[stage] = counted(best);
++    else delete stageBest[stage];
++  }
++  ramus.device.stageBest = stageBest;
++
++  // Achievement 195 counts new best loop times; older versions also counted YG and antimatter records. The true count
++  // is known only while every loop is in the list. An earned achievement stays.
++  const stats = state.extras?.stats;
++  if (complete && stats && !stats.achievements?.includes(RECORD_ACHIEVEMENT)) {
++    let record = Infinity;
++    stats.bestLoopRecords = [...rewarded].reverse().filter(time => time < record && (record = time)).length;
++  }
++}
 diff --git a/src/own-game/ygg/records.mjs b/src/own-game/ygg/records.mjs
 new file mode 100644
 index 0000000000000000000000000000000000000000..407465f8eb7faeda4103fa121139da9cbe05bd08
@@ -54696,7 +54819,7 @@ index 0000000000000000000000000000000000000000..40cfc03159580d780a2a2eed7928f0f9
 +export const wiredCore = core;
 diff --git a/src/own-game/yggdrasil-mock.mjs b/src/own-game/yggdrasil-mock.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..b85504ccf87338f951c31fff99fc3ea03abf6681
+index 0000000000000000000000000000000000000000..0e5eedf9d3b51e9835d069d658ec2cea22229c47
 --- /dev/null
 +++ b/src/own-game/yggdrasil-mock.mjs
 @@ -0,0 +1,269 @@
@@ -54778,7 +54901,7 @@ index 0000000000000000000000000000000000000000..b85504ccf87338f951c31fff99fc3ea0
 +    ["resource", "자원이 ○ 이상", "선택한 자원이 기준치에 도달하면 신호를 보냅니다.", null, [resource, number("기준량", 10)]],
 +    ["cycle-time", "바퀴 시간 ○ 이상", "현재 바퀴에 걸린 시간을 확인합니다.", null, [number("기준 시간", 60, "초")]],
 +    ["yggdrasil-gain", "이그드라실 획득량 ○ 이상", "다음 초기화에서 받을 양을 확인합니다.", [2, 2], [number("기준량", 5)]],
-+    ["rift-charge", "균열 충전 ○%", "지정한 균열의 충전률을 확인합니다.", [2, 1], [rift, number("충전률", 80, "%", 0, 100)]],
++    ["rift-charge", "균열 충전 ○%", "지정한 균열의 충전율을 확인합니다.", [2, 1], [rift, number("충전율", 80, "%", 0, 100)]],
 +    ["generator-stage", "은하 생성기 단계", "은하 생성기가 지정한 단계에 도달했는지 확인합니다.", [4, 0], [number("단계", 2, "", 1, 100)]],
 +    ["reopen", "앱 다시 켰을 때", "앱을 다시 열 때 신호를 보냅니다.", [3, 0]],
 +    ["milestone", "이정표 달성", "지정한 이정표의 달성 여부를 확인합니다.", [3, 1], [number("이정표 번호", 1, "", 1)]],

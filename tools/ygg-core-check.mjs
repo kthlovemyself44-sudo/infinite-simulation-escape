@@ -72,6 +72,13 @@ const sections = data.YGGDRASIL_SECTIONS;
 ok(sections.length === 6, "six sections");
 ok(sections.reduce((n, s) => n + s.upgrades.length, 0) === 105, "105 upgrades");
 ok(sections.reduce((n, s) => n + s.goals.length, 0) === 88, "88 milestones");
+ok(sections.every(s => s.goals.every(goal => !/[a-z][A-Z]/u.test(goal.effect))), "milestone texts name no internal field");
+{
+  const nodes = data.YGGDRASIL_RESEARCH.nodes;
+  const forks = new Set(nodes.map(node => node.fork).filter(Boolean));
+  ok(forks.size === 4 && nodes.filter(node => !node.fork).length + forks.size === 52,
+    "achievement 207: 52 research nodes = all outside the four forks plus one of each fork");
+}
 ok(Object.keys(core.CHALLENGES).length === 10, "10 panel challenges");
 ok(Object.keys(core.TRIALS).length === 5 && data.TRIAL_COMPLETIONS === 25, "5 trials x 5 tiers");
 ok(Object.keys(core.UPGRADES).length === 105, "every upgrade has a price");
