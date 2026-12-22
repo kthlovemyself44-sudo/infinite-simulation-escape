@@ -223,3 +223,15 @@ git -C engine diff --cached --binary --full-index --output=../source.patch
 - API는 `ygg/generators.mjs`(`GENERATOR_PANELS`, `generatorView`, `buyGenerator(panel, tier, "one"|"ten"|"max")`, `buyMaxAllGenerators`, `generatorAutobuyer`, `setGeneratorAutobuyer`). 이 브랜치의 파일은 화면 시험용 가짜 모듈(`// STUB`)이고 병합 때 코어 쪽 모듈로 바뀐다. 자동 구매 값은 null(없음), 참/거짓, `{ unlocked, on }`을 모두 읽는다.
 - 도움말 "이그드라실: 생산 연쇄"(`ygg/generator-guide.mjs`, help-ko·h2p에 펼침, 칸의 "?"도 같은 글). 바뀔 수 있는 수치는 넣지 않았다.
 - 뿌리 회로 칩 줄: "전력 사용/공급"은 스크롤되는 칩 옆 고정 열(두 줄, 오른쪽 정렬)로 옮겨 360 px에서 넘치지 않는다. 전력 값이 있는 동안 열 자리를 늘 차지하고 보기 전환은 visibility만 바꿔 레이아웃 이동 0.
+
+## 진행 검수 고침 (브랜치 ygg-qa-progress, 2026-12-22)
+- 회귀 검사 `tools/ygg-progress-check.mjs`(헤드리스, 저장 불필요): 아래 항목마다 한 줄. 엔진에서 `Pelle.isDoomed`로 바로 막는 효과를 되살리는 항목을 더할 때는 여기에도 한 줄 넣는다.
+- 되살아난 효과: 엔진이 `!Pelle.isDoomed`로 막던 곳은 `Achievement(n).canBeApplied`·`Perk.x.canBeApplied`·`Pelle.isDisabled("키")`·`isRevived("종류:번호")`로 묻는다(되살아난 것이 없으면 예전과 같은 답). 업적 95·104·111·126·133·143과 시작 파괴력 업적, 특전 시작값·30·52·100, 초신성 설비 13·22, EX/BP 배율 구매와 자동, EX 자동 생성, 붕괴 업그레이드 3, 인장 칸, 시간 버퍼 저장·방출과 그 화면, Bellum 붕괴 입자.
+- 도전·시련 중 기준(e3e15) 아래 초기화는 포기와 같다: 바퀴 수·최고 시간·가지 단계 기록을 남기지 않는다(`core.yggReset`). 회로는 이런 초기화를 하지 않는다(`wire.mjs`).
+- 초기화는 시간 붕괴를 끄고(`world-24`로 남던 것), 균열과 함께 사라진 인장 칸의 인장을 뺀다. `world-17`로 은하 생성기가 처음부터 열려 있어도 균열은 희생(`reducedTo < 1`) 전까지 채울 수 있다(`hooks.mjs yggRiftLocked`).
+- cinis-7(오프라인 CN 100%)은 `generatorTick(패널별 초)`, cinis-8(자동 구매 최소 간격)은 `autobuyer.js reset`이 `autobuyersStartMaxed()`로 적용한다.
+- 업적: 192는 `cnCap()`, 195는 바퀴 시간 기록만(`timeRecord`), 197은 `byCircuit`, 202는 초기화 전의 업그레이드 합, 203은 RU 누적.
+- 표시: 이그드라실이 열려 있으면 임계 돌파 전에도 "Infinite"로 쓰지 않는다(`notations.js`). JS 숫자 범위를 넘는 패널 값과 업그레이드 효과는 Decimal로 넘긴다(`view.mjs shown`, `data.mjs effectAt`).
+- 아주 큰 값(후반 바퀴): `bulkBuyBinarySearch`는 2^53을 넘으면 던지지 않고 거기까지 산다, `maxBuyDimBoosts`는 끝나지 않는 탐색을 멈춘다(예전에는 화면이 멈췄다), 균열은 e9e15를 넘는 EX·BP에서 음수로 차거나 자원을 비우지 않는다.
+- 패널 화면: `YggdrasilGenerators.vue`는 `beforeCreate`에서 `steady`를 만든다(전역 믹스인이 `created` 전에 `update`를 부른다). 패널 단추·입력칸은 40 px 이상.
+- `RegionFirstPanels.vue`·`SealPanels.vue`에 `arm` 메서드가 없어 Omen·Mors·Pestis·Fames 진입 단추와 현실 다시 시작 단추가 아무 일도 하지 않았다(두 번 눌러 확인을 넣은 db11069부터). 번역이 바꿔 놓은 변수 이름(`current상수`, `is충전됨`, `last목표`)도 되돌렸다. 화면이 없는 이름을 부르는지는 `tools/template-names-check.mjs`가 모든 템플릿에서 확인한다(엔진의 node_modules 필요). 화면을 고치면 함께 돌린다.

@@ -281,13 +281,13 @@ check("records keep the last 10 loops and the stats", () => {
   setMilestones({ world: [5] });
   player.yggdrasil.loops = 12;
   for (let i = 1; i <= 12; i++) {
-    records.recordLoop({ realTime: 3600000 / i, yg: i * 10, exponent: 9e15, record: i % 2 === 0, burial: 10 });
+    records.recordLoop({ realTime: 3600000 / i, yg: i * 10, exponent: 9e15, record: i % 2 === 0, timeRecord: i % 3 === 0, burial: 10 });
   }
   const ex = player.yggdrasil.extras;
   assert.equal(ex.records.length, 10);
   assert.equal(ex.records[0].yg, 120);
   assert.equal(ex.stats.bestYg, 120);
-  assert.equal(ex.stats.bestLoopRecords, 6);
+  assert.equal(ex.stats.bestLoopRecords, 4, "only best loop TIMES count (achievement 195), not YG or antimatter records");
   assert.equal(records.recentLoopsOpen(), true);
   const st = records.yggStats();
   assert.equal(st.loops, 12);

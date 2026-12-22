@@ -168,7 +168,7 @@ setX(1e17); core.yggReset(); near(core.timeBonus(), 1, 1e-12, "time bonus back t
 globalThis.player = freshPlayer();
 const r = globalThis.player.yggdrasil;
 r.panels.radix.open = true;
-near(core.rxGain().toNumber(), 10 * 0.1 * (3.16e13 / 3e13 * (8.83e10 / 1e11)) ** 0.25 * data.PRODUCTION_TUNE.radix, 1e-9, "RX at the first-ending records, 10%");
+near(core.burialValue().toNumber(), 10 * 0.1 * (3.16e13 / 3e13 * (8.83e10 / 1e11)) ** 0.25, 1e-9, "burial value at the first-ending records, 10%");
 core.setBurial("EX", 95); ok(r.panels.radix.device.burial.EX === 50, "burial share capped at 50% (base)");
 near(core.pourMultiplierLog(), 0, 1e-12, "no pour: RX x1");
 globalThis.player.reality.realityMachines = pow10(1000.5);
