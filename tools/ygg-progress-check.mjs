@@ -11,6 +11,7 @@ const revive = await import("@/own-game/ygg/revive.mjs");
 const achievements = await import("@/own-game/ygg/achievements.mjs");
 const records = await import("@/own-game/ygg/records.mjs");
 const hooks = await import("@/own-game/ygg/hooks.mjs");
+const { engineActions } = await import("@/own-game/ygg/actions.mjs");
 const { RAMUS_STAGE, YGGDRASIL_TRIALS } = await import("@/own-game/ygg/data.mjs");
 
 let failures = 0;
@@ -106,6 +107,24 @@ check("world-17: rifts can be filled while the generator is open from the start"
   start(false);
   player.celestials.pelle.galaxyGenerator.unlocked = true;
   assert.equal(hooks.yggRiftLocked(PelleRifts.vacuum), true, "Yggdrasil locked: as in AD");
+});
+
+check("world-17: the root circuit turns and switches rifts by the same lock as the rift buttons", () => {
+  start();
+  own("world-17");
+  reach(REACHED);
+  core.yggReset();
+  player.celestials.pelle.progressBits = 31;
+  for (const rift of PelleRifts.all) { rift.reducedTo = 1; if (rift.isActive) rift.toggle(); }
+  assert.equal(Pelle.hasGalaxyGenerator, true);
+  assert.equal(engineActions.setRift("허공", true), true);
+  assert.equal(PelleRifts.vacuum.isActive, true);
+  assert.equal(engineActions.switchRift("부식", ["vacuum"]), true);
+  assert.deepEqual([PelleRifts.vacuum.isActive, PelleRifts.decay.isActive], [false, true]);
+  PelleRifts.chaos.reducedTo = 0.5;
+  assert.equal(engineActions.setRift("혼탁", true), false, "given up to the generator");
+  assert.equal(engineActions.switchRift("혼탁", ["decay"]), false);
+  assert.equal(PelleRifts.decay.isActive, true, "a refused switch turns nothing off");
 });
 
 check("cinis-8: autobuyers start the loop at their smallest interval, not the crunch one", () => {

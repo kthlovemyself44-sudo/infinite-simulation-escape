@@ -277,7 +277,52 @@ for (const [type, settings, ok] of actCases) {
   check("without nutrient a 4-cell link is inactive", p.outputs.get(2).length === 0);
   env.owned = ["yr-46"];
   p = plan([[1, "nutrient", 0, 1], [2, "cycle-time", 0, 0]]);
-  check("yr-46: amplify effects +10% (distance 5.5 -> 5)", p.boosts.get(2).distance === 5);
+  check("yr-46: +10% on the unrounded value, distance 5.5 -> 6", p.boosts.get(2).distance === 6);
+  const values = kinds => C.amplifyValues(new Set(kinds), env);
+  const pair = kind => { const on = [values([kind]), values([kind, "seed"])]; env.owned = []; const off = [values([kind]), values([kind, "seed"])];
+    env.owned = ["yr-46"]; return on.map((v, i) => [off[i], v]); };
+  check("yr-46 changes every amplify effect, alone and with 문디 핵", pair("ember").every(([a, b]) => b.period < a.period) &&
+    pair("sap").every(([a, b]) => b.timeFactor < a.timeFactor) && pair("nutrient").every(([a, b]) => b.distance > a.distance) &&
+    pair("growth-ring").every(([a, b]) => b.repeatFactor > a.repeatFactor && b.sequenceOutputs > a.sequenceOutputs));
+  const plain = { mult: value => `x${value.toFixed(2)}`, int: String };
+  const shown = ["ember", "sap", "nutrient", "growth-ring"].map(type => C.amplifyText(type, env, plain));
+  env.owned = [];
+  check("yr-46: the shown numbers change too", ["ember", "sap", "nutrient", "growth-ring"].every((type, i) =>
+    C.amplifyText(type, env, plain) !== shown[i]), shown.join(" | "));
+}
+{
+  // Real rates over time: 600 s of steps, a counter fed by a block that toggles / repeats.
+  const rate = (owned, blocks, links, seconds = 600, id = 9) => {
+    const env = makeEnv();
+    env.owned = owned;
+    const circuit = board(blocks, links);
+    machine(circuit, env).run(seconds, 0.05);
+    return circuit.memory[id].n;
+  };
+  // A repeat with a huge count emits one pulse per evaluation: its count is the number of evaluations.
+  const ember = [[1, "every", 0, 0, { amount: 1 }], [2, "repeat", 1, 0, { amount: 1000 }], [9, "count", 2, 0], [3, "ember", 1, 1]];
+  const slow = rate([], ember, [[1, 2], [2, 9]]);
+  const fast = rate(["yr-46"], ember, [[1, 2], [2, 9]]);
+  check("yr-46: a neighbour of 키니스 파편 runs 10% more often", Math.abs(fast / slow - 1.1) < 0.01, `(${slow} -> ${fast})`);
+  const ring = [[1, "every", 0, 0, { amount: 1 }], [2, "repeat", 1, 0, { amount: 1 }], [9, "count", 2, 0], [3, "growth-ring", 1, 1]];
+  const few = rate([], ring, [[1, 2], [2, 9]], 3030);
+  const many = rate(["yr-46"], ring, [[1, 2], [2, 9]], 3030);
+  check("yr-46: repeats 10% more on average, also for a count of 1", few === 100 && many === 110, `(${few} -> ${many})`);
+}
+{
+  // Count settings are whole numbers, also from an old save or a shared layout.
+  const S = await ygg("placement-state.mjs");
+  const ids = new Set(YGGDRASIL_CIRCUIT.categories.flatMap(c => c.blocks.map(b => b.id)));
+  const saved = [["milestone", 1.5], ["generator-stage", "2.6"], ["repeat", 0.2], ["wait", 1.5], ["rift-charge", 33.3], ["milestone", 99], ["repeat", "x"]]
+    .map(([type, amount], i) => ({ id: i + 1, type, column: i, row: 0, settings: { amount } }));
+  const cleaned = S.cleanPresetBlocks(saved, ids, 9, 43).map(b => b.settings.amount);
+  check("count settings: whole after loading, times and percents keep their decimals",
+    JSON.stringify(cleaned) === "[2,3,1,1.5,33.3,22,3]", JSON.stringify(cleaned));
+  const env = makeEnv();
+  env.milestones = ["germen:2"];
+  const m = machine(board([[1, "milestone", 0, 0, { panel: "Germen", amount: 1.5 }]]), env);
+  m.run(1);
+  check("a decimal milestone number in a running board matches its whole number", m.level(1) === 1);
   env.owned = [];
 }
 
@@ -406,6 +451,35 @@ for (const [type, settings, ok] of actCases) {
     G.crossWords(text, 2.7, 5e8, G.seededRandom(3)) && G.crossWords(text, 0) === text && G.crossWords(text, -1) === text);
   check("glitch text: burst clean at both ends, scrambled in the middle", G.burstFrac(0) === 0 && G.burstFrac(1) === 0 &&
     G.burstFrac(0.02) <= 0 && G.burstFrac(0.98) <= 0 && G.burstFrac(0.5) > 2);
+}
+{
+  // An action refused for now (offline reset limit) keeps one pulse and runs when it is allowed again.
+  let open = false;
+  const env = makeEnv();
+  env.act = type => { if (!open) return C.HELD; env.acts.push({ type }); return true; };
+  const m = machine(board([[1, "cycle-time", 0, 0, { amount: 5 }], [2, "ygg-reset", 1, 0]], [[1, 2]]), env);
+  env.loop = 9; m.run(5);
+  const before = count(env, "ygg-reset");
+  open = true; m.run(5);
+  check("held action: runs once when allowed again", before === 0 && count(env, "ygg-reset") === 1);
+}
+{
+  // A new input of a running block is judged alone: the inputs that were already on do not count as a change.
+  const env = makeEnv();
+  const circuit = board([[1, "cycle-time", 1, 1, { amount: 5 }], [2, "count", 2, 1], [3, "yggdrasil-gain", 0, 0, { amount: 5 }]], [[1, 2]]);
+  const m = machine(circuit, env);
+  env.loop = 9; m.run(3);
+  const first = circuit.memory[2].n;
+  circuit.links = [{ from: 3, to: 2 }, { from: 1, to: 2 }]; m.run(3);
+  check("adding an input causes no extra trigger", first === 1 && circuit.memory[2].n === 1, `(${circuit.memory[2].n})`);
+}
+{
+  const env = makeEnv();
+  const circuit = board([[1, "record", 0, 0, { resource: "EX" }]]);
+  const m = machine(circuit, env);
+  env.values.EX = "1e50"; env.values.CN = 7; m.run(2);
+  circuit.blocks[0].settings = { resource: "CN" }; m.run(2);
+  check("record: another resource starts a new record", D(m.level(1)).eq(7), `(${m.level(1)})`);
 }
 check("43 block types in 6 kinds", YGGDRASIL_CIRCUIT.categories.map(c => c.blocks.length).join() === "11,5,6,10,7,4");
 
