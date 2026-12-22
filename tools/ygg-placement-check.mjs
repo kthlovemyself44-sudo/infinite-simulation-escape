@@ -260,4 +260,5 @@ for (const stage of ["cinis", "radix", "ramus", "arbor"]) {
   check("story clues: unlock kinds are progress (milestones, loops, wild loops, wild records)",
     P.PLACEMENT_CLUES.every(c => ["milestone", "loops", "wildLoops", "wildBest"].includes(c.unlock.kind)));
 }
+check("wild switch text names the wild ceiling", P.PLACEMENT_TEXT.wildConfirmOn.includes(`최대 ${P.SOFTCAPS.wild.ceiling}배`));
 finish();

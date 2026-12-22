@@ -138,7 +138,7 @@ git -C engine diff --cached --binary --full-index --output=../source.patch
 - 효과 이름 합치기: 연구/부가 기능 이름 `ipPow`→`ipExponent`, `ramusBranch`→`branchEffect`, `dt`→`dilatedTime`, `panelResources`→cn·gm·rx·ru·md(`effects.mjs ALIASES`). `antimatterExponent`, `riftEffect`(균열 효과, `hooks.mjs yggRiftEffect`), `generatorPrice`, `repeatPrice.<패널>`, `branchEffect.<자원>`, `burialRx`, `riftCharge:<균열>`. 더하기 이름은 `yggBonus`(연구는 매장·오프라인을 %p로 넘김).
 - 도전 제한: IC 모양 도전은 `infinity-challenges.js isRunning`에 `yggRestriction("icN")`을 더해 엔진의 IC 규칙을 그대로 쓴다(cinis-c1 IC8, germen-c1 IC3, germen-c2 IC5, radix-c1 IC4, ramus-c2 IC1, arbor-c1 IC6, arbor-c2 IC2). radix-c2는 균열 충전, 균열 효과(`RiftState.canBeApplied`), 균열 이정표(`isEffectActive`)를 끈다.
 - 화면: Radix RM 붓기(누르고 있는 동안), Ramus 단계 올리기, 세계수 자동화(world-14 자동 Armageddon: 잔해 획득 기준, world-19 자동 초기화: YG 기준, world-34 평균 기준). 검토 레인에만 "검토용: 기록 복원"(기록을 e9e15로, `escape-review.js restoreYggdrasilReviewRecords`, 레인 밖에서는 거부).
-- 검사: `node tools/ygg-core-check.mjs`, `ygg-research-check.mjs`, `ygg-circuit-check.mjs`, `ygg-extras-check.mjs`, `ygg-placement-check.mjs`, `ygg-guide-check.mjs`, `ygg-autobuyer-check.mjs`(머리 없는 엔진: 업적 188 + 이그드라실 열림이면 시간이 흐르고 1번 연산기 자동 구매가 2초 안에 산다, 잠김이면 AD처럼 멈춤), e9e15 너머 진행은 `ygg-past-end-loops.mjs`(아래 절).
+- 검사: `node tools/ygg-core-check.mjs`, `ygg-research-check.mjs`, `ygg-circuit-check.mjs`, `ygg-circuit-live-check.mjs`, `ygg-extras-check.mjs`, `ygg-placement-check.mjs`, `ygg-guide-check.mjs`, `ygg-autobuyer-check.mjs`(머리 없는 엔진: 업적 188 + 이그드라실 열림이면 시간이 흐르고 1번 연산기 자동 구매가 2초 안에 산다, 잠김이면 AD처럼 멈춤), e9e15 너머 진행은 `ygg-past-end-loops.mjs`(아래 절).
 
 ## 이그드라실 숫자 표기 (브랜치 ygg-format, 2026-12-21)
 - 이그드라실 화면의 모든 수는 AD 자체 표기 함수(`core/format.js`)를 값의 종류별로 쓴다: `own-game/ygg/format.mjs` 한 곳. 보유·획득·누적·상한·목표량 `yggAmount` = format(x, 2), 가격 `yggCost` = format(x, 2)(AD Pelle 강화 formatCost; 둘 다 0이 아닌 1 미만 값은 소수 둘째 자리), 초당 `yggRate` = format(x, 2, 2), 배율 `yggMult` = formatX(x, 2, 2)("×16.78 → ×26.84", AD처럼 × 앞), 지수 배율 `yggPow`, 횟수·레벨·단계 `yggInt` = formatInt, 점수·전력 `yggNumber` = format(x, 2, 자리), 비율 `yggPercent` = formatPercents, log10으로 든 값(부은 RM, 기록, 도전·시련 목표 파괴력) `yggPow10` = format(10^x, 2). 그래서 1e8 미만은 쉼표 정수(1,603), 그 위는 표기 설정(기본 Scientific)을 따른다.
@@ -223,3 +223,13 @@ git -C engine diff --cached --binary --full-index --output=../source.patch
 - API는 `ygg/generators.mjs`(`GENERATOR_PANELS`, `generatorView`, `buyGenerator(panel, tier, "one"|"ten"|"max")`, `buyMaxAllGenerators`, `generatorAutobuyer`, `setGeneratorAutobuyer`). 이 브랜치의 파일은 화면 시험용 가짜 모듈(`// STUB`)이고 병합 때 코어 쪽 모듈로 바뀐다. 자동 구매 값은 null(없음), 참/거짓, `{ unlocked, on }`을 모두 읽는다.
 - 도움말 "이그드라실: 생산 연쇄"(`ygg/generator-guide.mjs`, help-ko·h2p에 펼침, 칸의 "?"도 같은 글). 바뀔 수 있는 수치는 넣지 않았다.
 - 뿌리 회로 칩 줄: "전력 사용/공급"은 스크롤되는 칩 옆 고정 열(두 줄, 오른쪽 정렬)로 옮겨 360 px에서 넘치지 않는다. 전력 값이 있는 동안 열 자리를 늘 차지하고 보기 전환은 visibility만 바꿔 레이아웃 이동 0.
+
+## 뿌리 회로·연구 점검 (2026-12-22)
+- 검사 추가: `node tools/ygg-circuit-live-check.mjs`(진짜 엔진, 저장 폴더는 `YGG_SAVES`). 최고 기록 블록 위치, 앱 다시 켜기와 오프라인 시간, 오프라인 칸 수와 초기화 한도, 균열 바꾸기, 분석 칸 숫자 = 실제 변화. `ygg-circuit-check.mjs`의 가짜 환경으로는 잡히지 않던 것들이다.
+- 자리 비움은 두 가지다: 불러오기(`markCircuitLoad`)와, 불러오기 없이 돌아온 것(뒤로 보낸 앱을 엔진이 오프라인으로 계산, `beginAbsence`/`endAbsence`). 칸 수·초기화 한도·"앱 다시 켰을 때"는 자리 비움마다 새로 센다.
+- `env.act`가 `HELD`를 돌려주면 블록은 신호 하나를 들고 있다가 다음 평가 때 다시 시도한다(오프라인 초기화 한도). 버리면 값이 계속 참이라 회로가 멈춘다.
+- 입력의 이전 값(`memory.last`)은 연결별("보낸 블록:출력")로 둔다. 순서로 두면 입력을 더할 때 헛신호가 난다.
+- `riftOrder`는 틱마다 실제로 켜진 균열과 맞춘다(`syncRiftOrder`). 고른 균열을 켤 수 없으면 켜져 있던 균열을 끄지 않는다.
+- 분석 칸 숫자(`previewForSteps`, `movePreviewSteps`)는 화면이 실제로 만들 판으로 계산한다: 새 블록은 가운데를 보고 방금 실행한 것으로, 옮기는 블록은 id·연결·방향 그대로. 분석 계산은 40ms씩 나눈다.
+- 판 화면: 칩 위에 표시 줄(`--mark`)을 따로 두어 점수·방향·표시가 이름을 가리지 않는다. 표시의 뜻은 블록을 고르면 상자 두 번째 줄에 나온다. 신호가 가지 않는 연결은 흐린 점선.
+- 메뉴 이름은 굵기 700. 900이면 Windows 대체 글꼴에 결합 문자가 없어 엔딩의 섞인 이름이 네모로 나온다.

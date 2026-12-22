@@ -2162,10 +2162,10 @@ index 0000000000000000000000000000000000000000..3ac7938ce80f369fcd3c520c365d7558
 +}
 diff --git a/public/own-game.css b/public/own-game.css
 new file mode 100644
-index 0000000000000000000000000000000000000000..8c12c0184dea6fa342c869318d5015c7a2643088
+index 0000000000000000000000000000000000000000..5e9b56e0638481f22299da2fe4984e471fe482ef
 --- /dev/null
 +++ b/public/own-game.css
-@@ -0,0 +1,560 @@
+@@ -0,0 +1,561 @@
 +/* 무한 비트 · process console. No dependency on legacy game themes. */
 +html:has(.own-shell), body:has(.own-shell) { margin:0; padding:0; width:100%; min-width:0; height:auto; min-height:100%; background:#14191a; overflow:visible; color-scheme:dark; }
 +html:has(.own-shell) { scrollbar-gutter:stable; }
@@ -2283,7 +2283,8 @@ index 0000000000000000000000000000000000000000..8c12c0184dea6fa342c869318d5015c7
 +.own-footer{position:fixed;z-index:25;inset:auto 0 0;background:#080809;border-top:1px solid #37353d;padding-bottom:env(safe-area-inset-bottom,0px)}
 +.own-shell .own-nav{position:static;display:flex;flex-wrap:nowrap;max-width:var(--console-width);width:100%;min-height:53px;max-height:none;overflow:visible;padding:0 3px;gap:0;background:#080809;border:0;margin-inline:auto}
 +.own-shell .own-nav__tab{padding:4px 0 3px;flex:1 1 0;min-width:0;min-height:53px;line-height:1.1;gap:3px;border:0;border-radius:0;background:none;color:#b5b2bd;font-size:clamp(8px,2.45vw,11px)}
-+.own-shell .own-nav__tab strong{word-break:keep-all}
++/* 700, not the 900 of a strong: the Windows fallback for 900 has no combining marks, so the end words showed boxes. */
++.own-shell .own-nav__tab strong{word-break:keep-all;font-weight:700}
 +.own-nav__tab svg{width:20px;height:20px;fill:none;stroke:var(--icon,#d3ccd6);stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
 +.own-nav__tab[data-tab="operations"]{--icon:#e487a7}
 +.own-nav__tab[data-tab="automation"]{--icon:#94bcf4}
@@ -18269,10 +18270,10 @@ index 0000000000000000000000000000000000000000..8ab763a2a0da0fe8ebbc356836d6eb02
 +</style>
 diff --git a/src/components/own-game/YggdrasilCircuit.vue b/src/components/own-game/YggdrasilCircuit.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa6288d353cc
+index 0000000000000000000000000000000000000000..2c9ba100e7f0579c7e87b004b5055c7a744a4a1a
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilCircuit.vue
-@@ -0,0 +1,1039 @@
+@@ -0,0 +1,1095 @@
 +<script>
 +import { YGGDRASIL_CIRCUIT, YGGDRASIL_RESEARCH } from "@/own-game/ygg/data.mjs";
 +import { circuitLimits, linkCap, planCircuit } from "@/own-game/ygg/circuit.mjs";
@@ -18282,9 +18283,10 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +import { BLOCK_PLACEMENT, PLACEMENT_TEXT, WILD_BLOCK_SLOTS, channelOf, seeded } from "@/own-game/ygg/placement-data.mjs";
 +import {
 +  RULE_LABEL, WILD_BLOCK_LIST, analyseWait, autoHintDue, glitchEnabled, isPlacementBlockUnlocked, layoutChanged,
-+  lockFragment, markJustFired, movePreview, placementTick, placementView, previewFor, requestWild, ruleDeltas, startHint,
++  lockFragment, markJustFired, movePreviewSteps, placementTick, placementView, previewForSteps, requestWild, ruleDeltas, startHint,
 +  takeDiscoveries, wildPending, wildUnlocked, ambientPlan, FACTOR_LABEL,
 +} from "@/own-game/ygg/placement.mjs";
++import { facingToCentre } from "@/own-game/ygg/placement-state.mjs";
 +import { burstFrac, crossWords, seededRandom } from "@/own-game/ygg/glitch-text.mjs";
 +import { yggInt, yggNumber, yggPercent, yggText } from "@/own-game/ygg/format.mjs";
 +import YggdrasilPlacement from "./YggdrasilPlacement";
@@ -18313,20 +18315,13 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +];
 +const ARROW = { N: "↑", E: "→", S: "↓", W: "←" };
 +const FACINGS = ["N", "E", "S", "W"];
-+const HINT_CHUNK = 50;
++const HINT_CHUNK_MS = 40; // one slice of the search (a fixed count froze a slow phone for 0.2 s per slice)
 +const BURST_MS = 3000;
 +// The glitch itself (both kinds) is a short burst; the hint's values stay for BURST_MS.
 +const FX_MS = 1200;
 +const FX_COLORS = ["#ff2bd6", "#00f0ff", "#ffe600", "#39ff7a", "#ffffff", "#ff2bd6", "#00f0ff", "#ffe600"];
 +const reducedMotion = () => document.documentElement.classList.contains("own-motion-off") ||
 +  (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
-+const facingToCentre = (column, row, side) => {
-+  const mid = (side - 1) / 2;
-+  const dx = mid - column;
-+  const dy = mid - row;
-+  if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? "E" : "W";
-+  return dy >= 0 ? "S" : "N";
-+};
 +const facingToward = (from, to) => {
 +  const dx = to.column - from.column;
 +  const dy = to.row - from.row;
@@ -18338,6 +18333,11 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +// Amounts without an upper limit take "9e15", "e1e20" or "1e1e20" and are shown in the game's notation.
 +const isAmount = parameter => parameter.kind === "number" && (parameter.max === null || parameter.max === undefined);
 +const saved = () => player.yggdrasil.circuit;
++// Object particle by the last letter: "거울" -> "거울을", "냉각기" -> "냉각기를" (other endings take "을(를)").
++const withObject = (word) => {
++  const code = word.charCodeAt(word.length - 1) - 0xac00;
++  return `${word}${code < 0 || code > 11171 ? "을(를)" : code % 28 ? "을" : "를"}`;
++};
 +const sameList = (a, b) => a.length === b.length && a.every((item, index) => item === b[index]);
 +
 +export default {
@@ -18345,7 +18345,7 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +  components: { YggdrasilPlacement, YggdrasilCircuitGuide },
 +  data: () => ({
 +    columns: YGGDRASIL_CIRCUIT.columns, rows: YGGDRASIL_CIRCUIT.rows, limit: YGGDRASIL_CIRCUIT.limit,
-+    circuit: { blocks: [], links: [] }, unlockedTypes: [], open: false,
++    circuit: { blocks: [], links: [] }, liveLinks: new Set(), unlockedTypes: [], open: false,
 +    size, query: "", mode: "place", openCategories: ["sense"], searchCollapsed: [],
 +    chosenType: types[0].id, selectedId: null, linkSource: null, hover: null, feedback: "",
 +    // Placement (circuit-placement-design.md 7-10).
@@ -18396,6 +18396,9 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +    },
 +    // Status icons drawn in a cell's top row (all of them stay in the cell's label): as many as fit next to the score.
 +    iconCap() { return this.columns > 7 ? 1 : this.columns > 5 ? 2 : 4; },
++    // The strip above each chip (score, marks) as a share of the cell, and the chip's middle, in board units.
++    chipTop() { return 2.9 * this.columns; },
++    chipMiddle() { return (this.chipTop + 95) / 2 / size; },
 +    focusIds() {
 +      if (!this.focusChannel) return null;
 +      return new Set(this.circuit.blocks.filter(block => channelOf(block) === this.focusChannel).map(block => block.id));
@@ -18413,7 +18416,7 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +    overlayChains() {
 +      if (!this.pv || !this.layer("chain")) return [];
 +      return this.pv.overlay.chains.map(chain => ({ key: chain.act, points: chain.path.map(id => this.blockById.get(id))
-+        .filter(Boolean).map(b => `${(b.column + 0.5) * size},${(b.row + 0.5) * size}`).join(" "), v: chain.v }));
++        .filter(Boolean).map(b => `${(b.column + 0.5) * size},${(b.row + this.chipMiddle) * size}`).join(" "), v: chain.v }));
 +    },
 +    overlayPairs() {
 +      if (!this.pv || !this.layer("pairs")) return [];
@@ -18421,9 +18424,9 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +        const a = this.blockById.get(pair.a);
 +        const b = this.blockById.get(pair.b);
 +        if (!a || !b) return null;
-+        const [x1, y1, x2, y2] = [a.column, a.row, b.column, b.row].map(v => (v + 0.5) * size);
-+        const [mx, my] = [(x1 + x2) / 2, (y1 + y2) / 2];
 +        const vertical = a.column === b.column;
++        const mx = (a.column + b.column + 1) / 2 * size;
++        const my = vertical ? Math.max(a.row, b.row) * size : (a.row + this.chipMiddle) * size;
 +        return { key: `${pair.a}-${pair.b}-${pair.kind}`, kind: pair.kind,
 +          x1: vertical ? mx - 16 : mx, y1: vertical ? my : my - 16, x2: vertical ? mx + 16 : mx, y2: vertical ? my : my + 16 };
 +      }).filter(Boolean);
@@ -18465,19 +18468,28 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +      return this.circuit.links.map(link => {
 +        const start = this.blockById.get(link.from);
 +        const end = this.blockById.get(link.to);
-+        let [x1, y1, x2, y2] = [start.column, start.row, end.column, end.row].map(v => (v + 0.5) * size);
-+        if (y1 === y2) {
++        const off = !this.liveLinks.has(`${link.from}>${link.to}`);
++        let [x1, x2] = [(start.column + 0.5) * size, (end.column + 0.5) * size];
++        if (start.row === end.row) {
++          // One straight line: the arrow head follows its direction (an empty last segment always pointed right).
 +          const direction = Math.sign(x2 - x1);
 +          x1 += direction * 44;
 +          x2 -= direction * 46;
-+        } else {
-+          const direction = Math.sign(y2 - y1);
-+          y1 += direction * 40;
-+          y2 -= direction * 42;
++          return { ...link, off, d: `M ${x1} ${(start.row + this.chipMiddle) * size} H ${x2}` };
 +        }
-+        const mid = (y1 + y2) / 2;
-+        return { ...link, d: `M ${x1} ${y1} V ${mid} H ${x2} V ${y2}` };
++        const down = end.row > start.row;
++        const y1 = start.row * size + (down ? 95 : this.chipTop);
++        const y2 = end.row * size + (down ? this.chipTop - 2 : 97);
++        return { ...link, off, d: `M ${x1} ${y1} V ${(y1 + y2) / 2} H ${x2} V ${y2}` };
 +      });
++    },
++    // Second line of the block box: what a new block would change on the pointed cell, else what the marks on the
++    // selected block mean (its score and the reasons it loses points).
++    explainText() {
++      if (this.explain) return `${this.explain.cell} · ${this.explain.text}`;
++      const pb = this.selectedBlock && this.overlay !== "off" ? this.pv?.blocks[this.selectedId] : null;
++      if (!pb) return "";
++      return [`점수 ${yggNumber(pb.score, 1)}`, ...pb.icons.map(icon => `${icon.glyph} ${icon.label}`)].join(" · ");
 +    },
 +    modeHint() {
 +      if (this.mode === "rotate") return "방향을 바꿀 블록을 누르세요(시계 방향 90°).";
@@ -18509,11 +18521,24 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +      if (this.rows !== limits.rows) this.rows = limits.rows;
 +      if (this.limit !== limits.limit) this.limit = limits.limit;
 +      if (!sameList(this.circuit.blocks, state.blocks) || !sameList(this.circuit.links, state.links)) {
++        this.dropStale(state.blocks);
 +        this.circuit = { blocks: [...state.blocks], links: [...state.links] };
 +      }
 +      const unlocked = [...types, ...wildTypes].filter(type => isPlacementBlockUnlocked(type.id)).map(type => type.id);
 +      if (!sameList(this.unlockedTypes, unlocked)) this.unlockedTypes = unlocked;
 +      this.updatePlacement(state);
++    },
++    // A loaded layout (preset, example) replaces the blocks: a selection or a link start that is not the same block any
++    // more is dropped.
++    dropStale(blocks) {
++      const same = id => {
++        const old = this.blockById.get(id);
++        const now = blocks.find(block => block.id === id);
++        return Boolean(old && now) && old.type === now.type;
++      };
++      if (this.selectedId !== null && !blocks.some(block => block.id === this.selectedId)) this.selectedId = null;
++      else if (this.blockById.has(this.selectedId) && !same(this.selectedId)) this.selectedId = null;
++      if (this.linkSource !== null && !same(this.linkSource)) this.linkSource = null;
 +    },
 +    // Placement view: rebuilt only when the placement key changes (the evaluator itself runs only then).
 +    updatePlacement(state) {
@@ -18521,6 +18546,9 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +      if (now.key !== this.pkey) {
 +        this.pkey = now.key;
 +        this.pv = placementView(now);
++        // Links that carry a signal (within reach and the output cap, between working blocks); the others are drawn faint.
++        const { outputs } = planCircuit(state, environment);
++        this.liveLinks = new Set([...outputs].flatMap(([from, targets]) => targets.map(to => `${from}>${to.id}`)));
 +      }
 +      const wild = { unlocked: wildUnlocked(), on: state.wild.on, pending: wildPending() };
 +      if (wild.unlocked !== this.wild.unlocked || wild.on !== this.wild.on || wild.pending !== this.wild.pending) this.wild = wild;
@@ -18542,16 +18570,17 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +      }
 +    },
 +    // 분석 with a block chosen (place mode) or selected (move): the single best empty cell for it, one number, 3 s.
-+    markBestCell() {
++    // The evaluations run in the analysis' time slices; markBestCell then shows the result with the burst.
++    bestCellSteps() {
++      if (!this.pv || this.mode !== "place") return null;
++      if (this.selectedBlock) return movePreviewSteps(this.selectedId);
++      const type = typeById.get(this.chosenType);
++      return type && this.unlocked(type)
++        ? previewForSteps(type.id, Object.fromEntries(type.parameters.map(param => [param.id, param.initial]))) : null;
++    },
++    markBestCell(list) {
 +      this.bestCell = null;
 +      window.clearTimeout(this.bestTimer);
-+      if (!this.pv || this.mode !== "place") return;
-+      const type = typeById.get(this.chosenType);
-+      let list = [];
-+      if (this.selectedBlock) list = movePreview(this.selectedId);
-+      else if (type && this.unlocked(type)) {
-+        list = previewFor(type.id, Object.fromEntries(type.parameters.map(param => [param.id, param.initial])), "E");
-+      }
 +      const best = list.filter(p => !this.blockByCell.has(cellKey(p.column, p.row)))
 +        .reduce((top, p) => (!top || p.delta > top.delta ? p : top), null);
 +      if (!best || !(best.delta > 0)) return;
@@ -18584,11 +18613,18 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +      if (!this.pv || cell.block || this.mode !== "place" || this.selectedBlock) { this.explain = null; return; }
 +      const type = typeById.get(this.chosenType);
 +      if (!type || !this.unlocked(type) || type.wild) { this.explain = null; return; }
-+      const deltas = ruleDeltas(type.id, cell.column, cell.row, {}, facingToCentre(cell.column, cell.row, this.columns));
++      const deltas = ruleDeltas(type.id, cell.column, cell.row);
 +      const parts = Object.entries(deltas).filter(([, v]) => Math.abs(v) >= 0.05).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
 +        .map(([rule, v]) => `${RULE_LABEL[rule] ?? rule} ${v > 0 ? "+" : "−"}${yggNumber(Math.abs(v), 1)}%p`);
 +      this.explain = { cell: `${cell.row + 1}행 ${cell.column + 1}열`, text: parts.join(" · ") || "변화 없음" };
 +    },
++    // On a dense board the facing arrow and the heat dots have no room next to the score: only on their own view (and
++    // the arrow with the rotate tool).
++    showFacing(cell) {
++      return Boolean(cell.block) && this.wild.on && (this.mode === "rotate" || this.overlay === "facing" ||
++        (this.overlay === "all" && this.columns <= 6));
++    },
++    showHeat(cell) { return Boolean(cell.pb?.heat) && (this.overlay === "heat" || (this.overlay === "all" && this.columns <= 6)); },
 +    statusIcons(cell) { return cell.pb && this.overlay !== "off" ? cell.pb.icons : []; },
 +    scoreText(cell) {
 +      if (!cell.pb || this.overlay === "off") return "";
@@ -18658,19 +18694,28 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +    // ---- hint glitch (10.1): bounded one-move search in chunks, then a 3 s burst ----
 +    runHint(kind) {
 +      if (this.hintJob || this.burst) return;
-+      if (kind === "analyse") this.markBestCell();
 +      const job = startHint(kind);
 +      if (!job) return;
++      // The best cell belongs to the block chosen or selected now: a change of it before the end drops the mark.
++      const cells = kind === "analyse" ? this.bestCellSteps() : null;
++      const subject = `${this.mode}|${this.chosenType}|${this.selectedId}`;
++      const board = this.circuit;
++      let marks = null;
 +      this.searching = true;
 +      const step = () => {
++        const until = performance.now() + HINT_CHUNK_MS;
 +        let next;
-+        for (let i = 0; i < HINT_CHUNK; i++) {
-+          next = job.steps.next();
-+          if (next.done) break;
-+        }
++        do {
++          if (cells && !marks) {
++            const cell = cells.next();
++            if (cell.done) marks = cell.value;
++            next = { done: false };
++          } else next = job.steps.next();
++        } while (!next.done && performance.now() < until);
 +        if (!next.done) { this.hintJob = window.setTimeout(step, 0); return; }
 +        this.hintJob = null;
 +        this.searching = false;
++        if (marks && board === this.circuit && subject === `${this.mode}|${this.chosenType}|${this.selectedId}`) this.markBestCell(marks);
 +        this.showBurst(job, next.value);
 +      };
 +      this.hintJob = window.setTimeout(step, 0);
@@ -18685,7 +18730,7 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +        const block = this.blockById.get(result.worst.id);
 +        this.feedback = `분석: ${block ? typeById.get(block.type)?.name : "블록"} · ${FACTOR_LABEL[result.worst.rule] ?? "규칙"}`;
 +      } else if (result.best.gain > 0) {
-+        this.feedback = `분석: ${typeById.get(result.best.type)?.name ?? "블록"}을 옮기면 +${yggPercent(result.best.gain, 1)}`;
++        this.feedback = `분석: ${withObject(typeById.get(result.best.type)?.name ?? "블록")} 옮기면 +${yggPercent(result.best.gain, 1)}`;
 +      } else this.feedback = "분석: 더 좋은 한 칸 이동이 없습니다.";
 +      if (fragment) {
 +        this.feedback += ` · 조각: ${fragment.cells.map(c => `${typeById.get(c.type)?.name}(${c.dx},${c.dy})`).join(" · ")}`;
@@ -18825,7 +18870,7 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +      if (type.wild) {
 +        if (this.wildCount >= WILD_BLOCK_SLOTS) { this.feedback = `광폭 블록은 최대 ${yggInt(WILD_BLOCK_SLOTS)}개입니다.`; return; }
 +        if (this.circuit.blocks.filter(block => block.type === type.id).length >= type.cap) {
-+          this.feedback = `${type.name}은 최대 ${yggInt(type.cap)}개입니다.`;
++          this.feedback = `${type.name}: 최대 ${yggInt(type.cap)}개입니다.`;
 +          return;
 +        }
 +      } else if (this.normalCount >= this.limit) { this.feedback = `블록을 최대 ${yggInt(this.limit)}개까지 놓을 수 있습니다.`; return; }
@@ -18846,7 +18891,9 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +      this.commit({ ...this.circuit, blocks: this.circuit.blocks.map(item => item.id === block.id ?
 +        { ...item, column: cell.column, row: cell.row } : item) });
 +      this.selectedId = block.id;
-+      this.feedback = "블록을 옮겼습니다.";
++      const cut = this.circuit.links.some(link => (link.from === block.id || link.to === block.id) &&
++        !this.liveLinks.has(`${link.from}>${link.to}`));
++      this.feedback = cut ? "블록을 옮겼습니다. 흐린 연결은 거리가 멀어 신호가 가지 않습니다." : "블록을 옮겼습니다.";
 +    },
 +    connect(block) {
 +      const type = typeById.get(block.type);
@@ -19006,7 +19053,8 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +        <polyline v-for="chain in overlayChains" :key="'chain' + chain.key" class="yc-chain" :points="chain.points" />
 +        <line v-for="pair in overlayPairs" :key="pair.key" class="yc-pair" :data-kind="pair.kind"
 +              :x1="pair.x1" :y1="pair.y1" :x2="pair.x2" :y2="pair.y2" />
-+        <path v-for="path in paths" :key="path.from + '-' + path.to" :d="path.d" marker-end="url(#yc-arrow)" />
++        <path v-for="path in paths" :key="path.from + '-' + path.to" :d="path.d" :data-off="path.off ? 'true' : null"
++              marker-end="url(#yc-arrow)" />
 +      </svg>
 +      <button v-for="cell in grid" :key="cell.id" type="button" class="yc-cell"
 +              :aria-label="cellAria(cell)" :aria-pressed="cell.block ? String(selectedId === cell.block.id) : null"
@@ -19026,7 +19074,7 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +              @pointerenter="explainCell(cell)" @focus="explainCell(cell)">
 +        <span v-if="!cell.block && previewText(cell)" class="yc-pv"
 +              :data-sign="previewPercent(cell) > 0 ? 'up' : 'down'" aria-hidden="true">{{ previewText(cell) }}</span>
-+        <span v-if="cell.block" class="yc-chip">
++        <span v-if="cell.block" class="yc-chip" :data-short="columns > 7 && cellValue(cell) ? 'true' : null">
 +          <b :data-text="cellFx(cell) === 'glitch' ? displayName(cell) : null">{{ displayName(cell) }}</b>
 +          <small v-if="!unlocked(cell.type)">잠김</small>
 +          <small v-else-if="cellValue(cell)">{{ cellValue(cell) }}</small>
@@ -19035,16 +19083,14 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +        <span class="yc-row" data-row="top" aria-hidden="true">
 +          <span v-if="scoreText(cell)" class="yc-score">{{ scoreText(cell) }}</span>
 +          <span v-if="cell.resonance && layer('zones')" class="yc-res">◆</span>
++          <span v-if="showFacing(cell)" class="yc-facing">{{ arrow(cell) }}</span>
++          <span v-if="showHeat(cell)" class="yc-heat" :data-h="cell.pb.heat">{{ "•".repeat(Math.min(3, cell.pb.heat)) }}</span>
 +          <span v-if="statusIcons(cell).length" class="yc-icons">
 +            <i v-for="icon in statusIcons(cell).slice(0, iconCap)" :key="icon.id" :title="icon.label">{{ icon.glyph }}</i>
 +          </span>
 +        </span>
-+        <span v-if="!isHintTarget(cell)" class="yc-row" data-row="bottom" aria-hidden="true">
-+          <span v-if="cell.block && wild.on && layer('facing')" class="yc-facing">{{ arrow(cell) }}</span>
-+          <span v-if="cell.mixed && layer('breath')" class="yc-mixed">◇</span>
-+          <span v-if="cell.pb && cell.pb.heat && layer('heat')" class="yc-heat" :data-h="cell.pb.heat">
-+            {{ "•".repeat(Math.min(3, cell.pb.heat)) }}
-+          </span>
++        <span v-if="cell.mixed && layer('breath') && !isHintTarget(cell)" class="yc-row" data-row="bottom" aria-hidden="true">
++          <span class="yc-mixed">◇</span>
 +        </span>
 +        <span v-if="isHintTarget(cell) && !cell.preview" class="yc-hint-type" aria-hidden="true">{{ typeName(burst.result.best.type) }}</span>
 +      </button>
@@ -19068,7 +19114,7 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +        <p>{{ text(activeType.detail) }}</p>
 +        <small v-if="!unlocked(activeType)">잠김 · {{ unlockLabel(activeType) }}{{ activeType.wild ? "" : " 연구" }}</small>
 +        <small v-else-if="activeRangeLabel">효과 범위 · {{ text(rangeText(activeType)) }}</small>
-+        <small class="yc-explain">{{ explain ? `${explain.cell} · ${explain.text}` : "" }}</small>
++        <small class="yc-explain">{{ explainText }}</small>
 +      </div>
 +      <div v-if="selectedBlock && unlocked(activeType) && activeType.parameters.length" class="yc-fields">
 +        <label v-for="parameter in activeType.parameters" :key="parameter.id">
@@ -19211,8 +19257,9 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +  70% { transform:translateX(-3px); clip-path:inset(70% 0 0 0); } 90% { transform:translateX(2px); clip-path:inset(0 0 66% 0); }
 +  100% { opacity:0; } }
 +@keyframes yc-pulse { 50% { box-shadow:0 0 0 2px #f0a35e; } }
++.yc-board { --mark:clamp(7px,1.9vw,10px); }
 +.yc-row { position:absolute; left:2px; right:2px; z-index:4; display:flex; justify-content:space-between; align-items:center;
-+  gap:1px; pointer-events:none; line-height:1; font-size:clamp(7px,1.9vw,10px); font-variant-numeric:tabular-nums; }
++  gap:1px; pointer-events:none; line-height:1; font-size:var(--mark); font-variant-numeric:tabular-nums; }
 +.yc-row[data-row="top"] { top:2px; }
 +.yc-row[data-row="bottom"] { bottom:2px; }
 +.yc-row > * { flex:0 0 auto; }
@@ -19226,7 +19273,7 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +.yc-pv[data-sign="up"] { color:#7fd1a8; }
 +.yc-pv[data-sign="down"] { color:#ef8f8f; }
 +.yc-hint-type { position:absolute; z-index:4; pointer-events:none; line-height:1; font-size:clamp(7px,1.9vw,10px); }
-+.yc-score { width:4ch; color:#c9f3dd; text-align:left; }
++.yc-score { width:3.4ch; color:#c9f3dd; text-align:left; }
 +.yc-icons { display:flex; gap:1px; color:#e58a8a; }
 +.yc-icons i { display:inline-block; width:1.1em; text-align:center; font-style:normal; }
 +.yc-heat { color:#f0a35e; letter-spacing:-1px; }
@@ -19244,7 +19291,7 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +.yc-pair[data-kind="banned"] { stroke:#e58a8a; }
 +/* Overlay chips: one 32 px row, scrolls sideways, never wraps. */
 +.yc-overlays { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:6px; height:32px; }
-+.yc-overlay-chips { display:flex; align-items:center; gap:4px; min-width:0; height:32px; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; }
++.yc-overlay-chips { display:flex; align-items:center; gap:4px; min-width:0; height:32px; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; }
 +.yc-overlay-chip { flex:0 0 auto; min-height:26px; padding:2px 8px; border:1px solid var(--ygg-edge); border-radius:13px;
 +  background:var(--ygg-surface); color:var(--ygg-muted); font:600 11px/1 system-ui,sans-serif; white-space:nowrap; }
 +.yc-overlay-chip[aria-pressed="true"] { color:#c8edf5; border-color:#71aabd; }
@@ -19264,6 +19311,7 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +  border-radius:4px; background:#1c1c22; overflow:hidden; }
 +.yc-lines { position:absolute; inset:0; width:100%; height:100%; z-index:2; pointer-events:none; }
 +.yc-lines > path { stroke:#9ab7c2; stroke-width:3.6px; fill:none; }
++.yc-lines > path[data-off="true"] { opacity:0.35; stroke-dasharray:10 8; }
 +.yc-cell { position:relative; display:grid; place-items:center; min-width:0; min-height:0;
 +  padding:2px; border:0; border-radius:0; box-shadow:inset -1px -1px #36343e; background:transparent; color:#e9e6ee; }
 +.yc-cell[data-family] { touch-action:none; cursor:grab; }
@@ -19271,9 +19319,11 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +.yc-cell[data-target="true"] { background:#3b4557; box-shadow:inset 0 0 0 2px #a3c9db; }
 +.yc-chip,.yc-option { border:1.5px solid var(--block-edge,#6b6771); border-radius:3px;
 +  background:#121215; color:var(--block-ink,#e7e4eb); }
-+.yc-chip { position:relative; z-index:3; display:grid; place-content:center; gap:2px; padding:3px 2px;
-+  width:100%; height:81%; overflow:hidden; text-align:center; font-size:clamp(9px,2.58vw,13px); line-height:1.12; }
++/* The chip starts under the mark strip, so a score, arrow or icon never lies on the name. */
++.yc-chip { position:relative; z-index:3; display:grid; place-content:center; gap:1px; padding:1px 2px; align-self:end;
++  width:100%; height:calc(100% - var(--mark) - 1px); overflow:hidden; text-align:center; font-size:clamp(9px,2.58vw,13px); line-height:1.12; }
 +.yc-chip b { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; word-break:keep-all; }
++.yc-chip[data-short="true"] b { -webkit-line-clamp:1; word-break:break-all; }
 +.yc-chip small { color:inherit; font-size:0.85em; }
 +.yc-cell[aria-pressed="true"] .yc-chip,.yc-cell[data-link-source="true"] .yc-chip { box-shadow:0 0 0 2px #c7e5ef; }
 +.yc-cell[data-locked="true"] .yc-chip,.yc-option[data-locked="true"] { background:#4a494e; color:#fff0f3; }
@@ -19308,16 +19358,23 @@ index 0000000000000000000000000000000000000000..5f63d86d43d469d501cccaf7a75caa62
 +.yc-option[data-locked="true"] { touch-action:pan-y; }
 +.yc-option[aria-pressed="true"] { box-shadow:inset 0 0 0 1px #c7e5ef; }
 +.yc-cell:focus-visible,.yc-option:focus-visible,.yc-category-title:focus-visible { outline:2px solid #e1edf3; outline-offset:-2px; }
++/* Touch: a swipe on the block list scrolls the page (tap a block, then a cell); a sideways drag still picks it up. */
++@media (pointer:coarse) { .yc-option { touch-action:pan-y; } }
 +@media (max-width:760px) {
++  .ygg-circuit .ygg-control,.yc-overlay-chip,.yc-category-title { min-height:40px; }
++  .yc-subhead { min-height:40px; }
++  .yc-overlays,.yc-overlay-chips { height:40px; }
++  .yc-overlay-chip { min-width:40px; border-radius:20px; }
++  .yc-fields :is(select,input),.yc-palette-head input { min-height:40px; }
 +  .yc-fields :is(select,input),.yc-palette-head input { font-size:16px; }
 +}
 +</style>
 diff --git a/src/components/own-game/YggdrasilCircuitGuide.vue b/src/components/own-game/YggdrasilCircuitGuide.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..8ea1f833c2000501d67ee04d5ed0aaabebc6a8e5
+index 0000000000000000000000000000000000000000..0c606540267c23a45af0fcfb3f6edfbfa62573d0
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilCircuitGuide.vue
-@@ -0,0 +1,601 @@
+@@ -0,0 +1,602 @@
 +<script>
 +// Root circuit guide: the "?" (first-visit intro, replayable) and "설명" (rules panel) buttons, block tooltips for
 +// the palette, and the starter layouts. Every text and the example data live in own-game/ygg/circuit-guide.mjs.
@@ -19828,6 +19885,7 @@ index 0000000000000000000000000000000000000000..8ea1f833c2000501d67ee04d5ed0aaab
 +.ycg-buttons { display:inline-flex; gap:4px; flex:0 0 auto; align-self:center; margin-right:auto; }
 +.ycg-buttons .ygg-control { min-height:28px; padding:2px 8px; }
 +.ycg-help { width:28px; padding:0 !important; }
++@media (max-width:760px) { .ycg-buttons .ygg-control { min-height:40px; } .ycg-help { width:40px; } }
 +dialog { color:#ece6ed; }
 +.ycg h3,.ycg h4,.ycg p,.ycg ul,.ycg dl,.ycg figure { margin:0; }
 +
@@ -20678,10 +20736,10 @@ index 0000000000000000000000000000000000000000..2acee724340fa8589e95044604fd7f90
 +</style>
 diff --git a/src/components/own-game/YggdrasilPlacement.vue b/src/components/own-game/YggdrasilPlacement.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..a32fdf16d257b324f32915b32d2090f506d9af19
+index 0000000000000000000000000000000000000000..a76ad89a81ea5b52843e965252e0bf17eb81b456
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilPlacement.vue
-@@ -0,0 +1,221 @@
+@@ -0,0 +1,225 @@
 +<script>
 +// Root circuit placement: presets (3 slots, export / import), the effects summary and the discovery list
 +// (circuit-placement-design.md 7.3-7.5). The board overlays live in YggdrasilCircuit.vue.
@@ -20775,7 +20833,7 @@ index 0000000000000000000000000000000000000000..a32fdf16d257b324f32915b32d2090f5
 +    load() {
 +      const result = loadPreset(this.slot);
 +      if (!result) { this.note = "빈 칸입니다."; return; }
-+      this.note = result.off ? `블록 ${result.off}개가 꺼져 있습니다(상한·잠김).` : `${this.slotLabel(this.slot)}을 불러왔습니다.`;
++      this.note = result.off ? `블록 ${result.off}개가 꺼져 있습니다(상한·잠김).` : `${this.slotLabel(this.slot)} 불러오기 완료`;
 +      this.$emit("changed");
 +    },
 +    rename(event) {
@@ -20865,7 +20923,7 @@ index 0000000000000000000000000000000000000000..a32fdf16d257b324f32915b32d2090f5
 +.yp { display:grid; gap:5px; min-width:0; }
 +.yp-presets,.yp-actions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
 +.yp-actions { grid-template-columns:repeat(4,minmax(0,1fr)); }
-+.yp-slot { display:flex; justify-content:center; gap:4px; overflow:hidden; white-space:nowrap; }
++.yp-slot { display:flex; justify-content:center; align-items:center; gap:4px; overflow:hidden; white-space:nowrap; }
 +.yp-slot span { overflow:hidden; text-overflow:ellipsis; }
 +.yp-slot small { color:#f0a35e; font-size:10px; }
 +.yp-slot[aria-pressed="true"] { border-color:#71aabd; color:#c8edf5; }
@@ -20901,14 +20959,18 @@ index 0000000000000000000000000000000000000000..a32fdf16d257b324f32915b32d2090f5
 +.yp-codex li { font-size:11px; color:var(--ygg-muted); overflow-wrap:anywhere; }
 +.yp-codex li[data-found="true"] { color:#7fd1a8; }
 +.yp-codex li[data-clued="true"] { color:#f2d3ac; }
-+@media (max-width:760px) { .yp-transfer input { font-size:16px; } }
++@media (max-width:760px) {
++  .yp-transfer input { font-size:16px; min-height:40px; }
++  .yp .ygg-control { min-height:40px; }
++  .yp-codex summary { min-height:40px; align-content:center; }
++}
 +</style>
 diff --git a/src/components/own-game/YggdrasilResearch.vue b/src/components/own-game/YggdrasilResearch.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..7df757dff1ae7fdac378c1ded8da738b2b59ba3c
+index 0000000000000000000000000000000000000000..827bb38e1c0c46dab8aaa5ade1e15af8ef59aeaa
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilResearch.vue
-@@ -0,0 +1,339 @@
+@@ -0,0 +1,341 @@
 +<script>
 +import { YGGDRASIL_CIRCUIT, YGGDRASIL_LEAF, YGGDRASIL_RESEARCH } from "@/own-game/ygg/data.mjs";
 +import { AT_PANEL, atPrice, availableAt, buyAt, buyNode, canBuyAt, isAtResourceOpen, isResearchOpen, requestRespec }
@@ -21158,8 +21220,8 @@ index 0000000000000000000000000000000000000000..7df757dff1ae7fdac378c1ded8da738b
 +          <path v-for="edge in edges" :key="edge.id" :d="edge.path" :data-state="edge.state" />
 +        </svg>
 +        <div v-for="branch in branches" :key="'fork-' + branch.fork" class="yr-fork"
-+             :data-chosen="branch.chosen" :style="{ left: branch.x + 'px', top: (branch.y - 36) + 'px' }">
-+          갈림길 {{ int(branch.fork) }} · 하나 선택
++             :data-chosen="branch.chosen" :style="{ left: (branch.x + 11.5) + 'px', top: (branch.y - 36) + 'px' }">
++          갈림길 {{ int(branch.fork) }} · 택 1
 +        </div>
 +        <button v-for="entry in visibleNodes" :key="entry.id" type="button" class="yr-node"
 +                :data-node="entry.id" :data-state="entry.state" :data-fork="entry.fork || null"
@@ -21220,7 +21282,8 @@ index 0000000000000000000000000000000000000000..7df757dff1ae7fdac378c1ded8da738b
 +.yr-lines path { fill:none; stroke:#585760; stroke-width:2.4px; stroke-linecap:square; }
 +.yr-lines path[data-state="owned"] { stroke:#a78fc5; }
 +.yr-lines path[data-state="ready"] { stroke:#aaa0ba; }
-+.yr-fork { position:absolute; transform:translate(-50%,-50%); color:#d1c8db; background:#1d1c21;
++/* Between the code numbers of the middle and the right choice (100px free, hence the short text and the offset). */
++.yr-fork { position:absolute; white-space:nowrap; transform:translate(-50%,-50%); color:#d1c8db; background:#1d1c21;
 +  text-align:center; font-size:12px; font-weight:700; padding:1px 5px; pointer-events:none; }
 +.yr-fork[data-chosen="true"] { color:#bda2e2; }
 +.yr-node { position:absolute; width:101px; height:50px; min-height:0; transform:translate(-50%,-50%); display:grid;
@@ -21247,6 +21310,7 @@ index 0000000000000000000000000000000000000000..7df757dff1ae7fdac378c1ded8da738b
 +.yr-at-code { color:var(--ygg-ink); font-weight:700; font-size:12px; }
 +.yr-at-price { min-width:0; color:var(--ygg-muted); font-size:12px; white-space:nowrap; }
 +.yr-at-row[data-open="false"] .yr-at-code { color:#8f8a92; }
++@media (max-width:760px) { .ygg-research .ygg-control,.yr-tools input { min-height:40px; } }
 +</style>
 diff --git a/src/components/own-game/YggdrasilReview.vue b/src/components/own-game/YggdrasilReview.vue
 new file mode 100644
@@ -45849,10 +45913,10 @@ index 0000000000000000000000000000000000000000..04bbd2812c3cb2b5d8831144f21cd3ab
 +export const YGG_ACHIEVEMENT_ROWS = Object.freeze([YGG_ACHIEVEMENTS.slice(0, 8), YGG_ACHIEVEMENTS.slice(8, 16), YGG_ACHIEVEMENTS.slice(16)]);
 diff --git a/src/own-game/ygg/actions.mjs b/src/own-game/ygg/actions.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..070c91ae2d5e9318780b681a9ccf2d07207aebcb
+index 0000000000000000000000000000000000000000..769760b535ebeeb69620bc490d265a9003b93193
 --- /dev/null
 +++ b/src/own-game/ygg/actions.mjs
-@@ -0,0 +1,174 @@
+@@ -0,0 +1,184 @@
 +// Adapter between the root circuit / research and the rest of the game.
 +// Engine actions call the engine's public objects (Pelle, PelleRifts, GalaxyGeneratorUpgrades, Currency) the same
 +// way the engine's own buttons do. CORE actions go through `core`: CORE registers its functions with
@@ -45968,6 +46032,14 @@ index 0000000000000000000000000000000000000000..070c91ae2d5e9318780b681a9ccf2d07
 +  return Number(engine().player?.celestials?.pelle?.galaxyGenerator?.phase ?? 0) || 0;
 +}
 +
++// Keeps the "turned on first" order true for rifts the player or the engine (a full rift) turned on or off.
++export function syncRiftOrder(order) {
++  const { PelleRifts } = engine();
++  if (!PelleRifts) return;
++  for (let i = order.length - 1; i >= 0; i--) if (!PelleRifts[order[i]]?.isActive) order.splice(i, 1);
++  for (const rift of PelleRifts.all) if (rift.isActive && !order.includes(rift.config.key)) order.push(rift.config.key);
++}
++
 +// ---- Engine actions (each mirrors the engine's own button) ----
 +export const engineActions = {
 +  armageddon() {
@@ -45991,10 +46063,12 @@ index 0000000000000000000000000000000000000000..070c91ae2d5e9318780b681a9ccf2d07
 +    return rift.isActive === on;
 +  },
 +  // Switch: turn off the rift turned on first (circuit order first, then engine order) and turn the chosen one on.
++  // Nothing changes when the chosen rift cannot be turned on (its strike is missing or it is full).
 +  switchRift(label, order = []) {
-+    const { PelleRifts } = engine();
-+    if (!PelleRifts) return false;
++    const { PelleRifts, Pelle } = engine();
 +    const target = RIFT_BY_LABEL[label];
++    const chosen = PelleRifts?.[target];
++    if (!chosen || !Pelle?.isDoomed || !chosen.canBeApplied || chosen.isMaxed || Pelle.hasGalaxyGenerator) return false;
 +    const active = PelleRifts.all.filter(r => r.isActive).map(r => r.config.key);
 +    if (active.includes(target)) return false;
 +    const oldest = order.find(key => active.includes(key)) ?? active[0];
@@ -47009,12 +47083,14 @@ index 0000000000000000000000000000000000000000..a6af3352ac04d9f6a229c4e4a0ca7b88
 +}
 diff --git a/src/own-game/ygg/circuit-session.mjs b/src/own-game/ygg/circuit-session.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..4c8d12777db819f35573c2bbdf9103ada7be02bf
+index 0000000000000000000000000000000000000000..2e533c1423c7e5e172e672bfab08806d054fd867
 --- /dev/null
 +++ b/src/own-game/ygg/circuit-session.mjs
-@@ -0,0 +1,22 @@
+@@ -0,0 +1,38 @@
 +// Per-app-session circuit values (never saved): offline accounting, the "app opened" step, record pulses.
-+// markCircuitLoad runs from the load migration, before the engine simulates the offline time.
++// markCircuitLoad runs from the load migration, before the engine simulates the offline time. An absence without a load
++// (the app was in the background and the engine simulates the gap, hibernation catch-up) is opened by beginAbsence and
++// closed by endAbsence (circuit-tick.mjs), so every absence has its own step and reset budget and its "app opened" step.
 +export const circuitSession = {
 +  accumulator: 0,
 +  offlineSteps: 0,
@@ -47024,7 +47100,12 @@ index 0000000000000000000000000000000000000000..4c8d12777db819f35573c2bbdf9103ad
 +  lastOfflineSeconds: 0,
 +  reopenPending: false,
 +  reopenUntil: -1,
++  personalBestFrom: {},
 +  personalBestUntil: {},
++  // Mode of the last tick (true = offline simulation); undefined until the first tick after a load.
++  lastMode: undefined,
++  // True while an absence without a load is simulated.
++  resumed: false,
 +  loads: 0,
 +};
 +
@@ -47032,21 +47113,30 @@ index 0000000000000000000000000000000000000000..4c8d12777db819f35573c2bbdf9103ad
 +  Object.assign(circuitSession, {
 +    accumulator: 0, offlineSteps: 0, offlineSeconds: 0, offlineResets: 0,
 +    lastOfflineSeconds: Math.max(0, Number(offlineMs) || 0) / 1000,
-+    reopenPending: true, reopenUntil: -1, personalBestUntil: {}, loads: circuitSession.loads + 1,
++    reopenPending: true, reopenUntil: -1, personalBestFrom: {}, personalBestUntil: {}, lastMode: undefined,
++    resumed: false, loads: circuitSession.loads + 1,
 +  });
++}
++
++export function beginAbsence() {
++  Object.assign(circuitSession, { offlineSteps: 0, offlineSeconds: 0, offlineResets: 0, resumed: true });
++}
++export function endAbsence() {
++  if (!circuitSession.resumed) return;
++  Object.assign(circuitSession, { resumed: false, lastOfflineSeconds: circuitSession.offlineSeconds, reopenPending: true });
 +}
 diff --git a/src/own-game/ygg/circuit-tick.mjs b/src/own-game/ygg/circuit-tick.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..c266bd00053cadad702db062cb23ca9c60bafb29
+index 0000000000000000000000000000000000000000..8bf7153b471c014325aff173c77aacd1e2dfc6a6
 --- /dev/null
 +++ b/src/own-game/ygg/circuit-tick.mjs
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,110 @@
 +// Connects the circuit evaluator to the game: the environment it reads and acts through, and the game tick.
 +// gameLoop calls tickYggCircuit(realDiff, simulated) once per tick; `simulated` is true while the engine
 +// simulates offline time (simulateTime passes its own diff), so the offline rules apply.
-+import { core, engineActions, generatorStage, panelOf, readResource, riftPercent } from "./actions.mjs";
-+import { advanceCircuit, createRuntime, OFFLINE_RESETS_PER_HOUR, SUBSTEPS } from "./circuit.mjs";
-+import { circuitSession as session } from "./circuit-session.mjs";
++import { core, engineActions, generatorStage, panelOf, readResource, riftPercent, syncRiftOrder } from "./actions.mjs";
++import { advanceCircuit, createRuntime, HELD, OFFLINE_RESETS_PER_HOUR, SUBSTEPS } from "./circuit.mjs";
++import { beginAbsence, circuitSession as session, endAbsence } from "./circuit-session.mjs";
 +import { YGGDRASIL_CIRCUIT } from "./data.mjs";
 +import { isBlockUnlocked, isCircuitOpen, ownsResearch, requestRespec } from "./research.mjs";
 +import { layoutChanged, noteFired, placementTick, wildBlockUnlocked, wildRuleOpen } from "./placement.mjs";
@@ -47061,14 +47151,17 @@ index 0000000000000000000000000000000000000000..c266bd00053cadad702db062cb23ca9c
 +  switch (type) {
 +    case "armageddon": return engineActions.armageddon();
 +    case "ygg-reset": {
++      if (!core.canYggReset()) return false;
++      // Over the offline limit (resets per hour) the block holds its pulse and tries again (HELD): a lost pulse would
++      // leave a level input true for the rest of the absence, and the circuit would never reset again.
 +      if (environment.offline) {
 +        const hours = Math.max(1, Math.ceil(session.offlineSeconds / 3600));
-+        if (session.offlineResets >= OFFLINE_RESETS_PER_HOUR * hours) return false;
++        if (session.offlineResets >= OFFLINE_RESETS_PER_HOUR * hours) return HELD;
 +      }
-+      if (!core.canYggReset()) return false;
 +      const done = core.yggReset({ byCircuit: true, blocks: options.blocks }) !== false;
-+      if (done && environment.offline) session.offlineResets++;
-+      return done;
++      if (!done) return environment.offline ? HELD : false;
++      if (environment.offline) session.offlineResets++;
++      return true;
 +    }
 +    case "fill-rift": return engineActions.setRift(options.rift, options.on, circuit.riftOrder);
 +    case "switch-rift": return engineActions.switchRift(options.rift, circuit.riftOrder);
@@ -47095,7 +47188,8 @@ index 0000000000000000000000000000000000000000..c266bd00053cadad702db062cb23ca9c
 +  trialRunning: kind => core.trialRunning(TRIAL_KIND[kind] ?? "both") === true,
 +  reopen: () => runtime.substep < session.reopenUntil,
 +  offlineSeconds: () => session.lastOfflineSeconds,
-+  personalBest: label => runtime.substep < (session.personalBestUntil[label] ?? -1),
++  personalBest: label => runtime.substep >= (session.personalBestFrom[label] ?? 0) &&
++    runtime.substep < (session.personalBestUntil[label] ?? -1),
 +  panelOf,
 +  isUnlocked: isBlockUnlocked,
 +  owns: ownsResearch,
@@ -47110,10 +47204,14 @@ index 0000000000000000000000000000000000000000..c266bd00053cadad702db062cb23ca9c
 +};
 +
 +// CORE calls this when a loop ends with a new record: kind = loopTime | yg | antimatter. The matching
-+// personal-best blocks are true for the next step.
++// personal-best blocks are true for the next step. A reset by the circuit itself comes in the middle of a substep, when
++// the blocks before the reset block were already evaluated: the step then starts with the next substep, so every
++// block sees it wherever it stands.
 +export function circuitPersonalBest(kind) {
 +  const label = RECORD_LABEL[kind] ?? kind;
-+  session.personalBestUntil[label] = runtime.substep + SUBSTEPS;
++  const from = runtime.substep + (runtime.running ? 1 : 0);
++  session.personalBestFrom[label] = from;
++  session.personalBestUntil[label] = from + SUBSTEPS;
 +}
 +
 +export function tickYggCircuit(realDiffMs, simulated) {
@@ -47123,25 +47221,32 @@ index 0000000000000000000000000000000000000000..c266bd00053cadad702db062cb23ca9c
 +  if (runtime.loads !== session.loads) {
 +    Object.assign(runtime, createRuntime(), { loads: session.loads });
 +  }
++  // The online accumulator restarts after an offline stretch and the reverse (different step lengths).
++  if (session.lastMode !== environment.offline) {
++    session.accumulator = 0;
++    // Back from the background without a load: a new absence, and the app counts as opened again after it.
++    if (environment.offline && session.lastMode === false) {
++      beginAbsence();
++      circuit.paused = 0;
++    }
++    if (!environment.offline) endAbsence();
++    session.lastMode = environment.offline;
++  }
 +  if (!environment.offline && session.reopenPending) {
 +    session.reopenPending = false;
 +    session.reopenUntil = runtime.substep + SUBSTEPS;
 +  }
-+  // The online accumulator restarts after an offline stretch and the reverse (different step lengths).
-+  if (session.lastMode !== environment.offline) {
-+    session.accumulator = 0;
-+    session.lastMode = environment.offline;
-+  }
++  syncRiftOrder(circuit.riftOrder);
 +  const steps = advanceCircuit(circuit, environment, runtime, session, realDiffMs / 1000);
 +  placementTick();
 +  return steps;
 +}
 diff --git a/src/own-game/ygg/circuit.mjs b/src/own-game/ygg/circuit.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..4f12d642a2d7a5cb6ecec4e07bb616c0f815542b
+index 0000000000000000000000000000000000000000..927217aa8f229ad67eda73885e2cb95d02fe95ea
 --- /dev/null
 +++ b/src/own-game/ygg/circuit.mjs
-@@ -0,0 +1,451 @@
+@@ -0,0 +1,469 @@
 +// Root circuit runtime: a deterministic, bounded evaluator for the 43 blocks (design section 13).
 +// AD pattern: the automator runs one command per fixed interval (automator-backend.js:453, :741-743).
 +//
@@ -47185,6 +47290,8 @@ index 0000000000000000000000000000000000000000..4f12d642a2d7a5cb6ecec4e07bb616c0
 +const isBoost = type => familyOf(type) === "boost";
 +const isPulseSource = type => familyOf(type) === "flow";
 +const hasOutput = type => !WILD_BLOCK_IDS.has(type) && !isBoost(type) && familyOf(type) !== "action" && !NO_OUTPUT.has(type);
++// An action that cannot run yet and keeps its pulse for the next evaluation (env.act; the offline reset limit).
++export const HELD = "held";
 +export const ROTATOR_GAP = 10; // seconds of circuit clock between two turns of one rotator
 +const order = (a, b) => a.column - b.column || a.row - b.row || a.id - b.id;
 +const D = value => (value instanceof Decimal ? value : new Decimal(value ?? 0));
@@ -47329,22 +47436,25 @@ index 0000000000000000000000000000000000000000..4f12d642a2d7a5cb6ecec4e07bb616c0
 +// ---- One substep ----
 +// state: transient (not saved) levels and inboxes, rebuilt from memory after a load.
 +export function createRuntime() {
-+  return { levels: new Map(), inbox: new Map(), substep: 0, emitted: new Map() };
++  return { levels: new Map(), inbox: new Map(), substep: 0, emitted: new Map(), running: false };
 +}
 +
 +function readInputs(plan, runtime, block, memory) {
 +  const list = plan.inputs.get(block.id);
 +  const box = runtime.inbox.get(block.id) ?? new Map();
-+  const previous = Array.isArray(memory.last) ? memory.last : [];
++  // Kept per link (sender and output), so adding or removing another input never looks like a change of this one.
++  // Saves from before kept a list in input order.
++  const previous = memory.last ?? {};
++  const byOrder = Array.isArray(previous);
 +  const result = list.map(({ from, index }, i) => {
 +    const pulses = box.get(`${from.id}:${index}`) ?? 0;
 +    const pulse = isPulseSource(from.type);
 +    const level = pulse ? (pulses > 0 ? 1 : 0) : runtime.levels.get(from.id) ?? 0;
 +    const truthy = pulse ? pulses > 0 : truthyLevel(level);
-+    const triggers = pulse ? pulses : (truthy && !previous[i] ? 1 : 0);
-+    return { from, truthy, triggers, value: level, numeric: !pulse && NUMERIC_SOURCES.has(from.type) };
++    const triggers = pulse ? pulses : (truthy && !previous[byOrder ? i : `${from.id}:${index}`] ? 1 : 0);
++    return { from, index, truthy, triggers, value: level, numeric: !pulse && NUMERIC_SOURCES.has(from.type) };
 +  });
-+  memory.last = result.map(input => input.truthy);
++  memory.last = Object.fromEntries(result.map(input => [`${input.from.id}:${input.index}`, input.truthy]));
 +  runtime.inbox.delete(block.id);
 +  return result;
 +}
@@ -47378,8 +47488,15 @@ index 0000000000000000000000000000000000000000..4f12d642a2d7a5cb6ecec4e07bb616c0
 +  const numericInput = inputs.find(input => !isPulseSource(input.from.type));
 +  const run = (fn) => {
 +    let runs = 0;
-+    for (let i = 0; i < Math.min(MAX_RUNS_PER_EVAL, triggerCount(inputs)); i++) {
-+      if (fn()) runs++;
++    const held = memory.held ? 1 : 0;
++    delete memory.held;
++    for (let i = 0; i < Math.min(MAX_RUNS_PER_EVAL, triggerCount(inputs) + held); i++) {
++      const done = fn();
++      if (done === HELD) {
++        memory.held = 1;
++        break;
++      }
++      if (done) runs++;
 +    }
 +    if (runs) {
 +      circuit.runs[block.type] = (circuit.runs[block.type] ?? 0) + runs;
@@ -47508,7 +47625,11 @@ index 0000000000000000000000000000000000000000..4f12d642a2d7a5cb6ecec4e07bb616c0
 +      return level(new Decimal(memory.n));
 +    }
 +    case "record": {
-+      const value = D(env.read(settingOf(block, "resource")));
++      // Another resource chosen: the best of the old one says nothing about it.
++      const resource = settingOf(block, "resource");
++      if (memory.of !== undefined && memory.of !== resource) delete memory.value;
++      memory.of = resource;
++      const value = D(env.read(resource));
 +      const stored = storedValue(memory);
 +      if (stored === null || value.gt(stored)) memory.value = value.toString();
 +      return level(storedValue(memory));
@@ -47543,6 +47664,7 @@ index 0000000000000000000000000000000000000000..4f12d642a2d7a5cb6ecec4e07bb616c0
 +
 +// One substep: blocks due this substep are evaluated in plan order. Offline every block is due.
 +export function substep(plan, runtime, circuit, env, seconds) {
++  runtime.running = true;
 +  for (const block of plan.sequence) {
 +    const period = env.offline ? 1 : plan.boosts.get(block.id).period;
 +    if (runtime.substep % period !== 0) continue;
@@ -47550,6 +47672,7 @@ index 0000000000000000000000000000000000000000..4f12d642a2d7a5cb6ecec4e07bb616c0
 +    evaluateBlock(plan, runtime, circuit, env, block, blockSeconds);
 +    if (circuit.paused > 0) break;
 +  }
++  runtime.running = false;
 +  runtime.substep++;
 +  circuit.clock += seconds;
 +}
@@ -48604,7 +48727,7 @@ index 0000000000000000000000000000000000000000..739c3c9f7bede4499ba4840403763626
 +}
 diff --git a/src/own-game/ygg/data.mjs b/src/own-game/ygg/data.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..20d66c7d494f3d234cac4b43ed67fdc8cb291aa5
+index 0000000000000000000000000000000000000000..55793bfa6c00880f62a3df4fc5fd54ac00f2fda2
 --- /dev/null
 +++ b/src/own-game/ygg/data.mjs
 @@ -0,0 +1,1151 @@
@@ -49074,7 +49197,7 @@ index 0000000000000000000000000000000000000000..20d66c7d494f3d234cac4b43ed67fdc8
 +    ["ember", "키니스 파편 블록", "상하좌우 이웃 블록의 실행 주기를 절반으로 줄입니다.", [], "adjacent",
 +      "이웃 블록은 0.5단계마다 평가됩니다. 같은 종류 증폭은 겹치지 않습니다."],
 +    ["sap", "게르멘 입자 블록", "상하좌우 이웃 흐름 블록의 대기 시간을 절반으로 줄입니다.", [], "adjacent",
-+      "이웃의 대기·주기·기다리기 시간 ×0.5."],
++      "이웃의 대기 시간과 주기 ×0.5."],
 +    ["nutrient", "라딕스 물질 블록", "상하좌우 이웃 블록의 연결 거리를 늘립니다.", [], "adjacent",
 +      "이웃 블록의 최대 연결 거리 3칸 → 5칸."],
 +    ["growth-ring", "라무스 포인트 블록", "상하좌우 이웃 반복 블록의 횟수를 두 배로 합니다.", [], "adjacent",
@@ -51058,10 +51181,10 @@ index 0000000000000000000000000000000000000000..caddd0b7a05ce6e4ceb6945ccde16135
 +}
 diff --git a/src/own-game/ygg/placement-data.mjs b/src/own-game/ygg/placement-data.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..974367b25d503312460ba0d209c420933c0b983c
+index 0000000000000000000000000000000000000000..5f17dd88bd40b87389eaa83b007d33d0cbabb8ed
 --- /dev/null
 +++ b/src/own-game/ygg/placement-data.mjs
-@@ -0,0 +1,1254 @@
+@@ -0,0 +1,1266 @@
 +// Root circuit placement effects: data and one pure evaluator (no Vue, no engine imports). The one copy of the
 +// placement data and evaluator in the game (ported from the design draft circuit-placement-data.mjs, 2026-12-21);
 +// placement.mjs connects it to the game. Design: circuit-placement-design.md. Same style as yggdrasil-data.mjs: compact rows, frozen tables, Korean UI text,
@@ -52177,19 +52300,31 @@ index 0000000000000000000000000000000000000000..974367b25d503312460ba0d209c42093
 +// ---------------------------------------------------------------------------------------------------------------
 +// Preview, hint search, glitch schedule (design 7 and 10)
 +// ---------------------------------------------------------------------------------------------------------------
-+// Per-cell preview: the ratio change if `type` were placed on each empty cell (O(cells) evaluations).
-+export function previewCells(layout, ctx, type, settings = {}, facing = "E") {
++// Per-cell preview: the ratio change if `type` were placed on each empty cell (O(cells) evaluations). The new block
++// counts as just fired, as a placed one does (6); facing is one direction, or a function (column, row) => direction.
++const withFired = (ctx, id) => (ctx.recent === "all" ? ctx : { ...ctx, recent: [...(ctx.recent ?? []), id] });
++// One evaluation per step, for a screen that runs it in slices; previewCells does them all at once.
++export function* previewCellSteps(layout, ctx, type, settings = {}, facing = "E") {
 +  const base = evaluatePlacement(layout, ctx).ratio;
 +  const id = 1 + Math.max(0, ...layout.blocks.map(b => b.id));
 +  const out = [];
 +  const used = new Set(layout.blocks.map(b => `${b.column},${b.row}`));
++  const nextCtx = withFired(ctx, id);
 +  for (let r = 0; r < layout.rows; r++) for (let c = 0; c < layout.columns; c++) {
 +    if (used.has(`${c},${r}`)) continue;
-+    const next = { ...layout, blocks: [...layout.blocks, { id, type, column: c, row: r, settings, facing }] };
-+    out.push({ column: c, row: r, delta: evaluatePlacement(next, ctx).ratio - base });
++    const next = { ...layout, blocks: [...layout.blocks, { id, type, column: c, row: r, settings,
++      facing: typeof facing === "function" ? facing(c, r) : facing }] };
++    out.push({ column: c, row: r, delta: evaluatePlacement(next, nextCtx).ratio - base });
++    yield out.length;
 +  }
 +  return out.sort((a, b) => b.delta - a.delta);
 +}
++export const allSteps = steps => {
++  let next = steps.next();
++  while (!next.done) next = steps.next();
++  return next.value;
++};
++export const previewCells = (...args) => allSteps(previewCellSteps(...args));
 +// Glitch hint (design 10.1): efficiency per occupied cell = the block's points / the best value known for it (its
 +// raw points before penalties, or more if the move search finds a better cell), the wasted points per rule, and the
 +// single best move. Only the HINT_SEARCH_BLOCKS blocks that waste the most are moved (each to every empty cell), so
@@ -52311,23 +52446,31 @@ index 0000000000000000000000000000000000000000..974367b25d503312460ba0d209c42093
 +  overlay: { off: "끔", all: "전체", breath: "숨 칸", pairs: "짝·다툼", shapes: "모양", chain: "사슬", zones: "칸",
 +    firing: "실행", heat: "열", power: "전력", facing: "방향", order: "순서", obstacles: "장애물" },
 +  summary: "배치 효과", ratio: "상한 대비", naive: "보통 배치", wildToggle: "광폭 모드",
-+  wildConfirmOn: "다음 이그드라실 초기화부터 광폭 모드가 켜집니다. 규칙이 더 엄격해지고, 잘 맞춘 배치는 최대 2배까지 효과를 냅니다. 대충 놓은 배치는 보통 모드보다 약해집니다.",
++  wildConfirmOn: "다음 이그드라실 초기화부터 광폭 모드가 켜집니다. 규칙이 더 엄격해지고, 잘 맞춘 배치는 최대 1.5배까지 효과를 냅니다. 대충 놓은 배치는 보통 모드보다 약해집니다.",
 +  wildConfirmOff: "다음 이그드라실 초기화부터 광폭 모드가 꺼집니다.",
 +  wildPendingOn: "다음 초기화부터 켜짐", wildPendingOff: "다음 초기화부터 꺼짐",
 +  analyse: "분석", analyseCooldown: "분석 대기",
 +};
 diff --git a/src/own-game/ygg/placement-state.mjs b/src/own-game/ygg/placement-state.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..1dc7938e2380785e20b0d19f41951f7bc4e26351
+index 0000000000000000000000000000000000000000..c8fb6d9a9780aa41d3de262b1310a4bf94d866be
 --- /dev/null
 +++ b/src/own-game/ygg/placement-state.mjs
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,118 @@
 +// Saved placement fields of the root circuit (circuit-placement-design.md 13.4): firing record, presets, wild mode,
 +// codex, hint timing, the glitch setting and each block's facing. placementDefaults() is spread into the circuit
 +// defaults; cleanPlacement(saved) repairs an old or damaged save (a save without these fields gets the defaults).
 +import { COMBO_LOCKS, PLACEMENT_CLUES, PLACEMENT_PRESETS, PLACEMENT_STAGES, WILD_BLOCKS, WILD_BLOCK_SLOTS } from "./placement-data.mjs";
 +
 +export const FACINGS = ["N", "E", "S", "W"];
++// Facing of a new block: toward the middle of the board.
++export function facingToCentre(column, row, side) {
++  const mid = (side - 1) / 2;
++  const dx = mid - column;
++  const dy = mid - row;
++  if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? "E" : "W";
++  return dy >= 0 ? "S" : "N";
++}
 +export const FIRED_BUCKETS = 60;      // 10-second buckets: runs in the last 10 minutes
 +export const FIRED_BUCKET_SECONDS = 10;
 +export const WILD_BLOCK_IDS = new Set(WILD_BLOCKS.map(block => block.id));
@@ -52434,10 +52577,10 @@ index 0000000000000000000000000000000000000000..1dc7938e2380785e20b0d19f41951f7b
 +}
 diff --git a/src/own-game/ygg/placement.mjs b/src/own-game/ygg/placement.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..54b2aeed4b1f172d594383cacb404b05438e5291
+index 0000000000000000000000000000000000000000..9094bcd1465fa2f721603067b76f272b57d7a4f2
 --- /dev/null
 +++ b/src/own-game/ygg/placement.mjs
-@@ -0,0 +1,568 @@
+@@ -0,0 +1,578 @@
 +// Placement effects of the root circuit in the game (circuit-placement-design.md 6, 13): the "circuit-layout"
 +// effect provider, its context from the game state, the cache (recomputed only when placementKey changes), the
 +// firing record, wild mode (applied at the next Yggdrasil reset), presets, codex, records, hint and glitch timing.
@@ -52449,9 +52592,9 @@ index 0000000000000000000000000000000000000000..54b2aeed4b1f172d594383cacb404b05
 +import {
 +  BLOCK_PLACEMENT, COMBO_LOCKS, GLITCH_HINT, PLACEMENT_CHANNELS, PLACEMENT_CLUES, PLACEMENT_PRESETS, PLACEMENT_RULES, PLACEMENT_STAGES,
 +  RULE_NUMBERS, SOFTCAPS, WILD_BLOCKS, WILD_BLOCK_SLOTS, WILD_UNLOCK, ambientGlitch, boardStress, evaluatePlacement,
-+  hintSearchSteps, openRules, placementKey, previewCells, seeded,
++  allSteps, hintSearchSteps, openRules, placementKey, previewCellSteps, seeded,
 +} from "./placement-data.mjs";
-+import { FIRED_BUCKETS, FIRED_BUCKET_SECONDS, WILD_BLOCK_IDS, cleanLinks, cleanPresetBlocks } from "./placement-state.mjs";
++import { FIRED_BUCKETS, FIRED_BUCKET_SECONDS, WILD_BLOCK_IDS, cleanLinks, cleanPresetBlocks, facingToCentre } from "./placement-state.mjs";
 +import { YGGDRASIL_CIRCUIT, YGGDRASIL_DEVICE, YGGDRASIL_SCALE, YGGDRASIL_SECTIONS } from "./data.mjs";
 +import { isYggUnlocked, registerYggEffect } from "./effects.mjs";
 +import { registerYggResetHook } from "./core.mjs";
@@ -52803,36 +52946,46 @@ index 0000000000000000000000000000000000000000..54b2aeed4b1f172d594383cacb404b05
 +}
 +
 +// ---- preview (7.1), cached by key and block kind ----
++// Both previews build the board the screen itself would make (a new block faces the centre and counts as just fired; a
++// moved block keeps its id, links, facing and firing record), so the shown change is the change the effect makes.
 +let previewCache = { key: "", list: [] };
-+export function previewFor(type, settings = {}, facing = "E") {
++export const previewFor = (type, settings) => allSteps(previewForSteps(type, settings));
++export function* previewForSteps(type, settings = {}) {
 +  const now = placementTick();
 +  if (!now.result) return [];
-+  const key = `${now.key}|${type}|${JSON.stringify(settings)}|${facing}`;
-+  if (previewCache.key !== key) previewCache = { key, list: previewCells(now.layout, now.ctx, type, settings, facing) };
++  const key = `${now.key}|${type}|${JSON.stringify(settings)}`;
++  const facing = (column, row) => facingToCentre(column, row, now.layout.columns);
++  if (previewCache.key !== key) previewCache = { key, list: yield* previewCellSteps(now.layout, now.ctx, type, settings, facing) };
 +  return previewCache.list;
 +}
-+// The ratio change of moving block `id` to every empty cell.
-+export function movePreview(id) {
++// The ratio change of moving block `id` to every empty cell, best first.
++export const movePreview = id => allSteps(movePreviewSteps(id));
++export function* movePreviewSteps(id) {
 +  const now = placementTick();
 +  if (!now.result) return [];
 +  const key = `${now.key}|move${id}`;
 +  if (previewCache.key === key) return previewCache.list;
-+  const block = now.layout.blocks.find(b => b.id === id);
-+  if (!block) return [];
-+  const rest = { ...now.layout, blocks: now.layout.blocks.filter(b => b.id !== id) };
-+  const shift = evaluatePlacement(rest, now.ctx).ratio - now.result.ratio;
-+  previewCache = { key, list: previewCells(rest, now.ctx, block.type, block.settings, block.facing ?? "E")
-+    .filter(cell => cell.column !== block.column || cell.row !== block.row)
-+    .map(cell => ({ ...cell, delta: cell.delta + shift })) };
++  const { blocks, columns, rows } = now.layout;
++  if (!blocks.some(b => b.id === id)) return [];
++  const used = new Set(blocks.map(b => `${b.column},${b.row}`));
++  const list = [];
++  for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
++    if (used.has(`${column},${row}`)) continue;
++    const next = { ...now.layout, blocks: blocks.map(b => (b.id === id ? { ...b, column, row } : b)) };
++    list.push({ column, row, delta: evaluatePlacement(next, now.ctx).ratio - now.result.ratio });
++    yield list.length;
++  }
++  previewCache = { key, list: list.sort((a, b) => b.delta - a.delta) };
 +  return previewCache.list;
 +}
 +// Per-rule change of one placement (7.1 explanation): rule -> change in % of the cap (the ratio change split by
 +// each rule's share of the point change).
-+export function ruleDeltas(type, column, row, settings = {}, facing = "E") {
++export function ruleDeltas(type, column, row, settings = {}, facing = facingToCentre(column, row, limitsNow().columns)) {
 +  const now = placementTick();
 +  if (!now.result) return {};
 +  const id = 1 + Math.max(0, ...now.layout.blocks.map(b => b.id));
-+  const next = evaluatePlacement({ ...now.layout, blocks: [...now.layout.blocks, { id, type, column, row, settings, facing }] }, now.ctx);
++  const next = evaluatePlacement({ ...now.layout, blocks: [...now.layout.blocks, { id, type, column, row, settings, facing }] },
++    { ...now.ctx, recent: [...now.ctx.recent, id] });
 +  const sum = result => {
 +    const out = {};
 +    for (const block of result.perBlock) for (const [rule, v] of Object.entries(block.byRule)) out[rule] = (out[rule] ?? 0) + v;
@@ -53548,7 +53701,7 @@ index 0000000000000000000000000000000000000000..2b5c1ac3e1535ad5f132c1d290a029b3
 +});
 diff --git a/src/own-game/ygg/review-lanes.mjs b/src/own-game/ygg/review-lanes.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..a722c73ff7aca5a169b4e3ebf373f63959879459
+index 0000000000000000000000000000000000000000..dd3e8e83ff0bb59ae76e971feb0df244e090e2d3
 --- /dev/null
 +++ b/src/own-game/ygg/review-lanes.mjs
 @@ -0,0 +1,150 @@
@@ -53676,7 +53829,7 @@ index 0000000000000000000000000000000000000000..a722c73ff7aca5a169b4e3ebf373f639
 +  c.links = COMPLETE_LINKS.map(([from, to]) => ({ from, to }));
 +  c.memory = {};
 +  c.fired = {};
-+  c.wild = { ...c.wild, on: true, pending: false, loops: 40, best: { normal: 1, wild: 1.39 },
++  c.wild = { ...c.wild, on: true, pending: true, loops: 40, best: { normal: 1, wild: 1.39 },
 +    locks: COMBO_LOCKS.map(lock => lock.id) };
 +  c.codex = { pairs: Object.keys(AMP_PAIRS), shapes: ["ring", "fullRing", "butterfly", "star"],
 +    clues: COMBO_LOCKS.map(lock => lock.id), seen: PLACEMENT_CLUES.map(clue => clue.id) };

@@ -407,6 +407,35 @@ for (const [type, settings, ok] of actCases) {
   check("glitch text: burst clean at both ends, scrambled in the middle", G.burstFrac(0) === 0 && G.burstFrac(1) === 0 &&
     G.burstFrac(0.02) <= 0 && G.burstFrac(0.98) <= 0 && G.burstFrac(0.5) > 2);
 }
+{
+  // An action refused for now (offline reset limit) keeps one pulse and runs when it is allowed again.
+  let open = false;
+  const env = makeEnv();
+  env.act = type => { if (!open) return C.HELD; env.acts.push({ type }); return true; };
+  const m = machine(board([[1, "cycle-time", 0, 0, { amount: 5 }], [2, "ygg-reset", 1, 0]], [[1, 2]]), env);
+  env.loop = 9; m.run(5);
+  const before = count(env, "ygg-reset");
+  open = true; m.run(5);
+  check("held action: runs once when allowed again", before === 0 && count(env, "ygg-reset") === 1);
+}
+{
+  // A new input of a running block is judged alone: the inputs that were already on do not count as a change.
+  const env = makeEnv();
+  const circuit = board([[1, "cycle-time", 1, 1, { amount: 5 }], [2, "count", 2, 1], [3, "yggdrasil-gain", 0, 0, { amount: 5 }]], [[1, 2]]);
+  const m = machine(circuit, env);
+  env.loop = 9; m.run(3);
+  const first = circuit.memory[2].n;
+  circuit.links = [{ from: 3, to: 2 }, { from: 1, to: 2 }]; m.run(3);
+  check("adding an input causes no extra trigger", first === 1 && circuit.memory[2].n === 1, `(${circuit.memory[2].n})`);
+}
+{
+  const env = makeEnv();
+  const circuit = board([[1, "record", 0, 0, { resource: "EX" }]]);
+  const m = machine(circuit, env);
+  env.values.EX = "1e50"; env.values.CN = 7; m.run(2);
+  circuit.blocks[0].settings = { resource: "CN" }; m.run(2);
+  check("record: another resource starts a new record", D(m.level(1)).eq(7), `(${m.level(1)})`);
+}
 check("43 block types in 6 kinds", YGGDRASIL_CIRCUIT.categories.map(c => c.blocks.length).join() === "11,5,6,10,7,4");
 
 finish();
