@@ -127,6 +127,52 @@ check("world-17: the root circuit turns and switches rifts by the same lock as t
   assert.equal(PelleRifts.decay.isActive, true, "a refused switch turns nothing off");
 });
 
+// Every upgrade and trial, on the lowest records and on high ones: owning it never lowers a value.
+check("no upgrade or trial reward lowers a value on a low record (radix-2, ramus-15, Fames trial, arbor-9)", () => {
+  const { UPGRADES } = core;
+  const lowered = [];
+  const env = (x, ex, bp) => ({ x, exLog: ex, bpLog: bp });
+  for (const low of [true, false]) {
+    const s = start();
+    for (const id of ["cinis", "germen", "radix", "ramus", "arbor"]) s.panels[id].open = true;
+    s.panels.radix.device.burial = { EX: 30, BP: 30 };
+    s.panels.ramus.device.branch = "EX";
+    for (const id of Object.keys(s.panels)) s.panels[id].amount = s.panels[id].total = new Decimal(low ? 0 : 1e20);
+    s.panels.ramus.amount = new Decimal(1e6);
+    s.bestLoopTime = low ? 5 * 86400e3 : 60e3;
+    s.thisLoopTime = 60e3;
+    s.panels.arbor.device.trialBest = { "trial-1": low ? 0.5 : 1e21 };
+    const at = low ? env(9.1e15, 1e10, 1e8) : env(1e22, 1e20, 1e18);
+    const values = () => ({
+      burial: core.burialValue(at, s).log10(), md: core.mdGain(new Decimal(1e30), at, s).plus(1).log10(), yg: core.ygGainLog(at, s) ?? 0,
+      ...Object.fromEntries(["yg", "cn", "cnCap", "gm", "rx", "ru", "md", "remnants", "realityShards", "ipExponent", "epExponent",
+        "replicanti", "gameSpeed", "tachyons", "dilatedTime", "tt", "galaxyGen", "riftCharge", "riftEffect", "antimatterExponent"]
+        .map(name => [`effect ${name}`, core.coreEffectLog(name)])),
+    });
+    const compare = (label, before) => {
+      const after = values();
+      for (const [name, value] of Object.entries(after)) {
+        if (!(value >= before[name] - 1e-9)) lowered.push(`${label} (${low ? "low" : "high"}): ${name} ${before[name]} -> ${value}`);
+      }
+    };
+    const base = values();
+    for (const id of Object.keys(UPGRADES)) {
+      const { section, row } = UPGRADES[id];
+      const book = section === "world" ? s.main : s.panels[section];
+      const kept = book.upgrades;
+      book.upgrades = { ...kept, [id]: row.repeating ? 10 : 1 };
+      compare(id, base);
+      book.upgrades = kept;
+    }
+    for (const trial of YGGDRASIL_TRIALS) {
+      s.trials = { [trial.id]: 5 };
+      compare(trial.id, base);
+      s.trials = {};
+    }
+  }
+  assert.equal(lowered.join("; "), "");
+});
+
 check("cinis-8: autobuyers start the loop at their smallest interval, not the crunch one", () => {
   start();
   for (const owned of [false, true]) {

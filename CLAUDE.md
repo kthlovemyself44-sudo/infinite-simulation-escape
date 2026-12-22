@@ -234,6 +234,8 @@ git -C engine diff --cached --binary --full-index --output=../source.patch
 - 표시: 이그드라실이 열려 있으면 임계 돌파 전에도 "Infinite"로 쓰지 않는다(`notations.js`). JS 숫자 범위를 넘는 패널 값과 업그레이드 효과는 Decimal로 넘긴다(`view.mjs shown`, `data.mjs effectAt`).
 - 아주 큰 값(후반 바퀴): `bulkBuyBinarySearch`는 2^53을 넘으면 던지지 않고 거기까지 산다, `maxBuyDimBoosts`는 끝나지 않는 탐색을 멈춘다(예전에는 화면이 멈췄다), 균열은 e9e15를 넘는 EX·BP에서 음수로 차거나 자원을 비우지 않는다.
 - 패널 화면: `YggdrasilGenerators.vue`는 `beforeCreate`에서 `steady`를 만든다(전역 믹스인이 `created` 전에 `update`를 부른다). 패널 단추·입력칸은 40 px 이상.
+- 기록이나 보유량에 따라 커지는 효과는 기록이 낮아도 ×1 아래로 내려가지 않는다(radix-2, ramus-15, Fames 시련의 MD 밑, arbor-9). 새 업그레이드를 더하면 `ygg-progress-check`가 낮은 기록과 높은 기록에서 모든 업그레이드·시련을 하나씩 켜 보고 확인한다.
+- 오프라인 진행 효율은 "그만큼의 시간만 흐른 것"이다. 연쇄의 단이 서로 쌓이므로 받는 양은 온라인의 그 비율과 다르다. 글도 그렇게 쓴다.
 - `RegionFirstPanels.vue`·`SealPanels.vue`에 `arm` 메서드가 없어 Omen·Mors·Pestis·Fames 진입 단추와 현실 다시 시작 단추가 아무 일도 하지 않았다(두 번 눌러 확인을 넣은 db11069부터). 번역이 바꿔 놓은 변수 이름(`current상수`, `is충전됨`, `last목표`)도 되돌렸다. 화면이 없는 이름을 부르는지는 `tools/template-names-check.mjs`가 모든 템플릿에서 확인한다(엔진의 node_modules 필요). 화면을 고치면 함께 돌린다.
 
 ## 뿌리 회로·연구 점검 (2026-12-22)

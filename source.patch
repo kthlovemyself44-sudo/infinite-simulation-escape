@@ -48233,10 +48233,10 @@ index 0000000000000000000000000000000000000000..c7ff27006a1c64f39b96348be1f0fc8d
 +}
 diff --git a/src/own-game/ygg/core.mjs b/src/own-game/ygg/core.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..e3cf1f3c8550c7784eb9a8b68724872571ef2554
+index 0000000000000000000000000000000000000000..fabd2a6d8e306b3ed4cfbf5572f8d17e35f17357
 --- /dev/null
 +++ b/src/own-game/ygg/core.mjs
-@@ -0,0 +1,805 @@
+@@ -0,0 +1,809 @@
 +// Core of the post-ending system: gain formulas, the reset, panel resources, devices, upgrades, milestones, panel
 +// challenges and trials. All numbers come from data.mjs (the design's data file, one source of truth).
 +//
@@ -48362,7 +48362,8 @@ index 0000000000000000000000000000000000000000..e3cf1f3c8550c7784eb9a8b687248725
 +  const share = id === chosen || has("arbor-17") ? 1 : has("ramus-16") ? 0.25 : 0;
 +  if (!share) return 0;
 +  const best = s.bestLoopTime / 1000;
-+  const record = has("ramus-15") && best > 0 ? Math.min(2, (HOUR / best) ** 0.1) : 1;
++  // ramus-15: at most x2 and, as world-33, never below x1 (a best loop over an hour gives no bonus).
++  const record = has("ramus-15") && best > 0 ? Math.min(2, Math.max(1, (HOUR / best) ** 0.1)) : 1;
 +  const strength = share * (1 + 0.25 * lv("ramus-2")) * record *
 +    10 ** (yggEffectLog("branchEffect") + yggEffectLog(`branchEffect.${id}`));
 +  const ru = log1p(amountOf("ramus"));
@@ -48411,7 +48412,7 @@ index 0000000000000000000000000000000000000000..e3cf1f3c8550c7784eb9a8b687248725
 +    const best = state().panels.arbor.device.trialBest;
 +    return lv("arbor-1") * lg(1.5) + lv("world-12") * lg(1.2) +
 +      (has("world-30") ? lg(1 + trialCompletions() / 5) : 0) +
-+      (has("arbor-9") ? lg(1 + Object.values(best).reduce((sum, x) => sum + lg(x), 0) / 100) : 0) +
++      (has("arbor-9") ? lg(1 + Object.values(best).reduce((sum, x) => sum + lg(Math.max(1, x)), 0) / 100) : 0) +
 +      (ms("arbor", 9) ? lg(2) : 0) + (ms("arbor", 17) ? lg(3) : 0) + (ms("arbor", 22) ? lg(5) : 0) +
 +      (has("arbor-18") ? lg(2) : 0) + (challengeDone("arbor-c1") ? lg(2) : 0) + allPanelsLog();
 +  },
@@ -48538,8 +48539,9 @@ index 0000000000000000000000000000000000000000..e3cf1f3c8550c7784eb9a8b687248725
 +export function burialValue(env = readEnv(), s = state()) {
 +  const share = burialShare(s);
 +  if (!isPanelOpen("radix", s) || share <= 0 || env.exLog <= 0 || env.bpLog <= 0) return D(0);
-+  const power = 0.25 + 0.01 * lv("radix-2");
-+  return pow10(lg(10 * share) + power * (Math.log10(env.exLog / 3e13) + Math.log10(env.bpLog / 1e11)));
++  const recordLog = Math.log10(env.exLog / 3e13) + Math.log10(env.bpLog / 1e11);
++  // radix-2 raises the power; on a record below the reference that would shrink the value, so its part stays >= x1.
++  return pow10(lg(10 * share) + 0.25 * recordLog + Math.max(0, 0.01 * lv("radix-2") * recordLog));
 +}
 +
 +// RU only when this loop beat the best loop time of the current stage (Iudicium record reward shape).
@@ -48557,11 +48559,13 @@ index 0000000000000000000000000000000000000000..e3cf1f3c8550c7784eb9a8b687248725
 +export function mdGain(ygGained, env = readEnv(), s = state()) {
 +  if (!isPanelOpen("arbor", s) || ygGained.lte(0)) return D(0);
 +  const tiers = s.trials;
-+  const base = MD_GAIN.base + MD_GAIN.perFames * (tiers["trial-4"] || 0);
++  const reachLog = Math.log10(env.x / ENDING_EXPONENT) - MD_GAIN.offset;
++  // The Fames trial raises the base; on a low record (negative power) a higher base would lower MD, so it waits there.
++  const base = MD_GAIN.base + (reachLog > 0 ? MD_GAIN.perFames * (tiers["trial-4"] || 0) : 0);
 +  const context = { loopMinutes: s.thisLoopTime / 60000, ygTotal: totalOf("world", s).toNumber() };
 +  const trialLog = YGGDRASIL_TRIALS.reduce((sum, trial) =>
 +    sum + lg(trial.reward(tiers[trial.id] || 0, { ...context, totalCompletions: trialCompletions(s) })), 0);
-+  const log = (Math.log10(env.x / ENDING_EXPONENT) - MD_GAIN.offset) * Math.log10(base) +
++  const log = reachLog * Math.log10(base) +
 +    MD_GAIN.ygPower * Math.log10(log1p(ygGained)) + trialLog + effectLog("md") + lg(PRODUCTION_TUNE.arbor);
 +  return pow10(log).plus(mdInterest(s)).floor();
 +}
@@ -49044,7 +49048,7 @@ index 0000000000000000000000000000000000000000..e3cf1f3c8550c7784eb9a8b687248725
 +}
 diff --git a/src/own-game/ygg/data.mjs b/src/own-game/ygg/data.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..d205802eeb36eb5738ebaac472d4b3a062c9d048
+index 0000000000000000000000000000000000000000..3355d5bd0959ed3f45620db80a0fc2bf444b1af0
 --- /dev/null
 +++ b/src/own-game/ygg/data.mjs
 @@ -0,0 +1,1172 @@
@@ -49221,7 +49225,7 @@ index 0000000000000000000000000000000000000000..d205802eeb36eb5738ebaac472d4b3a0
 +  { id: "trial-1", name: "Omen 시련", condition: "EX·BP 획득에 ^0.55가 걸립니다 (Omen 세계와 같은 제한).",
 +    unlockAt: 0.1, pattern: "EC3 (보상 = 완료 수의 단순 증가)",
 +    rewardText: "MD 획득 ×(1 + 완료)^1.5", reward: c => (1 + c) ** 1.5 },
-+  { id: "trial-2", name: "Mors 시련", condition: "연산기 배율·폭주 가속·게임 속도에 Mors 세계의 지수 압축이 걸립니다.",
++  { id: "trial-2", name: "Mors 시련", condition: "기본 연산기 배율과 블랙홀의 게임 속도에 Mors 세계의 지수 압축이 걸립니다.",
 +    unlockAt: 0.3, pattern: "EC1 (보상 = 머문 시간^(완료에 비례))",
 +    rewardText: "MD 획득 ×max(1, 바퀴 실제 시간(분) ÷ 10)^(0.06 × 완료)",
 +    reward: (c, { loopMinutes = 0 } = {}) => Math.max(1, loopMinutes / 10) ** (0.06 * c) },
@@ -49744,7 +49748,7 @@ index 0000000000000000000000000000000000000000..d205802eeb36eb5738ebaac472d4b3a0
 +      ["잔해 배율 II", O, 0.08, 0, "잔해 획득 ×(1 + log10(CN + 1))^2"],
 +      ["현실 파편 배율 I", O, 0.16, 0, "현실 파편 획득 ×(1 + log10(CN + 1))"],
 +      ["YG 배율 I", O, 0.25, 0, "YG 획득 ×(1 + log10(CN 누적 + 1) ÷ 10)"],
-+      ["CN 오프라인 생산", O, 0.35, 0, "오프라인 동안 CN 생산 50% → 100%"],
++      ["CN 오프라인 생산", O, 0.35, 0, "오프라인 동안 CN 생산 시간 50% → 100%"],
 +      ["자동 구매 즉시 가동", O, 0.45, 0, "바퀴 시작부터 연산기·폭주 가속·재점화·연쇄 자동 구매 간격이 최소"],
 +      ["EX 배율 I", O, 0.6, 0, "EX 획득 지수 ×(1 + log10(잔해 + 1) ÷ 200)"],
 +      ["EX 지수 I", O, 0.75, 0, "EX 획득 지수 ×1.1"],
@@ -50191,7 +50195,7 @@ index 0000000000000000000000000000000000000000..d205802eeb36eb5738ebaac472d4b3a0
 +  circuit: "블록을 놓고 연결하면 1초마다 왼쪽 입력부터 평가합니다. 감지·판단은 참/거짓이나 숫자를 보내고, 실행 블록은 입력이 참으로 바뀌는 순간 한 번 실행합니다. 증폭 블록은 붙어 있는 블록만 강화합니다.",
 +  challenges: "패널 도전은 제한을 건 Armageddon에서 정해진 파괴력에 닿는 도전입니다. 시작하면 이그드라실 초기화가 일어나고 YG는 받지 않습니다. 완료 보상은 영구입니다.",
 +  revives: "패널 이정표를 달성하면 Armageddon에서 꺼진 효과가 차례로 다시 켜집니다. 남은 효과는 Arbor Mundi에서 모두 돌아옵니다.",
-+  offline: "앱을 닫아 둔 시간도 진행됩니다(기본 50%). Germen의 시간 보너스는 실제 시간이라 100% 반영됩니다.",
++  offline: "앱을 닫아 둔 시간도 진행됩니다. CN·GM·RX 생산은 오프라인 진행 효율(기본 50%)만큼의 시간만 흐른 것으로 계산합니다. Germen의 시간 보너스는 실제 시간이라 100% 반영됩니다.",
 +};
 +
 +export const YGGDRASIL_OFFLINE = {
@@ -50199,9 +50203,9 @@ index 0000000000000000000000000000000000000000..d205802eeb36eb5738ebaac472d4b3a0
 +  efficiency: { base: 0.5, sources: ["world-21 (+25%p)", "world milestone 10 (+25%p)", "yr-10 (+10%p)", "arbor-16 (100%)"], max: 1 },
 +  rules: [
 +    "Armageddon 안 진행은 엔진의 오프라인 시뮬레이션(simulateTime)을 그대로 씁니다.",
-+    "CN: 효율만큼 생산, 상한은 그대로(넘치면 버림). Cinis CN 오프라인 생산을 사면 100%.",
-+    "GM: 시간 보너스는 실제 시간이라 오프라인도 100% 반영, 생산량에는 효율 적용.",
-+    "RX·RU·MD: 이그드라실 초기화 때만 생기므로, 회로나 자동 이그드라실 초기화가 오프라인 중 실행한 초기화에서만 생깁니다.",
++    "CN: 지난 시간 × 효율만큼의 시간으로 생산, 상한은 그대로(넘치면 버림). Cinis CN 오프라인 생산을 사면 100%.",
++    "GM·RX: 생산 시간에 효율 적용. GM의 시간 보너스는 실제 시간이라 오프라인도 100% 반영. 생성기 단이 서로 쌓이므로 받는 양은 온라인의 (효율)배와 다를 수 있음.",
++    "RU·MD: 이그드라실 초기화 때만 생기므로, 회로나 자동 이그드라실 초기화가 오프라인 중 실행한 초기화에서만 생깁니다.",
 +    "회로: 오프라인 중 10초 단위로 평가(최대 8640단계). 이그드라실 초기화는 오프라인 1시간에 최대 6번.",
 +    "최대 24시간까지 계산하고 남는 시간은 버립니다.",
 +  ],
@@ -50545,7 +50549,7 @@ index 0000000000000000000000000000000000000000..f05bbc8acb0c401e44c11a1f0f0773f0
 +}
 diff --git a/src/own-game/ygg/extras-data.mjs b/src/own-game/ygg/extras-data.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..db91283ba40ed635b0113662eed60541aaa9e35a
+index 0000000000000000000000000000000000000000..1643cc660d37cf9dd293dfb19d3aa3a80f17fb82
 --- /dev/null
 +++ b/src/own-game/ygg/extras-data.mjs
 @@ -0,0 +1,79 @@
@@ -50603,7 +50607,7 @@ index 0000000000000000000000000000000000000000..db91283ba40ed635b0113662eed60541
 +  ["뿌리 회로", "블록을 놓고 연결하면 1초마다 왼쪽 입력부터 평가합니다. 감지·판단은 참/거짓이나 숫자를 보내고, 실행 블록은 입력이 참으로 바뀌는 순간 한 번 실행합니다. 증폭 블록은 붙어 있는 블록만 강화합니다."],
 +  ["패널 도전", "패널 도전은 제한을 건 Armageddon에서 정해진 파괴력에 닿는 도전입니다. 시작하면 이그드라실 초기화가 일어나고 YG는 받지 않습니다. 완료 보상은 영구입니다."],
 +  ["되살아나는 효과", "패널 이정표를 달성하면 Armageddon에서 꺼진 효과가 차례로 다시 켜집니다. 남은 효과는 Arbor Mundi에서 모두 돌아옵니다."],
-+  ["오프라인 진행", "앱을 닫아 둔 시간도 진행됩니다(기본 50%, 최대 24시간). Germen의 시간 보너스는 실제 시간이라 100% 반영됩니다. 오프라인 중 이그드라실 초기화는 1시간에 최대 6번입니다."],
++  ["오프라인 진행", "앱을 닫아 둔 시간도 최대 24시간까지 진행됩니다. CN·GM·RX 생산은 오프라인 진행 효율(기본 50%)만큼의 시간만 흐른 것으로 계산합니다. 생성기의 단이 서로를 만들며 쌓이므로 받는 양은 온라인의 절반보다 많거나 적을 수 있습니다. Germen의 시간 보너스는 실제 시간이라 100% 반영됩니다. 오프라인 중 이그드라실 초기화는 1시간에 최대 6번입니다."],
 +]);
 +
 +export const YGG_OFFLINE = Object.freeze({
