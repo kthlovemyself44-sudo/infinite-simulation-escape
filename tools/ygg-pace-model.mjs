@@ -1,32 +1,33 @@
 // Yggdrasil pace model (node, no browser, no engine ticks): days per panel at the current design numbers.
 //
-//   node tools/ygg-pace-model.mjs [--circuit on|off|both] [--json]
+//   node tools/ygg-pace-model.mjs [--circuit on|off|both] [--player reference|active|casual] [--json]
+//     [--from state.json] [--states DIR] [--max-days N] [--trace N] [--knob NAME.key=factor] [--buys]
 //
 // It runs the real core formulas (engine/src/own-game/ygg/core.mjs) on a stub of the engine state and plays loops:
-// - Every loop starts at the doomed end (the empty-doom loop cannot be measured; the antimatter exponent of a loop is
-//   the softcap start: e9e15 raised by the antimatter exponent power owned, the value the headless panel-state runs
-//   reach within x2, tools/ygg-past-end-loops.mjs --panel-states). EX / BP records scale with it from the doom-end
-//   records (e3.16e13 / e8.83e10) and the EX / BP exponent effects.
-// - Loop length (real): the design loop length of the newest open panel (Cinis 24 h, Germen 12 h, Radix 6 h, Ramus 2 h,
-//   Arbor Mundi 1 h; design doc section 4), divided by sqrt(game speed gained since that panel opened), at least 1 s.
-//   While Ramus is the newest panel the player tightens each loop to 3% under the stage's best time, down to the
-//   stage's loop-time floor (record chasing).
-// - Without the root circuit the player resets when back online (+4 h per loop on average) and buys at the reset.
-//   With the circuit (from world milestone 3) the loop resets itself at the best YG/min (no idle time), rift
-//   switching and auto Armageddon make the loop 20% shorter.
-// - Spending is continuous (owner, 2026-12-21: resources are earned continuously, as in AD, with a holding cap on CN
-//   only): while online the player buys every affordable upgrade every STEP_SECONDS of the loop (at most MAX_STEPS
-//   steps a loop), so the CN holding cap binds only when nothing is affordable. Away time (no circuit) is one step.
+// - Players: reference = 16 h a day online, one action every 5 s; active = the same hours, one action a second;
+//   casual = 15 minutes every 2 hours. Offline the chains run at the offline efficiency and no loop ends.
+// - Loop length: measured in the headless engine with a scripted player (tools/ygg-loop-times.json, 2026-12-22):
+//   online seconds from one reset to the next, by the Armageddon parts the loop keeps (KEEP_ORDER) and the exponent
+//   power owned. Measure again when the Armageddon part or the start upgrades change. Before that date the lengths were
+//   assumed (24 h, 12 h, ...), and the real game was up to ten times faster than the model.
+// - The exponent of a loop is the softcap start (e9e15 raised by the exponent power owned) times the measured factor.
+//   EX / BP records scale with it from the doom-end records (e3.16e13 / e8.83e10) and the EX / BP exponent effects.
+// - In Radix the player explodes and great-explodes once before each reset, or there is no record to bury.
+// - Spending is continuous (owner, 2026-12-21): while online the player buys every affordable upgrade every
+//   STEP_SECONDS of the loop (at most MAX_STEPS steps a loop), one-time upgrades first, then the cheapest.
 // - AT (아르보르 정리): bought with what is left after the upgrades, one at a time while its price is at most
-//   AT_SHARE of the resource held (small change; research effects are not modelled, AT is a spending sink here).
-// - Purchases: every affordable upgrade, single upgrades first, then cheapest first (all panels), panels open as soon as they can, Radix burial
-//   10% EX + 10% BP and RM pour on (RM held e1100), Ramus stage raised when it can be. A panel challenge or trial
-//   tier is done in one loop once the loop's exponent reaches its goal (restrictions not modelled). Research and
-//   circuit memory are not modelled.
-// Days per panel = from the panel opening to the next panel opening (Arbor Mundi: to the 25th trial tier, the second
-// ending). Targets: tools/ygg-panel-states.mjs PANEL_DAY_TARGETS.
+//   AT_SHARE of the resource held; world-32 gives its AT per loop. Research: every node as soon as it can be bought,
+//   a fork takes its first branch (without the nodes Ramus came out about 8x too long).
+// - Panels open as soon as they can, Radix burial 10% EX + 10% BP, RM pour on (RM held e1100), a Ramus stage is raised
+//   when it can be. A panel challenge or trial tier is done in one loop once the loop's exponent reaches its goal
+//   (restrictions not modelled).
+// - Circuit on = its placement at 60% of the cap. Circuit memory and extra achievements are not modelled.
+// Output: days per panel = from the panel opening to the next one opening (Arbor Mundi: to the 25th trial tier, the
+// second ending), and the longest waits without an upgrade level or milestone. Targets: tools/ygg-panel-states.mjs
+// PANEL_DAY_TARGETS. The model is not proof: check a change against engine runs from the same saved states.
 import { registerHooks } from "node:module";
 import { pathToFileURL } from "node:url";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..");
@@ -84,7 +85,7 @@ registerHooks({
 });
 const { default: Decimal } = await load("engine/node_modules/break_infinity.js/dist/break_infinity.esm.js");
 globalThis.Decimal = Decimal;
-const { yggCoreDefaults } = await load("engine/src/own-game/ygg/core-state.mjs");
+const { yggCoreDefaults, normalizeYggCore } = await load("engine/src/own-game/ygg/core-state.mjs");
 const { yggResearchDefaults, AT_RESOURCES } = await load("engine/src/own-game/ygg/research-state.mjs");
 const research = await load("engine/src/own-game/ygg/research.mjs");
 const effects = await load("engine/src/own-game/ygg/effects.mjs");
@@ -113,8 +114,12 @@ const opt = (name, fallback) => {
 const HOUR = 3600;
 // --trace N: every N-th loop after Arbor Mundi opens (circuit on), one line on stderr.
 const trace = Number(opt("trace", 0)) || 0;
-// Design loop lengths per stage (design doc section 4): the loop of the newest open panel.
-const LOOP_HOURS = { cinis: 24, germen: 12, radix: 6, ramus: 2, arbor: 1 };
+// Measured loop times (see the header): tiers by KEEP_ORDER, points [exponent power, online seconds, exponent factor].
+const LOOP_TIMES = JSON.parse(readFileSync(path.join(root, "tools/ygg-loop-times.json"), "utf8"));
+const PLAYER = opt("player", "reference");
+// Online part of the day: the reference and active player 16 h, the casual one 15 minutes every 2 hours.
+const ONLINE = PLAYER === "casual" ? { on: 900, period: 7200 } : { on: 16 * 3600, period: 86400 };
+const ACTION_SECONDS = PLAYER === "active" ? 1 : 5;
 const DAY = 86400;
 const STEP_SECONDS = Number(opt("step", 120));
 const MAX_STEPS = 720;
@@ -143,7 +148,7 @@ function freshPlayer() {
 }
 
 const exponentPower = () => 10 ** effects.yggEffectLog("antimatterExponent");
-const loopX = () => data.ENDING_EXPONENT * exponentPower();
+const loopX = () => data.ENDING_EXPONENT * exponentPower() * loopNow(globalThis.player.yggdrasil).factor;
 function setRecords(x) {
   const records = globalThis.player.celestials.pelle.records;
   records.totalAntimatter = pow10(x);
@@ -193,6 +198,8 @@ function buyAll(s) {
       research.buyAt(code);
     }
   }
+  // Research: every node that can be bought, in the tree's order (a fork takes its first branch).
+  if (research.isResearchOpen()) for (const node of research.RESEARCH_NODES) research.buyNode(node.id);
 }
 
 // Breakdown of the YG multiplier (log10) by source: each source is taken out and the total read again.
@@ -231,99 +238,166 @@ function ygBreakdown(s, x) {
   return parts;
 }
 
+// What shortens a loop most: the world upgrades that keep or automate Armageddon parts. Tier of the measured table
+// (0 = nothing, 6 = all of them), tools/ygg-loop-times.json.
+const KEEP_ORDER = [["world-13"], ["world-14"], ["world-15"], ["world-16"], ["world-17"], ["world-18"]];
+function keepTier(s) {
+  return KEEP_ORDER.filter(ids => ids.every(id => core.upgradeLevel(id, s) > 0)).length;
+}
+// Online seconds of one loop and how far its record passes the softcap start (long loops let the generator run on):
+// log-linear between the measured points [exponent power, seconds, x factor] of the tier.
+function loopNow(s) {
+  const table = LOOP_TIMES[PLAYER] ?? LOOP_TIMES.reference;
+  const points = table.tiers[keepTier(s)];
+  const p = effects.yggEffectLog("antimatterExponent");
+  const at = ([, seconds, factor = 1]) => ({ seconds, factor });
+  if (p <= points[0][0]) return at(points[0]);
+  for (let i = 1; i < points.length; i++) {
+    if (p > points[i][0]) continue;
+    const [low, high] = [points[i - 1], points[i]];
+    const share = (p - low[0]) / (high[0] - low[0]);
+    const between = (u, v) => Math.exp(Math.log(u) + (Math.log(v) - Math.log(u)) * share);
+    return { seconds: between(low[1], high[1]), factor: between(low[2] ?? 1, high[2] ?? 1) };
+  }
+  return at(points.at(-1));
+}
+const loopSecondsNow = s => loopNow(s).seconds;
+const offlineShare = () => Math.min(1, 0.5 + effects.yggBonus("offlineEfficiency") / 100);
+
 function run(circuitOn) {
-  const trace = [];
   layoutOn = false;
+  clock = 0;
   globalThis.player = freshPlayer();
-  const s = globalThis.player.yggdrasil;
-  let time = 0;
+  let s = globalThis.player.yggdrasil;
   const opened = { cinis: 0 };
   const ends = [];
+  const gaps = {};
+  const gapList = {};
   let loops = 0;
   let lastYg = new Decimal(0);
+  let lastProgress = 0;
+  let progress = 0;
+  const stageNow = () => PANEL_ORDER.filter(id => s.panels[id].open).at(-1);
   const snapshot = (label) => {
     const x = loopX();
-    ends.push({ label, day: time / DAY, x, loops, lastYg: lastYg.toNumber(), ygTotal: s.ygTotal.toNumber(),
-      ygLog: effects.yggEffectLog("yg"), parts: ygBreakdown(s, x), power: exponentPower(),
+    ends.push({ label, day: clock / DAY, x, loops, lastYg: lastYg.toNumber(), ygTotal: s.ygTotal.toNumber(),
+      ygLog: effects.yggEffectLog("yg"), parts: ygBreakdown(s, x), power: exponentPower(), loopSeconds: loopSecondsNow(s),
       world1: core.upgradeLevel("world-1", s), world2: core.upgradeLevel("world-2", s),
       arbor5: core.upgradeLevel("arbor-5", s), stage: s.panels.ramus.device.stage, mdTotal: s.panels.arbor.total.toString(),
       at: { ...s.research.atBought }, gens: Object.fromEntries(gens.GENERATOR_PANELS.map(id => [id, [...s.gens[id].bought]])),
       totals: Object.fromEntries(PANEL_ORDER.map(id => [id, s.panels[id].total.toExponential(2)])) });
   };
-  s.panels.cinis.open = true;
+  // The first reset comes straight from the ending (x = the ending's own record): 1 YG at day 0.
+  // --from FILE: start from a saved state instead (a --states file), to compare with the engine.
+  if (opt("from")) {
+    const saved = JSON.parse(readFileSync(opt("from"), "utf8"));
+    globalThis.player.yggdrasil = { ...globalThis.player.yggdrasil, ...saved.ygg };
+    normalizeYggCore(globalThis.player.yggdrasil);
+    s = globalThis.player.yggdrasil;
+    for (const id of PANEL_ORDER) if (s.panels[id].open) opened[id] ??= 0;
+  } else {
+    setRecords(data.ENDING_EXPONENT);
+    core.yggReset();
+    loops++;
+  }
+  // --states DIR: the Yggdrasil state every now and then and at each panel opening (tools/ygg-loop-measure.mjs reads it).
+  const saveState = name => writeFileSync(path.join(opt("states"), `${name}.json`),
+    JSON.stringify({ t: 0, loop: loops, day: clock / DAY, ygg: { ...s, thisLoopTime: 0 } }));
   const buyAndNote = () => {
     const before = PANEL_ORDER.map(id => s.panels[id].open);
-    // YGG_TRACE=1: log10 of SAVE_SECONDS of each open chain panel's income per step (one-time price calibration).
-    if (process.env.YGG_TRACE) {
-      trace.push([clock, ...gens.GENERATOR_PANELS.map(id => (core.isPanelOpen(id, s) ?
-        gens.generatorOutput(id, s).times(SAVE_SECONDS).plus(1).log10() : null))]);
-    }
+    const stage = stageNow();
     buyAll(s);
+    core.syncMilestones(s);
     PANEL_ORDER.forEach((id, index) => {
       if (!before[index] && s.panels[id].open) {
         snapshot(`${PANEL_ORDER[index - 1]} end`);
-        opened[id] = time;
+        opened[id] = clock;
+        if (opt("states")) saveState(`open-${id}`);
       }
     });
+    // Longest stretch without an upgrade level or a milestone, per panel.
+    const now = Object.keys(core.UPGRADES).reduce((sum, id) => sum + core.upgradeLevel(id, s), 0) +
+      core.SECTIONS.reduce((sum, section) => sum + core.milestoneCount(section.id, s), 0) + core.trialCompletions(s);
+    if (now === progress) return;
+    const gap = clock - lastProgress;
+    (gapList[stage] ??= []).push([gap / 3600, lastProgress / DAY]);
+    if (!(gaps[stage]?.hours >= gap / 3600)) gaps[stage] = { hours: gap / 3600, day: lastProgress / DAY };
+    lastProgress = clock;
+    progress = now;
   };
-  let stageId = "";
-  let stageSpeed = 1;
-  while (loops < 200000 && time < 2000 * DAY) {
+  // Real time passes: online seconds of play; every time the online part of the day ends, the offline part follows
+  // (chains at the offline efficiency, no reset: a circuit alone does not finish a loop).
+  const online = (seconds) => {
+    for (let left = seconds; left > 1e-6;) {
+      const into = clock % ONLINE.period;
+      const step = Math.min(left, Math.max(1e-3, ONLINE.on - into), STEP_SECONDS * Math.max(1, seconds / STEP_SECONDS / MAX_STEPS));
+      core.yggTick(step * 1000, step * 1000, s);
+      clock += step;
+      left -= step;
+      buyAndNote();
+      if (clock % ONLINE.period >= ONLINE.on - 1e-6) {
+        const away = ONLINE.period - clock % ONLINE.period;
+        core.yggTick(away * 1000 * offlineShare(), away * 1000, s);
+        s.thisLoopTime += away * 1000 * (1 - offlineShare());
+        clock += away;
+        buyAndNote();
+      }
+    }
+  };
+  const failedAt = {};
+  let states = 0;
+  let traced = 0;
+  while (loops < 2e6 && clock < Number(opt("max-days", 400)) * DAY) {
     const circuit = circuitOn && core.milestoneReached("world", 3, s);
     layoutOn = circuit;
-    const speed = 10 ** effects.yggEffectLog("gameSpeed");
-    const stage = PANEL_ORDER.filter(id => s.panels[id].open).at(-1);
-    if (stage !== stageId) {
-      stageId = stage;
-      stageSpeed = speed;
-    }
-    let length = Math.max(1, LOOP_HOURS[stage] * HOUR / Math.sqrt(Math.max(1, speed / stageSpeed))) * (circuit ? 0.8 : 1);
-    // Ramus newest: the player tightens the run by 3% under the stage's best loop time (record chasing, Iudicium shape).
-    if (stage === "ramus") {
-      const best = s.panels.ramus.device.stageBest[s.panels.ramus.device.stage];
-      const floor = data.YGGDRASIL_FORMULAS.stageFloorSeconds(s.panels.ramus.device.stage);
-      if (best > 0) length = Math.max(floor, Math.min(length, best / 1000 * 0.97));
+    const stage = stageNow();
+    // Burying pays only when the loop has an EX and a BP record: in Radix the player explodes and great-explodes once
+    // before each reset (two more actions; without them the burial value of a short loop is 0, measured 2026-12-22).
+    const length = loopSecondsNow(s) + (stage === "radix" ? 2 * ACTION_SECONDS : 0);
+    if (opt("states") && clock / DAY >= states) {
+      saveState(`s${String(Math.round(states * 100)).padStart(5, "0")}`);
+      states = Math.max(states * 1.12, states + 0.25);
     }
     const x = loopX();
-    // A startable challenge or trial whose goal the loop reaches: this loop is that run (no YG).
-    const run = [...Object.keys(core.CHALLENGES), ...Object.keys(core.TRIALS)]
-      .find(id => core.canStartRun(id, s) && x >= core.runGoal(id, s));
-    if (run) {
-      core.startRun(run, s);
+    // A startable challenge or trial whose goal the loop reaches: this loop is that run (no YG), once loops are short.
+    const id = length < 3600 && [...Object.keys(core.CHALLENGES), ...Object.keys(core.TRIALS)]
+      .find(name => core.canStartRun(name, s) && x >= core.runGoal(name, s) && !(x < failedAt[name]));
+    if (id) {
+      core.startRun(id, s);
       setRecords(x);
-      core.yggTick(1000, 1000, s);
+      online(length);
       if (s.active) s.active = "";
-      time += length + (circuit ? 0 : 4 * HOUR);
-      clock = time;
       loops++;
-      buyAndNote();
       continue;
     }
     core.setPouring(core.canPour(s));
-    const parts = Math.min(MAX_STEPS, Math.max(1, Math.ceil(length / STEP_SECONDS)));
-    for (let i = 0; i < parts; i++) {
-      core.yggTick(length * 1000 / parts, length * 1000 / parts, s);
-      time += length / parts;
-      clock = time;
-      buyAndNote();
+    // Short loops: the shop is visited every STEP_SECONDS, several resets in between are the same loop repeated.
+    const repeat = Math.max(1, Math.floor(STEP_SECONDS / length));
+    for (let n = 0; n < repeat; n++) {
+      if (repeat === 1) online(length);
+      else {
+        core.yggTick(length * 1000, length * 1000, s);
+        clock += length;
+      }
+      // Upgrades bought during a long loop raise its exponent before it ends.
+      setRecords(repeat === 1 ? Math.max(x, loopX()) : x);
+      lastYg = core.yggReset().yg;
+      research.onYggResetResearch();
+      loops++;
     }
-    if (!circuit) core.yggTick(4 * HOUR * 1000, 4 * HOUR * 1000, s);
-    setRecords(x);
-    const summary = core.yggReset();
-    lastYg = summary.yg;
-    loops++;
-    time += circuit ? 0 : 4 * HOUR;
-    clock = time;
+    if (repeat > 1) online(1e-3);
     buyAndNote();
-    if (trace && circuitOn && s.panels.arbor.open && loops % trace === 0) {
-      process.stderr.write(`trace d${(time / DAY).toFixed(2)} L${loops} x=e${loopX().toExponential(3)} md=${s.panels.arbor.total.toExponential(2)} ` +
-        `trials=${core.trialCompletions(s)} a5=${core.upgradeLevel("arbor-5", s)} len=${length.toFixed(0)}s ms=${core.SECTION.arbor.goals.filter((_, i) => core.milestoneReached("arbor", i + 1, s)).length}\n`);
+    if (trace && Math.floor(loops / trace) !== traced) {
+      traced = Math.floor(loops / trace);
+      process.stderr.write(`d${(clock / DAY).toFixed(2)} L${loops} ${stage} x=e${x.toExponential(3)} yg=${lastYg.toExponential(1)} T=${s.ygTotal.toExponential(2)} ` +
+        `${PANEL_ORDER.map(p => s.panels[p].total.plus(1).log10().toFixed(2)).join("/")} len=${length.toFixed(0)}s tier=${keepTier(s)} P=${effects.yggEffectLog("antimatterExponent").toFixed(3)} trials=${core.trialCompletions(s)} stage=${s.panels.ramus.device.stage}\n`);
     }
     if (core.trialCompletions(s) >= data.TRIAL_COMPLETIONS) {
       snapshot("second ending");
       break;
     }
   }
+  const time = clock;
   if (!ends.some(e => e.label === "second ending")) {
     // Stuck: say which runs are left and how far the loop is from their goals.
     const left = [...Object.keys(core.CHALLENGES), ...Object.keys(core.TRIALS)].filter(id => core.canStartRun(id, s))
@@ -345,7 +419,8 @@ function run(circuitOn) {
     return [id, { day: (t - (start ?? 0)) / DAY, share: length ? (t - start) / DAY / length : null }];
   }));
   for (const key of Object.keys(firstBuy)) delete firstBuy[key];
-  return { days, total: time / DAY, loops, ends, buys, ...(process.env.YGG_TRACE ? { trace, opened } : {}) };
+  return { days, total: time / DAY, loops, ends, buys, gaps,
+    gapList: Object.fromEntries(Object.entries(gapList).map(([id, list]) => [id, list.sort((a, b) => b[0] - a[0]).slice(0, 8)])), ...(process.env.YGG_TRACE ? { trace, opened } : {}) };
 }
 
 // --sensitivity: every Arbor Mundi knob x0.98 and x1.02 (circuit on), Arbor days against the base run. The rule

@@ -20237,10 +20237,10 @@ index 0000000000000000000000000000000000000000..d2ea6b1d1e09637254b41c00f6a4d987
 +</style>
 diff --git a/src/components/own-game/YggdrasilPanel.vue b/src/components/own-game/YggdrasilPanel.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..20a8505dddc5995cc5c3cc95cf6c48b5e5a45506
+index 0000000000000000000000000000000000000000..9b986b6e92730a799e6381b318f7f7571f657e0e
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilPanel.vue
-@@ -0,0 +1,518 @@
+@@ -0,0 +1,519 @@
 +<script>
 +import { YGGDRASIL_CODES, YGGDRASIL_DEVICE } from "@/own-game/ygg/data.mjs";
 +import YggdrasilGenerators from "./YggdrasilGenerators";
@@ -20288,7 +20288,8 @@ index 0000000000000000000000000000000000000000..20a8505dddc5995cc5c3cc95cf6c48b5
 +      for (let i = 0; i < fixed.length; i += 5) result.push({ name: `그룹 ${i / 5 + 2}`, rows: fixed.slice(i, i + 5) });
 +      return result;
 +    },
-+    done() { return this.section.goals.filter(goal => this.total >= goal.amount).length; },
++    reached() { return this.play.milestones[this.section.id] ?? []; },
++    done() { return this.reached.length; },
 +    clearedTrials() { return this.device.trials.filter(trial => this.play.completed.includes(trial.id)).length; },
 +    allTrials() { return this.clearedTrials === this.device.trials.length; },
 +    ramus9() { return this.section.upgrades.find(row => row.id === "ramus-9")?.name ?? "ramus-9"; },
@@ -20486,8 +20487,8 @@ index 0000000000000000000000000000000000000000..20a8505dddc5995cc5c3cc95cf6c48b5
 +          </div>
 +          <p>단계마다 RU 획득 {{ mult(100, 0) }}, Armageddon 안 파괴력 지수 {{ mult(play.stage.factor) }} → {{ mult(play.stage.next) }}.
 +            이 단계의 바퀴 하한은 {{ time(play.stage.floor) }}입니다(더 빠른 바퀴도 하한으로 기록).
-+            {{ ramus9 }} 구매 후, 이 단계 최고 바퀴가 {{ int(60) }}초 미만이거나 하한에 닿으면 올릴 수 있습니다.</p>
-+          <button type="button" class="ygg-control" :disabled="!play.stage.canRaise" @click="$emit('stage')">단계 올리기</button>
++            {{ ramus9 }} 구매 후, 이 단계 최고 바퀴가 {{ int(60) }}초 미만이거나 하한에 닿으면 RU로 올릴 수 있습니다. 새 단계는 기록 없이 시작합니다.</p>
++          <button type="button" class="ygg-control" :disabled="!play.stage.canRaise" @click="$emit('stage')">단계 올리기<template v-if="play.stage.now < play.stage.max"> · {{ cost(play.stage.price) }} {{ section.code }}</template></button>
 +        </div>
 +      </template>
 +      <template v-else>
@@ -20545,9 +20546,9 @@ index 0000000000000000000000000000000000000000..20a8505dddc5995cc5c3cc95cf6c48b5
 +      <h3>이정표 {{ int(done) }} / {{ int(section.goals.length) }}</h3>
 +      <p>누적 {{ section.resource }} {{ section.code }} <b>{{ amount(total) }}</b></p>
 +      <div class="yg-milestones">
-+        <article v-for="goal in section.goals" :key="goal.id" :data-milestone="goal.id" :data-done="String(total >= goal.amount)">
++        <article v-for="(goal, index) in section.goals" :key="goal.id" :data-milestone="goal.id" :data-done="String(reached.includes(index + 1))">
 +          <b>{{ amount(goal.amount) }} {{ section.code }}</b><span>{{ text(goal.effect) }}</span>
-+          <small>{{ total >= goal.amount ? "달성" : "미달성" }}</small>
++          <small>{{ reached.includes(index + 1) ? "달성" : "미달성" }}</small>
 +        </article>
 +      </div>
 +    </section>
@@ -48382,10 +48383,10 @@ index 0000000000000000000000000000000000000000..34fad5f24e0a42c92bf35b9fe96b244d
 +}
 diff --git a/src/own-game/ygg/core.mjs b/src/own-game/ygg/core.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..329a13132575cfa28051c59256743dcba743262f
+index 0000000000000000000000000000000000000000..40001df04f5bb17056b8963492e647fd022076f1
 --- /dev/null
 +++ b/src/own-game/ygg/core.mjs
-@@ -0,0 +1,811 @@
+@@ -0,0 +1,813 @@
 +// Core of the post-ending system: gain formulas, the reset, panel resources, devices, upgrades, milestones, panel
 +// challenges and trials. All numbers come from data.mjs (the design's data file, one source of truth).
 +//
@@ -48693,16 +48694,16 @@ index 0000000000000000000000000000000000000000..329a13132575cfa28051c59256743dcb
 +  return pow10(lg(10 * share) + 0.25 * recordLog + Math.max(0, 0.01 * lv("radix-2") * recordLog));
 +}
 +
-+// RU only when this loop beat the best loop time of the current stage (Iudicium record reward shape).
-+export function ruGain(s = state()) {
++// RU per second (Lai'tela dark matter shape): the best loop time of the current stage multiplies it, and a new stage
++// starts from no record (data.mjs stageRewardLog).
++export function ruRate(s = state()) {
 +  if (!isPanelOpen("ramus", s)) return D(0);
 +  const device = s.panels.ramus.device;
-+  const best = device.stageBest[device.stage];
-+  // A loop under the stage's floor counts as the floor (the record chase of a stage ends there).
-+  const time = Math.max(s.thisLoopTime, YGGDRASIL_FORMULAS.stageFloorSeconds(device.stage) * 1000);
-+  if (!best || !(s.thisLoopTime > 0) || time >= best) return D(0);
-+  const stageLog = 2 * device.stage + (device.stage && ms("ramus", 8) ? lg(2) : 0);
-+  return pow10(lg(10 * ((best / time) ** 2 - 1)) + stageLog + effectLog("ru") + lg(PRODUCTION_TUNE.ramus));
++  // A record from before the floors were raised counts as the floor, as a new one would.
++  const record = (device.stageBest[device.stage] || 0) / 1000;
++  const best = record > 0 ? Math.max(record, YGGDRASIL_FORMULAS.stageFloorSeconds(device.stage)) : 0;
++  return pow10(YGGDRASIL_FORMULAS.stageRewardLog({ best, stage: device.stage }) +
++    (device.stage && ms("ramus", 8) ? lg(2) : 0) + effectLog("ru") + lg(PRODUCTION_TUNE.ramus));
 +}
 +
 +export function mdGain(ygGained, env = readEnv(), s = state()) {
@@ -48887,11 +48888,13 @@ index 0000000000000000000000000000000000000000..329a13132575cfa28051c59256743dcb
 +  const rules = YGGDRASIL_DEVICE.stage;
 +  const floor = YGGDRASIL_FORMULAS.stageFloorSeconds(device.stage) * 1100;
 +  return has("ramus-9") && device.stage < rules.max && best > 0 &&
-+    (best < rules.unlockBelowSeconds * 1000 || best <= floor);
++    (best < rules.unlockBelowSeconds * 1000 || best <= floor) && s.panels.ramus.amount.gte(stagePrice(s));
 +}
++export const stagePrice = (s = state()) => pow10(YGGDRASIL_FORMULAS.stagePriceLog(s.panels.ramus.device.stage));
 +// A new stage starts its own best time (Iudicium difficulty tiers).
 +export function raiseStage(s = state()) {
 +  if (!canRaiseStage(s)) return false;
++  s.panels.ramus.amount = s.panels.ramus.amount.minus(stagePrice(s)).max(0);
 +  s.panels.ramus.device.stage++;
 +  return true;
 +}
@@ -48988,16 +48991,15 @@ index 0000000000000000000000000000000000000000..329a13132575cfa28051c59256743dcb
 +export function yggReset({ gains: wanted = true, byCircuit = false } = {}, s = state()) {
 +  const env = readEnv();
 +  const gains = wanted && env.x >= resetThreshold(s);
-+  const summary = { yg: D(0), rx: D(0), buried: D(0), ru: D(0), md: D(0), time: s.thisLoopTime, gameTime: s.thisLoopGameTime, x: env.x,
++  const summary = { yg: D(0), rx: D(0), buried: D(0), md: D(0), time: s.thisLoopTime, gameTime: s.thisLoopGameTime, x: env.x,
 +    active: s.active, gains, byCircuit };
 +  if (gains) {
 +    summary.yg = ygGain(env, s);
 +    // RX comes from the Radix generator chain; the burial value becomes its next tier-1 factor (generators.mjs).
 +    summary.buried = burialValue(env, s);
-+    summary.ru = ruGain(s);
 +    summary.md = mdGain(summary.yg, env, s);
 +    addAmount("world", summary.yg, s);
-+    for (const [id, key] of [["ramus", "ru"], ["arbor", "md"]]) addAmount(id, summary[key], s);
++    addAmount("arbor", summary.md, s);
 +  }
 +  if (gains) resetGenerators(summary.buried.gt(0) ? summary.buried : null, s);
 +  // New loop records (the circuit's personal-best blocks): loopTime, yg, antimatter.
@@ -49139,6 +49141,7 @@ index 0000000000000000000000000000000000000000..329a13132575cfa28051c59256743dcb
 +  // run at the offline efficiency, CN at 100% with cinis-7; Germen's time bonus stays real.
 +  const efficiency = bridge.offlineEfficiency();
 +  generatorTick(panelId => seconds * (panelId === "cinis" && has("cinis-7") ? 1 : efficiency), s);
++  addAmount("ramus", ruRate(s).times(seconds * efficiency), s);
 +  if (pouring && isPanelOpen("radix", s)) pourStep(seconds, s);
 +  const env = readEnv();
 +  checkRun(env, s);
@@ -49199,10 +49202,10 @@ index 0000000000000000000000000000000000000000..329a13132575cfa28051c59256743dcb
 +}
 diff --git a/src/own-game/ygg/data.mjs b/src/own-game/ygg/data.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..7573c24bf6ea2529fccfb9852df74db7b0ac1b18
+index 0000000000000000000000000000000000000000..d0fc8c66486248b8a6ef4b2058a610a6ea43287f
 --- /dev/null
 +++ b/src/own-game/ygg/data.mjs
-@@ -0,0 +1,1172 @@
+@@ -0,0 +1,1181 @@
 +// Copied from the final design (yggdrasil-data.mjs); circuit amount fields have no upper limit (research build). One source of truth for data.
 +// Yggdrasil design draft: data and formulas only (no Vue, no engine imports).
 +// Same exported names and record shapes as src/own-game/yggdrasil-mock.mjs (fd84f0b), so it can replace the mock.
@@ -49227,7 +49230,7 @@ index 0000000000000000000000000000000000000000..7573c24bf6ea2529fccfb9852df74db7
 +// Per-panel curve scale on top of T / 150 (pace-model tuned: tools/ygg-pace-model.mjs). It scales the log10 span of the
 +// panel's goals and first prices.
 +// 2026-12-21 continuous-spending re-tune (pace model --buys): cinis 2.1 -> 2.182, radix 2.2 -> 2.179, ramus 10 -> 11.66.
-+export const YGGDRASIL_CURVE = Object.freeze({ world: 1, cinis: 2.182, germen: 4.289, radix: 2.179, ramus: 10.59, arbor: 5.75 });
++export const YGGDRASIL_CURVE = Object.freeze({ world: 2.2, cinis: 2.182, germen: 4.289, radix: 4.36, ramus: 10.59, arbor: 5.75 });
 +export function defaultKnobs(T = DESIGN_T) {
 +  const k = T / 150;
 +  const knobs = { T, lowThreshold: 1 / 3 };
@@ -49265,12 +49268,16 @@ index 0000000000000000000000000000000000000000..7573c24bf6ea2529fccfb9852df74db7
 +}
 +export const EXPONENT_ROWS = Object.freeze({ "world-2": 0.0125, "arbor-5": 0.008 });
 +// Continuous spending re-tune (owner, 2026-12-21: resources are earned and spent continuously, as in AD; only CN has a
-+// holding cap). PRODUCTION_TUNE scales each panel resource's income (CN and GM per second, RX / RU / MD per reset);
++// holding cap). PRODUCTION_TUNE scales each panel resource's income (CN, GM, RX and RU per second, MD per reset);
 +// PRICE_SHAPE bends each panel's upgrade price positions (price position = position ^ shape), so with continuous
 +// buying each upgrade is first bought near its designed share of the panel's time (tools/ygg-pace-model.mjs --buys).
-+export const PRODUCTION_TUNE = Object.freeze({ cinis: 0.5, germen: 1, radix: 1.104, ramus: 11.55, arbor: 3.16 });
++export const PRODUCTION_TUNE = Object.freeze({ cinis: 0.16, germen: 0.8, radix: 0.9, ramus: 6e-5, arbor: 0.001 });
 +export const PRICE_SHAPE = Object.freeze({ world: 1, cinis: 0.67, germen: 2.44, radix: 3.41, ramus: 1.378, arbor: 0.736 });
 +export const pricePosition = (id, position) => position ** PRICE_SHAPE[id];
++// Repeatables of one panel that start at nearly one price are bought together and leave one long wait of a whole cost
++// step. So they lie this share of a step apart (as AD's dimensions differ in price), around the same average price.
++export const REPEAT_STAGGER = Object.freeze({ radix: 0.25 });
++const staggerLog = (id, index, count) => (REPEAT_STAGGER[id] ?? 0) * priceGrowthLog(id) * (index - (count - 1) / 2);
 +// Generator chains of Cinis, Germen and Radix (owner, 2026-12-22): AD antimatter-dimension shape. Tier 1 makes the
 +// panel resource, tier 2 makes tier 1, tier 3 makes tier 2. Each tier is bought with the panel resource: one price
 +// per group of 10 (AD), the price x GEN_COST_MULT[tier] after each 10 (AD cost multipliers per tier), and
@@ -49329,7 +49336,7 @@ index 0000000000000000000000000000000000000000..7573c24bf6ea2529fccfb9852df74db7
 +// Ramus branch stages (Iudicium tiers; owner, 2026-12-21: more stages, each with a rising loop-time floor). A stage can
 +// be raised once its best loop is under unlockBelowSeconds or within 10% of its floor.
 +export const RAMUS_STAGE = Object.freeze({ unlockBelowSeconds: 60, max: 20, rewardBase: 100, exponentLossPerStage: 0.032,
-+  floorBase: 5, floorGrowth: 1.3 });
++  floorBase: 25, floorGrowth: 1.15, recordSeconds: 360, noRecordSeconds: 3600, priceBase: 1e5, priceGrowth: 1200 });
 +// Panel-end antimatter exponents (owner, 2026-12-21): x10 per panel, trials x10 per tier, second ending ~e1e25.
 +export const PANEL_END_TARGETS = Object.freeze({ world: 9e15, cinis: 1e17, germen: 1e18, radix: 1e19, ramus: 1e20, arbor: 1e25 });
 +// Antimatter exponent range each panel's challenges sit in (Arbor's ends at trial tier 1).
@@ -49451,9 +49458,13 @@ index 0000000000000000000000000000000000000000..7573c24bf6ea2529fccfb9852df74db7
 +  pourMultiplier: ({ logPoured, logPourCap = POUR.baseLogCap, branch = 1 }) =>
 +    Math.max(1, POUR.maxMultiplier * 10 ** (POUR.exponent * (Math.min(logPoured, logPourCap) - POUR.baseLogCap))) * branch,
 +  burialLoss: ({ share, halved = false, freeShare = 0 }) => Math.max(0, share - freeShare) * (halved ? 0.5 : 1),
-+  // RU on an Yggdrasil reset, only when the loop beat the best loop time of the current stage.
-+  trGain: ({ best, time, stage = 0, mult = 1 }) =>
-+    (best && time < best ? 10 * ((best / time) ** 2 - 1) * 100 ** stage * mult : 0),
++  // RU is made every second, as Lai'tela's dark matter, and the best loop time of the stage multiplies it by AD's
++  // reality reward: 100^stage x (360 s / best)^2, at least 1 (celestials/laitela/laitela.js realityReward). log10.
++  stageRewardLog: ({ best, stage = 0 }) => Math.max(0, stage * Math.log10(RAMUS_STAGE.rewardBase) +
++    2 * Math.log10(RAMUS_STAGE.recordSeconds / (best > 0 ? best : RAMUS_STAGE.noRecordSeconds))),
++  // RU price of raising the branch stage from `stage`: paid with the panel's own resource and x priceGrowth a stage, as
++  // a Ra celestial's level is paid with its memories (celestials/ra/ra.js levelUp). log10.
++  stagePriceLog: stage => Math.log10(RAMUS_STAGE.priceBase) + stage * Math.log10(RAMUS_STAGE.priceGrowth),
 +  // Armageddon antimatter exponent multiplier in stage `stage` (x0.95 per stage, compounding).
 +  stageRestriction: stage => (1 - RAMUS_STAGE.exponentLossPerStage) ** stage,
 +  // Loop-time floor of a stage (seconds): a loop faster than this counts as this long for RU records, so each stage's
@@ -50031,7 +50042,7 @@ index 0000000000000000000000000000000000000000..7573c24bf6ea2529fccfb9852df74db7
 +      ["앞 패널 반복 상한 I", O, 0.1, 0, "Cinis·Germen·Radix 반복 업그레이드 상한 +5"],
 +      ["앞 패널 반복 상한 II", O, 0.3, 0, "Cinis·Germen·Radix 반복 업그레이드 상한 +10"],
 +      ["가지 교체 할인", O, 0.15, 0, "가지 교체 가격 ÷4"],
-+      ["가지 단계", O, 0.02, 0, `최고 바퀴 시간이 60초 미만이거나 단계 하한에 닿으면 가지 단계를 올릴 수 있음 (최대 ${RAMUS_STAGE.max})`],
++      ["가지 단계", O, 0.02, 0, `최고 바퀴 시간이 60초 미만이거나 단계 하한에 닿으면 RU로 가지 단계를 올릴 수 있음 (최대 ${RAMUS_STAGE.max})`],
 +      ["YG 배율 IV", O, 0.25, 0, "YG 획득 ×(RU 누적 + 1)^0.1"],
 +      ["RM 붓기 상한 I", O, 0.35, 0, "RM 붓기 상한 1e1000 → 1e1010 (붓기 배율 최대 ×250 → ×2,500)"],
 +      ["시간 정리 배율 II", O, 0.4, 0, "시간 정리 획득 ×(RU + 1)^0.2"],
@@ -50056,7 +50067,7 @@ index 0000000000000000000000000000000000000000..7573c24bf6ea2529fccfb9852df74db7
 +    ],
 +    quotes: [
 +      "가지는 한 방향으로만 뻗는다.",
-+      "더 빨리 닿을 때마다 라무스 포인트가 하나 늘어난다.",
++      "더 빨리 닿을수록 라무스 포인트가 더 많이 맺힌다.",
 +      "어느 쪽을 골라도 줄기는 하나다.",
 +    ],
 +  },
@@ -50142,7 +50153,8 @@ index 0000000000000000000000000000000000000000..7573c24bf6ea2529fccfb9852df74db7
 +      const id = `${section.id}-${number + 1}`;
 +      const shaped = pricePosition(section.id, position);
 +      const fixedLog = repeating ? undefined : ONE_TIME_PRICE_LOG[id];
-+      const price = fixedLog === undefined ? round3(amountAt(section.id, shaped, knobs)) : 10 ** fixedLog;
++      const stagger = repeating ? staggerLog(section.id, number, section.repeat) : 0;
++      const price = fixedLog === undefined ? round3(amountAt(section.id, shaped, knobs) * 10 ** stagger) : 10 ** fixedLog;
 +      // The antimatter-exponent repeatables (world-2, arbor-5) have an increasing price scale (AD's increasing cost
 +      // scaling, as the EP multiplier and Pelle rebuyables): log10 price grows by q x level^2, so their levels stay
 +      // near the exponent budget each panel end is built on (YGGDRASIL_EXPONENT_BUDGET) however large YG and MD get.
@@ -50161,12 +50173,12 @@ index 0000000000000000000000000000000000000000..7573c24bf6ea2529fccfb9852df74db7
 +        // log10 of the price (never overflows at high levels).
 +        costLogAt: (level, k = knobs) => {
 +          if (fixedLog !== undefined) return fixedLog;
-+          const b0 = Math.log10(YGGDRASIL_SCALE[section.id].base) + k[section.id] * span * shaped;
++          const b0 = Math.log10(YGGDRASIL_SCALE[section.id].base) + k[section.id] * span * shaped + stagger;
 +          return b0 + (repeating ? growthLog * level + quadratic * level * level + costScalingLog(b0, growthLog, level) : 0);
 +        },
 +        costAt(level, k = knobs) { return 10 ** this.costLogAt(level, k); },
 +        formula: fixedLog !== undefined ? `10^${fixedLog}` : repeating ?
-+          `${YGGDRASIL_SCALE[section.id].base} × 10^(κ × ${span} × ${round3(shaped)}) × ${round3(10 ** growthLog)}^레벨` :
++          `${YGGDRASIL_SCALE[section.id].base} × 10^(κ × ${span} × ${round3(shaped)}${stagger ? ` + ${round3(stagger)}` : ""}) × ${round3(10 ** growthLog)}^레벨` :
 +          `${YGGDRASIL_SCALE[section.id].base} × 10^(κ × ${span} × ${round3(shaped)})`,
 +      };
 +    });
@@ -50328,7 +50340,7 @@ index 0000000000000000000000000000000000000000..7573c24bf6ea2529fccfb9852df74db7
 +    "Ramus CN·GM 촉진", "Arbor 앞 패널 촉진", "세계수 GM 공급", "이정표", "연구", "도전 보상", "뿌리 회로 배치"],
 +  RX: [`생성기 1단 × (1 + 지난 초기화의 묻은 값 10 × 비율 × (EX 지수 ÷ 3e13 × BP 지수 ÷ 1e11)^q)^${GEN_BURIAL_POWER}`, "RM 붓기 배율(상한, RM 가지)", "Radix RX 획득", "Radix 묻기 효율", "Ramus RX 획득 촉진",
 +    "Arbor 앞 패널 촉진", "세계수 RX 공급", "이정표", "연구", "도전 보상", "뿌리 회로 배치"],
-+  RU: [`기본 ${tuneText(10 * PRODUCTION_TUNE.ramus)} × ((최고 ÷ 이번)^2 − 1)`, "가지 단계 100^단계", "Ramus RU 획득", "Arbor RU 획득 촉진",
++  RU: [`초당 기본 ${tuneText(PRODUCTION_TUNE.ramus)} × (${RAMUS_STAGE.recordSeconds}초 ÷ 이 단계 최고 바퀴)^2 × 100^단계 (최소 ×1)`, "Ramus RU 획득", "Arbor RU 획득 촉진",
 +    "세계수 RU 공급", "이정표", "연구", "도전·시련 보상", "뿌리 회로 배치"],
 +  MD: [`기본 ${tuneText(PRODUCTION_TUNE.arbor)} × (5 + 0.5 × Fames 시련 완료)^(log10(지수 ÷ 9e15) − 0.7) × log10(YG 획득 + 1)^1.5`, "Omen 시련 보상", "Mors 시련 보상", "Pestis 시련 보상", "마지막 시련 보상", "Arbor MD 생산", "시련 기록", "세계수 MD 공급", "이정표", "연구", "도전 보상", "뿌리 회로 배치"],
 +};
@@ -50339,14 +50351,14 @@ index 0000000000000000000000000000000000000000..7573c24bf6ea2529fccfb9852df74db7
 +  cinis: "CN은 키니스 생성기 1단이 만들고 상한까지 쌓입니다. 생성기는 CN으로 사며, 2단은 1단을, 3단은 2단을 만듭니다. 10개를 채울 때마다 그 단계의 생산이 오르고 가격도 오릅니다. 이그드라실 초기화를 하면 만들어진 생성기는 사라지고 산 개수만 남습니다. 상한은 바퀴 수로는 오르지 않고 Cinis 'CN 상한 증가', 이정표, 연구 같은 업그레이드로만 오릅니다(AD 복제자 상한처럼). 쓰지 않은 CN은 줄지 않습니다.",
 +  germen: "GM은 게르멘 생성기 1단이 만듭니다(생성기는 GM으로 사며 Cinis와 같은 방식). 마지막 이그드라실 초기화 뒤 시간이 지날수록 생산이 늘고, 12시간에 최대(×4)입니다. 초기화하면 다시 ×1부터.",
 +  radix: "RX는 라딕스 생성기 1단이 만듭니다(생성기는 RX로 사며 Cinis와 같은 방식). 이그드라실 초기화 때 EX·BP 기록의 일부(기본 10%)를 묻으면 묻은 양이 다음 바퀴 1단 생산을 키웁니다. 묻은 비율만큼 그 초기화의 YG가 줄어듭니다. RM은 버튼을 누르고 있는 동안 부어 넣고(돌려받지 못함), 부은 총량이 RX 획득 배율이 됩니다(기본 최대 ×250). 부은 총량은 이그드라실 초기화에도 남습니다.",
-+  ramus: "바퀴 시간이 최고 기록보다 짧으면 RU를 얻습니다. EX·BP·RM 가지 중 하나를 고르고, 바꾸려면 RU를 냅니다.",
++  ramus: "RU는 계속 생기고, 이 단계의 최고 바퀴가 짧을수록 많이 생깁니다. EX·BP·RM 가지 중 하나를 고르고, 바꾸거나 단계를 올리려면 RU를 냅니다.",
 +  arbor: "이그드라실 초기화마다 MD를 얻습니다. 시련 5개는 각각 5단계이고, 단계가 오를수록 목표 파괴력이 높아집니다. 단계를 끝낼 때마다 MD 획득이 영구히 늘고, 25단계를 모두 끝내면 두 번째 엔딩을 봅니다.",
 +  leaf: "AT는 패널 자원으로 삽니다. 자원마다 가격이 따로 오르고, 많이 살수록 더 가파르게 오릅니다. 연구를 사는 데 쓰고, 다시 고르면 다음 이그드라실 초기화 때 모두 돌려받습니다.",
 +  research: "연구 60개. 갈림길 4곳에서는 셋 중 하나만 고릅니다. 일부 연구는 회로 블록을 엽니다.",
 +  circuit: "블록을 놓고 연결하면 1초마다 왼쪽 입력부터 평가합니다. 감지·판단은 참/거짓이나 숫자를 보내고, 실행 블록은 입력이 참으로 바뀌는 순간 한 번 실행합니다. 증폭 블록은 붙어 있는 블록만 강화합니다.",
 +  challenges: "패널 도전은 제한을 건 Armageddon에서 정해진 파괴력에 닿는 도전입니다. 시작하면 이그드라실 초기화가 일어나고 YG는 받지 않습니다. 완료 보상은 영구입니다.",
 +  revives: "패널 이정표를 달성하면 Armageddon에서 꺼진 효과가 차례로 다시 켜집니다. 남은 효과는 Arbor Mundi에서 모두 돌아옵니다.",
-+  offline: "앱을 닫아 둔 시간도 진행됩니다. CN·GM·RX 생산은 오프라인 진행 효율(기본 50%)만큼의 시간만 흐른 것으로 계산합니다. Germen의 시간 보너스는 실제 시간이라 100% 반영됩니다.",
++  offline: "앱을 닫아 둔 시간도 진행됩니다. CN·GM·RX·RU 생산은 오프라인 진행 효율(기본 50%)만큼의 시간만 흐른 것으로 계산합니다. Germen의 시간 보너스는 실제 시간이라 100% 반영됩니다.",
 +};
 +
 +export const YGGDRASIL_OFFLINE = {
@@ -50355,8 +50367,8 @@ index 0000000000000000000000000000000000000000..7573c24bf6ea2529fccfb9852df74db7
 +  rules: [
 +    "Armageddon 안 진행은 엔진의 오프라인 시뮬레이션(simulateTime)을 그대로 씁니다.",
 +    "CN: 지난 시간 × 효율만큼의 시간으로 생산, 상한은 그대로(넘치면 버림). Cinis CN 오프라인 생산을 사면 100%.",
-+    "GM·RX: 생산 시간에 효율 적용. GM의 시간 보너스는 실제 시간이라 오프라인도 100% 반영. 생성기 단이 서로 쌓이므로 받는 양은 온라인의 (효율)배와 다를 수 있음.",
-+    "RU·MD: 이그드라실 초기화 때만 생기므로, 회로나 자동 이그드라실 초기화가 오프라인 중 실행한 초기화에서만 생깁니다.",
++    "GM·RX·RU: 생산 시간에 효율 적용. GM의 시간 보너스는 실제 시간이라 오프라인도 100% 반영. 생성기 단이 서로 쌓이므로 받는 양은 온라인의 (효율)배와 다를 수 있음.",
++    "MD: 이그드라실 초기화 때만 생기므로, 회로나 자동 이그드라실 초기화가 오프라인 중 실행한 초기화에서만 생깁니다.",
 +    "회로: 오프라인 중 10초 단위로 평가(최대 8640단계). 이그드라실 초기화는 오프라인 1시간에 최대 6번.",
 +    "최대 24시간까지 계산하고 남는 시간은 버립니다.",
 +  ],
@@ -50700,7 +50712,7 @@ index 0000000000000000000000000000000000000000..f05bbc8acb0c401e44c11a1f0f0773f0
 +}
 diff --git a/src/own-game/ygg/extras-data.mjs b/src/own-game/ygg/extras-data.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..16e8fbcb1619be566fe82bc9cd2cb5f99b7112fa
+index 0000000000000000000000000000000000000000..ad7d7cee248096fa5e288380ac05c04f2b8a620b
 --- /dev/null
 +++ b/src/own-game/ygg/extras-data.mjs
 @@ -0,0 +1,79 @@
@@ -50738,7 +50750,7 @@ index 0000000000000000000000000000000000000000..16e8fbcb1619be566fe82bc9cd2cb5f9
 +  germen: ["싹은 서두르지 않는다.", "기다린 시간만큼 줄기는 굵어진다.", "멈춰 있는 것처럼 보여도 자라고 있다."],
 +  radix: ["쓰지 않고 묻어 둔 것이 뿌리가 된다.", "뿌리는 보이지 않는 곳에서 세계를 붙잡는다.",
 +    "버린 것이 아니다. 다음을 위해 남긴 것이다.", "땅은 받은 만큼 돌려준다."],
-+  ramus: ["가지는 한 방향으로만 뻗는다.", "더 빨리 닿을 때마다 라무스 포인트가 하나 늘어난다.",
++  ramus: ["가지는 한 방향으로만 뻗는다.", "더 빨리 닿을수록 라무스 포인트가 더 많이 맺힌다.",
 +    "어느 쪽을 골라도 줄기는 하나다."],
 +  arbor: ["다섯 세계의 짐을 지고 끝까지 가야 한다.", "제약을 하나 넘을 때마다 문디 핵이 하나 맺힌다.",
 +    "다섯 시련이 모두 끝나면 세계를 다시 심을 수 있다.", "Armageddon은 끝이 아니라 흙이었다."],
@@ -50751,14 +50763,14 @@ index 0000000000000000000000000000000000000000..16e8fbcb1619be566fe82bc9cd2cb5f9
 +  ["Cinis (CN)", "CN은 키니스 생성기 1단이 만들고 상한까지 쌓입니다. 생성기는 CN으로 사며, 2단은 1단을, 3단은 2단을 만듭니다. 10개를 채울 때마다 그 단계의 생산이 오르고 가격도 오릅니다. 이그드라실 초기화를 하면 만들어진 생성기는 사라지고 산 개수만 남습니다. 상한은 바퀴 수로는 오르지 않고 Cinis 'CN 상한 증가', 이정표, 연구 같은 업그레이드로만 오릅니다(AD 복제자 상한처럼). 쓰지 않은 CN은 줄지 않습니다."],
 +  ["Germen (GM)", "GM은 게르멘 생성기 1단이 만듭니다(생성기는 GM으로 사며 Cinis와 같은 방식). 마지막 이그드라실 초기화 뒤 시간이 지날수록 생산이 늘고, 12시간에 최대(×4)입니다. 초기화하면 다시 ×1부터."],
 +  ["Radix (RX)", "RX는 라딕스 생성기 1단이 만듭니다(생성기는 RX로 사며 Cinis와 같은 방식). 이그드라실 초기화 때 EX·BP 기록의 일부(기본 10%)를 묻으면 묻은 양이 다음 바퀴 1단 생산을 키웁니다. 묻은 비율만큼 그 초기화의 YG가 줄어듭니다. RM은 버튼을 누르고 있는 동안 부어 넣고(돌려받지 못함), 부은 총량이 RX 획득 배율이 됩니다(기본 최대 ×250). 부은 총량은 이그드라실 초기화에도 남습니다."],
-+  ["Ramus (RU)", "바퀴 시간이 최고 기록보다 짧으면 RU를 얻습니다. EX·BP·RM 가지 중 하나를 고르고, 바꾸려면 RU를 냅니다."],
++  ["Ramus (RU)", "RU는 계속 생기고, 이 단계의 최고 바퀴가 짧을수록 많이 생깁니다. EX·BP·RM 가지 중 하나를 고르고, 바꾸거나 단계를 올리려면 RU를 냅니다."],
 +  ["Arbor Mundi (MD)", "이그드라실 초기화마다 MD를 얻습니다. 시련 5개는 각각 5단계이고, 단계가 오를수록 목표 파괴력이 높아집니다. 단계를 끝낼 때마다 MD 획득이 영구히 늘고, 25단계를 모두 끝내면 두 번째 엔딩을 봅니다. MD 누적에는 이자처럼 붙는 몫도 있습니다: 실제 시간 1시간마다 누적의 약 4.7%(끝낸 시련 단계마다 4%씩 빨라짐)가 붙고, 이그드라실 초기화 때 함께 받습니다. 초기화를 자주 해도 이 몫은 늘지 않습니다."],
 +  ["아르보르 정리 (AT)", "AT는 패널 자원으로 삽니다. 자원마다 가격이 따로 오르고, 많이 살수록 더 가파르게 오릅니다. 연구를 사는 데 쓰고, 다시 고르면 다음 이그드라실 초기화 때 모두 돌려받습니다."],
 +  ["연구", "연구 60개. 갈림길 4곳에서는 셋 중 하나만 고릅니다. 일부 연구는 회로 블록을 엽니다."],
 +  ["뿌리 회로", "블록을 놓고 연결하면 1초마다 왼쪽 입력부터 평가합니다. 감지·판단은 참/거짓이나 숫자를 보내고, 실행 블록은 입력이 참으로 바뀌는 순간 한 번 실행합니다. 증폭 블록은 붙어 있는 블록만 강화합니다."],
 +  ["패널 도전", "패널 도전은 제한을 건 Armageddon에서 정해진 파괴력에 닿는 도전입니다. 시작하면 이그드라실 초기화가 일어나고 YG는 받지 않습니다. 완료 보상은 영구입니다."],
 +  ["되살아나는 효과", "패널 이정표를 달성하면 Armageddon에서 꺼진 효과가 차례로 다시 켜집니다. 남은 효과는 Arbor Mundi에서 모두 돌아옵니다."],
-+  ["오프라인 진행", "앱을 닫아 둔 시간도 최대 24시간까지 진행됩니다. CN·GM·RX 생산은 오프라인 진행 효율(기본 50%)만큼의 시간만 흐른 것으로 계산합니다. 생성기의 단이 서로를 만들며 쌓이므로 받는 양은 온라인의 절반보다 많거나 적을 수 있습니다. Germen의 시간 보너스는 실제 시간이라 100% 반영됩니다. 오프라인 중 이그드라실 초기화는 1시간에 최대 6번입니다."],
++  ["오프라인 진행", "앱을 닫아 둔 시간도 최대 24시간까지 진행됩니다. CN·GM·RX·RU 생산은 오프라인 진행 효율(기본 50%)만큼의 시간만 흐른 것으로 계산합니다. 생성기의 단이 서로를 만들며 쌓이므로 받는 양은 온라인의 절반보다 많거나 적을 수 있습니다. Germen의 시간 보너스는 실제 시간이라 100% 반영됩니다. 오프라인 중 이그드라실 초기화는 1시간에 최대 6번입니다."],
 +]);
 +
 +export const YGG_OFFLINE = Object.freeze({
@@ -51375,10 +51387,10 @@ index 0000000000000000000000000000000000000000..b686cbc0f7c26d26c63861b2b1e04667
 +}
 diff --git a/src/own-game/ygg/hooks.mjs b/src/own-game/ygg/hooks.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..f7dafbf051ea4d709648ccec2c6bd2e7193d4658
+index 0000000000000000000000000000000000000000..b3d3479872dea2d12b0a1facdfda598307eacabc
 --- /dev/null
 +++ b/src/own-game/ygg/hooks.mjs
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,93 @@
 +// Engine hook helpers for gains that combine a multiplier, a power and run restrictions. Each one returns the value it
 +// was given, untouched, while the post-ending system is locked (no arithmetic at all).
 +import { isYggUnlocked, yggEffectLog, yggPow, yggRestriction, yggTimes } from "./effects.mjs";
@@ -51388,14 +51400,26 @@ index 0000000000000000000000000000000000000000..f7dafbf051ea4d709648ccec2c6bd2e7
 +// production like the Effarig antimatter glyph). The threshold is the doom end (e9e15) raised by the antimatter
 +// exponent power the player owns, so the exponent each panel's content gives is reached and game speed or galaxy
 +// generation past it shortens the loop instead of pushing the exponent on.
-+export const PRODUCTION_SOFTCAP_POWER = 0.015;
++export const PRODUCTION_SOFTCAP_POWER = 0.003;
 +export function yggProductionSoftcapStart() {
 +  return ENDING_EXPONENT * 10 ** yggEffectLog("antimatterExponent");
++}
++// The start never falls inside one loop: several exponent sources read the panel resource held, so buying with it (or
++// raising a branch stage) would put the cap under the antimatter already made and stop the loop until it is earned
++// again. The next loop starts from what is owned then. Not saved: after a load the loop goes on from the current value.
++let loopStart = { state: null, time: 0, start: 0 };
++function heldSoftcapStart() {
++  const state = globalThis.player.yggdrasil;
++  const time = state.thisLoopTime;
++  if (loopStart.state !== state || time < loopStart.time || time === 0) loopStart = { state, time, start: 0 };
++  loopStart.time = time;
++  loopStart.start = Math.max(loopStart.start, yggProductionSoftcapStart());
++  return loopStart.start;
 +}
 +export function yggProductionSoftcap(production) {
 +  if (!isYggUnlocked() || production.lte(10)) return production;
 +  const log = production.log10();
-+  const start = yggProductionSoftcapStart();
++  const start = heldSoftcapStart();
 +  if (!(log > start)) return production;
 +  return Decimal.pow10(start * (log / start) ** PRODUCTION_SOFTCAP_POWER);
 +}
@@ -53750,10 +53774,10 @@ index 0000000000000000000000000000000000000000..95c1bb13d126d6803b2177c03b6dc223
 +}
 diff --git a/src/own-game/ygg/record-repair.mjs b/src/own-game/ygg/record-repair.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..8b4361cb19d0382c113a93bd74c15610ce9a05a2
+index 0000000000000000000000000000000000000000..4dcbe9852847db57fdd7bc024fc6808ffe8ad6ed
 --- /dev/null
 +++ b/src/own-game/ygg/record-repair.mjs
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,62 @@
 +// One-time repair of loop-time records a give-up left behind. Before 2026-12-22 a reset inside a running challenge or
 +// trial below the reset threshold counted as a loop: it paid nothing but wrote its few seconds as the best loop time
 +// and as the stage's best, and a stage record that no real loop can beat pays no RU ever again.
@@ -53790,8 +53814,9 @@ index 0000000000000000000000000000000000000000..8b4361cb19d0382c113a93bd74c15610
 +  const complete = rows.length >= state.loops;
 +  const best = rewarded.length ? Math.min(...rewarded) : 0;
 +  // `counted`: the time a loop is recorded with (a stage record never goes under its floor).
-+  const isWrong = (record, counted) => record > 0 && !rewarded.some(time => counted(time) <= record) &&
-+    (complete || giveUps.some(time => counted(time) === record));
++  // The record is counted the same way: the floors were raised on 2026-12-22, so a true record can lie under its floor.
++  const isWrong = (record, counted) => record > 0 && !rewarded.some(time => counted(time) <= counted(record)) &&
++    (complete || giveUps.some(time => counted(time) === counted(record)));
 +
 +  if (isWrong(state.bestLoopTime, time => time)) state.bestLoopTime = best;
 +
@@ -53800,7 +53825,7 @@ index 0000000000000000000000000000000000000000..8b4361cb19d0382c113a93bd74c15610
 +  for (const stage of Object.keys(stageBest)) {
 +    const counted = time => Math.max(time, YGGDRASIL_FORMULAS.stageFloorSeconds(Number(stage)) * 1000);
 +    const unpaid = stage === "0" && ramus.total.eq(0) && challengeReached(state) &&
-+      !rewarded.some(time => counted(time) <= stageBest[stage]);
++      !rewarded.some(time => counted(time) <= counted(stageBest[stage]));
 +    if (!unpaid && !isWrong(stageBest[stage], counted)) continue;
 +    if (best) stageBest[stage] = counted(best);
 +    else delete stageBest[stage];
@@ -54693,10 +54718,10 @@ index 0000000000000000000000000000000000000000..af4e40bfc2cfbc82afb143a99d42ba72
 +}
 diff --git a/src/own-game/ygg/view.mjs b/src/own-game/ygg/view.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..6d1fdf7958d9d3b476d61ba9555702edd529c62a
+index 0000000000000000000000000000000000000000..12748a1b7e170456a142a7650451741f140d7549
 --- /dev/null
 +++ b/src/own-game/ygg/view.mjs
-@@ -0,0 +1,124 @@
+@@ -0,0 +1,127 @@
 +// Read-only view of the real post-ending state in the shape the screens were built on (the mock's `play` object), so
 +// the panels keep their markup. Numbers here are for display only (toNumber of Decimals; every panel amount of the
 +// design stays far below 1e300). Actions go through core.mjs.
@@ -54705,7 +54730,7 @@ index 0000000000000000000000000000000000000000..6d1fdf7958d9d3b476d61ba9555702ed
 +import {
 +  CHALLENGES, SECTION, TRIALS, autoArmageddonUnlocked, autoAverageUnlocked, autoResetUnlocked, averageRecentYg, canPour,
 +  canRaiseStage, isPouring, runGoal, pourCapLog, pourMultiplierLog, amountOf, autobuyerUnlocked, branchSwitchCost, burialLoss, burialMax, canBuyUpgrade, canStartRun, canYggReset, challengeDone,
-+  cnCap, cnRate, gmRate, isPanelOpen, mdGain, readEnv, ruGain, state, timeBonus as coreTimeBonus, totalOf,
++  cnCap, cnRate, gmRate, isPanelOpen, mdGain, milestoneReached, readEnv, ruRate, stagePrice, state, timeBonus as coreTimeBonus, totalOf,
 +  upgradeCap, upgradeCost, upgradeLevel, ygGain, ygGainLog,
 +} from "./core.mjs";
 +import { yggEffectLog } from "./effects.mjs";
@@ -54722,7 +54747,7 @@ index 0000000000000000000000000000000000000000..6d1fdf7958d9d3b476d61ba9555702ed
 +
 +// Panels whose resource is gained on a reset (RU, MD): the head shows the next reset's gain, not a rate. CN, GM and RX
 +// come from the generator chains (generators.mjs) and show their per-second output.
-+export const RESET_GAINED = ["ramus", "arbor"];
++export const RESET_GAINED = ["arbor"];
 +
 +export function buildYggView() {
 +  const s = state();
@@ -54741,6 +54766,9 @@ index 0000000000000000000000000000000000000000..6d1fdf7958d9d3b476d61ba9555702ed
 +    balances: Object.fromEntries(YGGDRASIL_SECTIONS.map(section => [section.id, shown(amountOf(section.id))])),
 +    totals: Object.fromEntries(YGGDRASIL_SECTIONS.map(section => [section.id, num(totalOf(section.id))])),
 +    levels,
++    // Milestones reached, 1-based per section: a milestone once reached stays, also when its goal is above the total now.
++    milestones: Object.fromEntries(YGGDRASIL_SECTIONS.map(section => [section.id,
++      section.goals.map((_, i) => i + 1).filter(n => milestoneReached(section.id, n, s))])),
 +    auto: { ...s.auto },
 +    autoUnlocked: Object.fromEntries(YGGDRASIL_SECTIONS.map(section => [section.id, autobuyerUnlocked(section.id)])),
 +    unlocks: yggOpenPanels(),
@@ -54762,7 +54790,7 @@ index 0000000000000000000000000000000000000000..6d1fdf7958d9d3b476d61ba9555702ed
 +    },
 +    // Ramus stage (Iudicium tiers): best loop time of this stage in seconds (0 = none), exponent factor now and next.
 +    stage: {
-+      now: s.panels.ramus.device.stage, max: YGGDRASIL_DEVICE.stage.max, canRaise: canRaiseStage(s),
++      now: s.panels.ramus.device.stage, max: YGGDRASIL_DEVICE.stage.max, canRaise: canRaiseStage(s), price: shown(stagePrice(s)),
 +      best: (s.panels.ramus.device.stageBest[s.panels.ramus.device.stage] || 0) / 1000,
 +      // Loop-time floor of this stage (seconds): faster loops count as this long.
 +      floor: YGGDRASIL_FORMULAS.stageFloorSeconds(s.panels.ramus.device.stage),
@@ -54781,9 +54809,9 @@ index 0000000000000000000000000000000000000000..6d1fdf7958d9d3b476d61ba9555702ed
 +    canReset: canYggReset(env, s),
 +    x: env.x,
 +    // Gains of a reset (RX comes from its generator chain, not from the reset).
-+    nextGains: { ramus: shown(ruGain(s)), arbor: shown(mdGain(gain, env, s)) },
++    nextGains: { arbor: shown(mdGain(gain, env, s)) },
 +    rates: { world: 0, cinis: shown(generatorOutput("cinis", s)), germen: shown(generatorOutput("germen", s)),
-+      radix: shown(generatorOutput("radix", s)) },
++      radix: shown(generatorOutput("radix", s)), ramus: shown(ruRate(s)) },
 +    cap: num(cnCap(s.loops)),
 +    // The cap after one more Cinis "CN 상한 증가" level (the cap never grows with the loop count).
 +    nextCap: num(cnCap().times(10 ** CN_CAP_RAISE.perLevel)),
@@ -54823,7 +54851,7 @@ index 0000000000000000000000000000000000000000..6d1fdf7958d9d3b476d61ba9555702ed
 +export const sectionById = id => SECTION[id];
 diff --git a/src/own-game/ygg/wire.mjs b/src/own-game/ygg/wire.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..40cfc03159580d780a2a2eed7928f0f9eb02e342
+index 0000000000000000000000000000000000000000..17e45e418d62e9130505792bb43f440ab4ba01d4
 --- /dev/null
 +++ b/src/own-game/ygg/wire.mjs
 @@ -0,0 +1,97 @@
@@ -54908,7 +54936,7 @@ index 0000000000000000000000000000000000000000..40cfc03159580d780a2a2eed7928f0f9
 +  const records = summary.records ?? {};
 +  yggLoopFinished({
 +    realTime: summary.time, gameTime: summary.gameTime, yg: summary.yg, exponent: summary.x,
-+    gains: { cinis: 0, germen: 0, radix: 0, ramus: summary.ru, arbor: summary.md },
++    gains: { cinis: 0, germen: 0, radix: 0, ramus: 0, arbor: summary.md },
 +    branch: s.panels.ramus.device.branch,
 +    burial: Math.round(100 * burialShare(s)),
 +    challenge: summary.active || "",
@@ -55201,10 +55229,10 @@ index 0000000000000000000000000000000000000000..0e5eedf9d3b51e9835d069d658ec2cea
 +};
 diff --git a/src/own-game/yggdrasil-state.mjs b/src/own-game/yggdrasil-state.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..c58504cf9651d84c84ca278bef37462584e5f60f
+index 0000000000000000000000000000000000000000..10319b312d29e35e4a5401f423462dbae8f01fab
 --- /dev/null
 +++ b/src/own-game/yggdrasil-state.mjs
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,83 @@
 +import { YGGDRASIL_DEVICE, YGGDRASIL_SECTIONS, YGGDRASIL_SEED } from "./yggdrasil-mock.mjs";
 +
 +export const YGGDRASIL_STORAGE_KEY = "infinite-simulation:yggdrasil-review:v1";
@@ -55220,6 +55248,8 @@ index 0000000000000000000000000000000000000000..c58504cf9651d84c84ca278bef374625
 +
 +export function formatYggTime(seconds) {
 +  const minutes = Math.floor(seconds / 60);
++  // Under an hour with seconds: a stage floor or a loop record of 25 s read "0시간 0분".
++  if (minutes < 60) return `${minutes ? `${minutes}분 ` : ""}${Math.floor(seconds % 60)}초`;
 +  return `${Math.floor(minutes / 60)}시간 ${minutes % 60}분`;
 +}
 +

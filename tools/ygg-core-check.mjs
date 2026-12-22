@@ -194,15 +194,24 @@ globalThis.player.reality.realityMachines = new Decimal(1e8);
 core.setPouring(true); core.pourStep(60); core.setPouring(false);
 ok(globalThis.player.reality.realityMachines.gte(0) && globalThis.player.yggdrasil.rmPoured <= 8 + 1e-6, "pour limited by RM held");
 
-// ---- Ramus: RU from beating the best loop time; branches -------------------------------------------------------------
+// ---- Ramus: RU per second x the record reward (Lai'tela); branches -------------------------------------------------------------
 globalThis.player = freshPlayer({ x: 1e17 });
 const m = globalThis.player.yggdrasil;
 m.panels.ramus.open = true;
 m.thisLoopTime = 7200e3; core.yggReset();
-ok(m.panels.ramus.amount.eq(0) && m.panels.ramus.device.stageBest[0] === 7200e3, "first loop only records the time");
-setX(1e17); m.thisLoopTime = 3600e3; const ru = core.yggReset().ru;
-near(ru.toNumber(), 10 * ((7200 / 3600) ** 2 - 1) * data.PRODUCTION_TUNE.ramus, 1e-9, "RU = 10 x ((best / this)^2 - 1)");
-setX(1e17); m.thisLoopTime = 5000e3; ok(core.yggReset().ru.eq(0), "no RU when the record is not beaten");
+ok(m.panels.ramus.amount.eq(0) && m.panels.ramus.device.stageBest[0] === 7200e3, "a reset pays no RU, it records the time");
+near(core.ruRate().toNumber(), data.PRODUCTION_TUNE.ramus, 1e-9, "RU per second = the base with a slow record (reward at least x1)");
+setX(1e17); m.thisLoopTime = 60e3; core.yggReset();
+near(core.ruRate().toNumber(), 36 * data.PRODUCTION_TUNE.ramus, 1e-9, "RU per second x (360 s / best)^2");
+{
+  // The dead end of 2026-12-22: RU came only from a better record, so it stopped once loops had one length.
+  const held = m.panels.ramus.amount;
+  for (let i = 0; i < 5; i++) { setX(1e17); core.yggTick(60e3); core.yggReset(); }
+  near(m.panels.ramus.amount.minus(held).toNumber(), 300 * 36 * data.PRODUCTION_TUNE.ramus, 1e-6,
+    "RU keeps coming when every loop takes the same time");
+}
+setX(1e17); m.thisLoopTime = 3600e3; core.yggReset();
+ok(m.panels.ramus.device.stageBest[0] === 60e3, "a slower loop keeps the record");
 ok(core.chooseBranch("EX") && m.panels.ramus.device.switches === 0, "first branch choice is free");
 m.panels.ramus.amount = new Decimal(0);
 ok(!core.chooseBranch("BP"), "a switch needs RU");
@@ -212,7 +221,7 @@ near(price.toNumber(), data.amountAt("ramus", 0.2, core.KNOBS) / 2, 1e-9, "switc
 m.panels.ramus.amount = price.times(3);
 ok(core.chooseBranch("BP") && m.panels.ramus.device.switches === 1, "switch paid");
 near(core.branchSwitchCost().toNumber(), price.toNumber() * 2, 1e-9, "switch price x2 per switch");
-ok(m.panels.ramus.device.stageBest[0] === 3600e3, "switching keeps the best time");
+ok(m.panels.ramus.device.stageBest[0] === 60e3, "switching keeps the best time");
 
 // ---- Ramus branch stages: a rising loop-time floor per stage ---------------------------------------------------------
 {
@@ -232,12 +241,17 @@ ok(m.panels.ramus.device.stageBest[0] === 3600e3, "switching keeps the best time
   r.thisLoopTime = floorMs * 4; core.yggReset();
   setX(1e17); r.thisLoopTime = floorMs / 2; core.yggReset();
   ok(r.panels.ramus.device.stageBest[3] === floorMs, "a loop under the floor is recorded as the floor");
-  near(r.panels.ramus.amount.toNumber() > 0 ? 1 : 0, 1, 0, "beating a record down to the floor still gives RU");
-  const before = r.panels.ramus.amount.toNumber();
+  const rate = core.ruRate(r).toNumber();
   setX(1e17); r.thisLoopTime = floorMs / 3; core.yggReset();
-  ok(r.panels.ramus.amount.toNumber() === before, "no RU below the floor once the floor is the record");
+  near(core.ruRate(r).toNumber(), rate, 1e-9, "a loop under the floor does not raise the record reward");
+  const stagePrice = core.stagePrice(r);
+  near(stagePrice.log10(), Math.log10(rules.priceBase) + 3 * Math.log10(rules.priceGrowth), 1e-9, "stage price x priceGrowth a stage");
+  r.panels.ramus.amount = stagePrice.times(0.99);
+  ok(!core.canRaiseStage(r) && !core.raiseStage(r), "a stage is not raised without its RU price");
+  r.panels.ramus.amount = stagePrice.times(3);
   ok(core.canRaiseStage(r), "a stage whose record is the floor can be raised");
   ok(core.raiseStage(r) && r.panels.ramus.device.stage === 4 && !core.canRaiseStage(r), "raising starts a new record");
+  near(r.panels.ramus.amount.div(stagePrice).toNumber(), 2, 1e-9, "raising takes the price once");
   r.panels.ramus.device.stage = rules.max;
   r.panels.ramus.device.stageBest = { ...r.panels.ramus.device.stageBest, [rules.max]: 1000 };
   ok(!core.canRaiseStage(r), "no raise past the last stage");

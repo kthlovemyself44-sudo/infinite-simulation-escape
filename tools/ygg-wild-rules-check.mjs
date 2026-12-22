@@ -141,7 +141,7 @@ const lg = value => new Decimal(value).log10();
 // RX comes from the Radix chain: its panel factor (radixFactor), as cnRate and gmRate are for the other two chains.
 const read = {
   yg: () => core.ygGainLog(), cn: () => lg(core.cnRate()), gm: () => lg(core.gmRate()), rx: () => lg(generators.panelFactor("radix")),
-  ru: () => lg(core.ruGain()), remnants: () => lg(Pelle.remnantsGain), realityShards: () => lg(Pelle.realityShardGainPerSecond),
+  ru: () => lg(core.ruRate()), remnants: () => lg(Pelle.remnantsGain), realityShards: () => lg(Pelle.realityShardGainPerSecond),
   gameSpeed: () => lg(getGameSpeedupFactor()), galaxyGen: () => lg(GalaxyGenerator.gainPerSecond), atCost: () => research.atPriceLog10("CN"),
 };
 let compared = 0;

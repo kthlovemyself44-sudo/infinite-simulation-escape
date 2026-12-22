@@ -11,6 +11,7 @@ const revive = await import("@/own-game/ygg/revive.mjs");
 const achievements = await import("@/own-game/ygg/achievements.mjs");
 const records = await import("@/own-game/ygg/records.mjs");
 const hooks = await import("@/own-game/ygg/hooks.mjs");
+const { buildYggView, formatYggTime } = await import("@/own-game/ygg/view.mjs");
 const { engineActions, syncRiftOrder } = await import("@/own-game/ygg/actions.mjs");
 const { RAMUS_STAGE, YGGDRASIL_TRIALS } = await import("@/own-game/ygg/data.mjs");
 
@@ -111,7 +112,13 @@ check("old save: a 3-second give-up is no record; the next real loop earns RU ag
   s.panels.ramus.open = true;
   reach(REACHED);
   s.thisLoopTime = 600000;
-  assert.ok(core.yggReset().ru.gt(0));
+  const slow = core.ruRate();
+  core.yggReset();
+  assert.ok(slow.gt(0) && stageRecord(s) === 600000);
+  s.thisLoopTime = 60000;
+  reach(REACHED);
+  core.yggReset();
+  assert.ok(core.ruRate().gt(slow), "a better record raises the RU income");
 });
 
 check("old save: give-ups only leave no record, and an earned achievement 195 stays", () => {
@@ -267,6 +274,46 @@ check("a Ramus stage above 8 survives a save", () => {
   player.yggdrasil.panels.ramus.device.stage = 999;
   coreState.normalizeYggCore(player.yggdrasil);
   assert.equal(player.yggdrasil.panels.ramus.device.stage, RAMUS_STAGE.max);
+});
+
+check("old save on higher goals: milestones once reached stay, in the effects and on the screen", () => {
+  const s = start();
+  s.main.milestones = [1, 2, 3, 4, 5, 6, 7, 8];
+  s.ygTotal = new Decimal(92); // the goal of milestone 8 before the prices were widened (2026-12-22)
+  s.panels.cinis.open = true;
+  coreState.normalizeYggCore(s);
+  for (let i = 0; i < 20; i++) tick(50);
+  assert.ok(core.SECTION.world.goals[7].amount > 92);
+  assert.ok(core.autobuyerUnlocked("world"));
+  assert.deepEqual(player.yggdrasil.main.milestones, [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(buildYggView().milestones.world, [1, 2, 3, 4, 5, 6, 7, 8]);
+});
+
+check("times under an hour show seconds (the loop floor of a Ramus stage is 25 s)", () => {
+  assert.equal(formatYggTime(25), "25초");
+  assert.equal(formatYggTime(409), "6분 49초");
+  assert.equal(formatYggTime(7260), "2시간 1분");
+});
+
+// ---- buying never stops a loop ----
+check("the production cap does not fall inside a loop when the held CN is spent, and starts again with the next", () => {
+  const s = start();
+  s.panels.cinis.open = true;
+  s.panels.cinis.total = new Decimal(1e17);
+  s.panels.cinis.amount = new Decimal(1e15);
+  s.main.milestones = [1];
+  s.panels.cinis.milestones = [1];
+  s.panels.cinis.upgrades = { "cinis-4": 1 };
+  s.thisLoopTime = 1000;
+  const huge = Decimal.pow10(1e25);
+  const before = hooks.yggProductionSoftcap(huge).log10();
+  s.panels.cinis.amount = new Decimal(0);
+  const start0 = hooks.yggProductionSoftcapStart();
+  s.thisLoopTime = 2000;
+  assert.equal(hooks.yggProductionSoftcap(huge).log10(), before);
+  s.thisLoopTime = 0;
+  const next = hooks.yggProductionSoftcap(huge).log10();
+  assert.ok(next < before && next >= start0);
 });
 
 // ---- offline ----
@@ -503,7 +550,6 @@ check("the generator rows draw on the first update (the global mixin updates bef
   assert.deepEqual(vm.rows.map(row => row.name.match(/\d단/gu)), [["1단"], ["2단"], ["3단"]]);
 });
 
-const { buildYggView } = await import("@/own-game/ygg/view.mjs");
 check("panel amounts and effects past 1.8e308 stay readable (Decimal, not Infinity)", () => {
   const s = start();
   s.panels.cinis.open = true;
