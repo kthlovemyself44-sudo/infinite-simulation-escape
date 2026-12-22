@@ -20671,7 +20671,7 @@ index 0000000000000000000000000000000000000000..20a8505dddc5995cc5c3cc95cf6c48b5
 +</style>
 diff --git a/src/components/own-game/YggdrasilPlacement.vue b/src/components/own-game/YggdrasilPlacement.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..a76ad89a81ea5b52843e965252e0bf17eb81b456
+index 0000000000000000000000000000000000000000..b28c3c7b5dce4f507a0913e9acb988cd903f2e0e
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilPlacement.vue
 @@ -0,0 +1,225 @@
@@ -20687,7 +20687,7 @@ index 0000000000000000000000000000000000000000..a76ad89a81ea5b52843e965252e0bf17
 +
 +const MUTATION_TEXT = {
 +  diagBreath: "숨 칸 대각선 반값", looseCrowd: "붐빔 기준 +2", longChain: "사슬 감쇠 0.95", flipZones: "가장자리↔가운데",
-+  sameAmpBonus: "같은 증폭 짝 +2", doubleObstacles: "장애물 두 배", backwardFacing: "기운이 뒤로", diagHeat: "열 대각선",
++  sameAmpBonus: "같은 증폭 짝 +2", doubleObstacles: "장애물 두 배", backwardFacing: "기운이 뒤로", diagHeat: "열 대각선·양옆",
 +};
 +const FAMILY_TEXT = { sense: "감지", logic: "판단", flow: "흐름", action: "실행", boost: "증폭", record: "기록" };
 +const PAIRS = Object.keys(AMP_PAIRS);
@@ -43369,10 +43369,10 @@ index 0000000000000000000000000000000000000000..73cf1cc6e2d2503fcb96f7ae20ce912b
 +}
 diff --git a/src/own-game/away-summary.mjs b/src/own-game/away-summary.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..85ed1f520669ea893a4b706ba9c8abad8b642221
+index 0000000000000000000000000000000000000000..44c884f51f1b2187b2dbf204dc5a4dad6f9e76ad
 --- /dev/null
 +++ b/src/own-game/away-summary.mjs
-@@ -0,0 +1,118 @@
+@@ -0,0 +1,121 @@
 +// The engine's offline summary ("while you were away", components/modals/AwayProgressEntry.vue) on our shell:
 +// the same rows (GameDatabase.awayProgressTypes through AwayProgressTypes), the same rules (a row shows when its
 +// value went up, its option is on and it is unlocked; equal displayed values count as no change), with our resource
@@ -43450,6 +43450,9 @@ index 0000000000000000000000000000000000000000..85ed1f520669ea893a4b706ba9c8abad
 +  return unit ? `${text}${unit}` : text;
 +}
 +
++// "로" after a number read aloud: 0 (십, 백, 천), 3 (삼) and 6 (육) take "으로".
++const withRo = text => `${text}${/[036]$/u.test(text) ? "으로" : "로"}`;
++
 +// One row of the summary, or null when the engine would hide it (no visible increase, option off, locked).
 +export function awayRow(item, playerBefore, playerAfter) {
 +  if (!item.appearsInAwayModal) return null;
@@ -43472,7 +43475,7 @@ index 0000000000000000000000000000000000000000..85ed1f520669ea893a4b706ba9c8abad
 +    label: awayLabel(item),
 +    color: look.color ?? "var(--ink)",
 +    exponent: veryLarge,
-+    text: `${from}에서 ${to}로 증가`,
++    text: `${from}에서 ${withRo(to)} 증가`,
 +  };
 +}
 +
@@ -46538,7 +46541,7 @@ index 0000000000000000000000000000000000000000..4b668fbbf99800c52e07a491b22cd6f1
 +];
 diff --git a/src/own-game/ygg/circuit-guide.mjs b/src/own-game/ygg/circuit-guide.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..a6af3352ac04d9f6a229c4e4a0ca7b888a1f13a4
+index 0000000000000000000000000000000000000000..7a38d49c4b75c4005869fcfb67d90218cad526c7
 --- /dev/null
 +++ b/src/own-game/ygg/circuit-guide.mjs
 @@ -0,0 +1,811 @@
@@ -46807,7 +46810,7 @@ index 0000000000000000000000000000000000000000..a6af3352ac04d9f6a229c4e4a0ca7b88
 +  { id: "W4", name: "유지비", unlock: "Radix",
 +    summary: "놓은 블록마다 고정 비용을 냅니다.",
 +    numbers: ["블록 하나마다 상한의 0.1 ÷ (그 패널 블록 상한)을 지금 패널 자원 채널에서 뺍니다.",
-+      "꽉 찬 보드 = −10%.",
++      "일반 블록으로 꽉 찬 보드 = −10%. 광폭 블록도 유지비를 내서 6개까지 다 놓으면 −11.4%.",
 +      "소프트캡 뒤에 빼지만, 그 바퀴 배치 효과의 35%를 넘지는 않습니다."],
 +    diagram: ["S- F- X-", ". . .", ". . ."], caption: "블록 3개 = 유지비 3개분.",
 +    tradeoff: "블록이 많을수록 손해입니다. 꼭 필요한 자동화만 남기세요." },
@@ -46818,8 +46821,8 @@ index 0000000000000000000000000000000000000000..a6af3352ac04d9f6a229c4e4a0ca7b88
 +    tradeoff: "약해진 종류는 점수보다 자동화 역할로 두는 편이 낫습니다." },
 +  { id: "W6", name: "엄격한 붐빔·다툼", unlock: "Radix",
 +    summary: "붐빔과 다툼의 벌이 커집니다.",
-+    numbers: ["붐빔 배율 0.35 → 0.2.", "막힘 −1 → −2.", "다툼 2배(−4)."],
-+    diagram: ["S F J", "X R- F", "S . X"], caption: "가운데 블록: 막힘 −2, 붐빔 ×0.2.",
++    numbers: ["붐빔 배율 0.35 → 0.2. 단, 감소를 모두 곱해도 ×0.3에서 멈춥니다.", "막힘 −1 → −2.", "다툼 2배(−4)."],
++    diagram: ["S F J", "X R- F", "S . X"], caption: "가운데 블록: 막힘 −2, 붐빔은 ×0.3에서 멈춤.",
 +    tradeoff: "자동화를 위해 뭉친 무리가 보통 모드보다 훨씬 크게 깎입니다." },
 +  { id: "W7", name: "짧은 최근 창", unlock: "Radix",
 +    summary: "최근 실행으로 치는 시간이 짧아집니다.",
@@ -46861,7 +46864,7 @@ index 0000000000000000000000000000000000000000..a6af3352ac04d9f6a229c4e4a0ca7b88
 +    tradeoff: "블록을 띄워 숨 칸을 만들면 불이 끊깁니다. 이어 두면 숨 칸이 줄어듭니다." },
 +  { id: "W13", name: "변이", unlock: "Ramus",
 +    summary: "10바퀴마다 규칙 하나가 뒤집힙니다.",
-+    numbers: ["바퀴 수로 정해진 8가지 중 하나: 숨 칸을 대각선 4칸에서도 반만큼 셈 · 붐빔 기준 +2칸 · 사슬 감쇠 0.95(최대 깊이 6) · 가장자리와 가운데 성질이 바뀜 · 같은 증폭끼리 붙으면 다툼 대신 +2 · 장애물 칸 두 배 · 기운이 앞이 아니라 뒤와 양옆으로 · 열이 대각선 이웃에도 퍼짐.",
++    numbers: ["바퀴 수로 정해진 8가지 중 하나: 숨 칸을 대각선 4칸에서도 반만큼 셈 · 붐빔 기준 +2칸 · 사슬 감쇠 0.95(점수는 연결 5개까지만 늘어남) · 가장자리와 가운데 성질이 바뀜 · 같은 증폭끼리 붙으면 다툼 대신 +2 · 장애물 칸 두 배 · 기운이 앞이 아니라 뒤와 양옆으로 · 열이 대각선 이웃과 양옆 칸에도 퍼짐.",
 +      "다음 변이는 바퀴 수가 10의 배수가 될 때 바뀌고, 몇 바퀴 남았는지 보여 줍니다."],
 +    diagram: ["o . o", ". A .", "o . o"], caption: "예: 대각선 숨 칸 변이 중에는 대각선 빈 칸도 반만큼.",
 +    tradeoff: "변이에 맞춘 배치는 10바퀴 뒤에 다시 손봐야 합니다." },
@@ -49048,7 +49051,7 @@ index 0000000000000000000000000000000000000000..fabd2a6d8e306b3ed4cfbf5572f8d17e
 +}
 diff --git a/src/own-game/ygg/data.mjs b/src/own-game/ygg/data.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..3355d5bd0959ed3f45620db80a0fc2bf444b1af0
+index 0000000000000000000000000000000000000000..58be88316b2e2d885e51870856f515bd18464c99
 --- /dev/null
 +++ b/src/own-game/ygg/data.mjs
 @@ -0,0 +1,1172 @@
@@ -49365,7 +49368,7 @@ index 0000000000000000000000000000000000000000..3355d5bd0959ed3f45620db80a0fc2bf
 +    ["RU 증폭", "선택한 가지 효과 +10%", ["growth-ring"]], ["파괴력 심화", "Armageddon 안 파괴력 지수 ×1.1", []],
 +    ["속도 심화", "Armageddon 안 게임 속도 ×3", []]],
 +  [["현실 파편 심화", "현실 파편 획득 ×1e4", []], ["대각선 확장", "블록 실행 주기 −10%", ["diagonal"]],
-+    ["YG 심화", "YG 획득 ×1.5", []], ["증폭 결합", "증폭 블록 효과 +10%", ["combine"]],
++    ["YG 심화", "YG 획득 ×1.5", []], ["증폭 결합", "증폭 블록 효과 +10%. 광폭 W3에서는 연결 거리와 출력 개수가 고정이라 늘지 않습니다. 배치 점수는 5칸 연결까지 셉니다.", ["combine"]],
 +    ["생성기 심화", "은하 생성기 속도 ×10", []], ["자원 심화", "CN·GM·RX 획득 ×3", []]],
 +  [["BP 심화", "BP 획득 지수 +1%", []], ["EX 가지 심화", "EX 가지 효과 ×2", []],
 +    ["BP 가지 심화", "BP 가지 효과 ×2", []], ["RM 가지 심화", "RM 가지 효과 ×2", []],
@@ -51531,7 +51534,7 @@ index 0000000000000000000000000000000000000000..caddd0b7a05ce6e4ceb6945ccde16135
 +}
 diff --git a/src/own-game/ygg/placement-data.mjs b/src/own-game/ygg/placement-data.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..c09bb55c19056e719ab18870f52c80a9791f53b5
+index 0000000000000000000000000000000000000000..8a5d214c31cd4cda3a97e76e0e4ee8b4518148f6
 --- /dev/null
 +++ b/src/own-game/ygg/placement-data.mjs
 @@ -0,0 +1,1300 @@
@@ -51803,12 +51806,12 @@ index 0000000000000000000000000000000000000000..c09bb55c19056e719ab18870f52c80a9
 +export const MUTATIONS = [
 +  { id: "diagBreath", text: "숨 칸을 대각선 4칸에서도 반만큼 셉니다." },
 +  { id: "looseCrowd", text: "붐빔 기준이 2칸 늘어납니다." },
-+  { id: "longChain", text: "사슬 감쇠 0.95, 대신 최대 깊이 6." },
++  { id: "longChain", text: "사슬 감쇠 0.95, 대신 점수는 연결 5개까지만 늘어납니다." },
 +  { id: "flipZones", text: "가장자리와 가운데의 성질이 바뀝니다." },
 +  { id: "sameAmpBonus", text: "같은 증폭끼리 붙으면 다툼 대신 +2." },
 +  { id: "doubleObstacles", text: "장애물 칸이 두 배입니다." },
 +  { id: "backwardFacing", text: "기운이 앞이 아니라 뒤와 양옆으로 나갑니다." },
-+  { id: "diagHeat", text: "열이 대각선 이웃에도 퍼집니다." },
++  { id: "diagHeat", text: "열이 대각선 이웃과 양옆 칸에도 퍼집니다." },
 +];
 +// Combo locks (W17): exact arrangements, any of 4 rotations; facing (optional) rotates with the arrangement.
 +// cells: [dx, dy, type, facing?]; empty: [dx, dy] cells that must be empty. Their clues are story quotes

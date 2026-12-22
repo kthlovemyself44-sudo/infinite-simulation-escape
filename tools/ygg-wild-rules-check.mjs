@@ -1,8 +1,7 @@
 // The 17 wild (광폭) placement rules on the real engine, one by one: for each rule the smallest board that triggers it,
 // the numbers the engine applies, and the numbers of the rule's text (circuit-guide.mjs WILD_RULES) as the expected values.
-// Prints one row per number; "DIFF" rows are known differences between text and game that wait for the owner's decision
-// (they fail when the game's number changes). For every board with an effect it also compares three things: the engine value with and
-// without the layout, the layout's hook, and the text of the effect summary.
+// Prints one row per number; a row fails when the game's number changes or the text no longer says it.
+// For every board with an effect it also compares three things: the engine value with and without the layout, the layout's hook, and the text of the effect summary.
 // Usage: node tools/ygg-wild-rules-check.mjs (save folder as in ygg-circuit-live-check.mjs; skipped when missing)
 import fs from "node:fs";
 import path from "node:path";
@@ -41,16 +40,6 @@ function row(id, quote, measured, expected) {
   rows.set(id, rows.get(id) + 1);
   const short = value => (typeof value === "number" ? Number(value.toFixed(4)) : value);
   console.log(`${ok ? "OK  " : "FAIL"} ${id} ${RULE.get(id).name} | "${quote}" | measured ${short(measured)}${ok ? "" : ` | expected ${short(expected)}`}`);
-}
-
-// A known difference: `now` is what the game does today, `text` what the rule says.
-const known = [];
-function difference(id, quote, measured, now, text) {
-  const ok = close(measured, now) && [RULE.get(id).summary, ...RULE.get(id).numbers].join(" ").includes(quote);
-  if (ok) passed++; else failed++;
-  rows.set(id, rows.get(id) + 1);
-  known.push(id);
-  console.log(`${ok ? "DIFF" : "FAIL"} ${id} ${RULE.get(id).name} | "${quote}" | measured ${typeof measured === "number" ? Number(measured.toFixed(4)) : measured} | text ${text}`);
 }
 
 // ---- the game ----
@@ -284,8 +273,9 @@ function compareEngine(label) {
   const share = result => result.total.upkeep / result.total.cap;
   const wildOnly = new Set(data.WILD_BLOCKS.map(item => item.id));
   const plain = full(COMPLETE_BLOCKS.filter(([, type]) => !wildOnly.has(type)));
-  row("W4", "꽉 찬 보드 = −10%", share(plain), 0.1);
-  difference("W4", "꽉 찬 보드 = −10%", share(full(COMPLETE_BLOCKS)), 0.1 * 49 / 43, "10%, also with 6 wild-only blocks");
+  row("W4", "일반 블록으로 꽉 찬 보드 = −10%", share(plain), 0.1);
+  row("W4", "광폭 블록도 유지비를 내서 6개까지 다 놓으면 −11.4%", Number(share(full(COMPLETE_BLOCKS)).toFixed(3)), 0.114);
+  row("W4", "6개까지 다 놓으면", data.WILD_BLOCK_SLOTS, 6);
 }
 
 // ---- W5 weak kind ----
@@ -304,7 +294,7 @@ function compareEngine(label) {
 {
   const crowd = [[1, "resource", 4, 4, { resource: "CN" }], [2, "power-cell", 3, 3], [3, "wait", 5, 3], [4, "and", 3, 5], [5, "count", 5, 5], [6, "reopen", 4, 3]];
   const loops = loopWith({ mutation: "longChain", notWeak: ["sense"], free: around(crowd) });
-  // The factor as applied to the points: the floor of all reductions together (x0.3) is above 0.2.
+  // The factor as applied to the points: all reductions together stop at x0.3, so 0.2 is never reached.
   const applied = () => {
     const item = block(put(crowd, [], loops), 1);
     return item.points / item.raw;
@@ -312,7 +302,8 @@ function compareEngine(label) {
   crowd[1][1] = "or"; // the power cell only lights the board, and works in wild mode only
   row("W6", "붐빔 배율 0.35", normal(applied), 0.35);
   crowd[1][1] = "power-cell";
-  difference("W6", "붐빔 배율 0.35 → 0.2", applied(), 0.3, 0.2);
+  row("W6", "붐빔 배율 0.35 → 0.2", factor(put(crowd, [], loops), 1, "dense"), 0.2);
+  row("W6", "감소를 모두 곱해도 ×0.3에서 멈춥니다", applied(), 0.3);
   const closed = [[1, "count", 4, 4], [2, "reopen", 4, 3], [3, "wait", 5, 4], [4, "and", 3, 4], [5, "count", 4, 5]];
   const enclosed = () => rawRule(put(closed, [], loops), 1, "N5");
   row("W6", "막힘 −1 → −2", `${normal(enclosed)} ${enclosed()}`, "-1 -2");
@@ -435,24 +426,25 @@ function compareEngine(label) {
     return under("longChain", blocks, blocks.slice(1).map((_, i) => [i + 1, i + 2])).overlay.chains[0].v;
   };
   row("W13", "사슬 감쇠 0.95", chain(3), 0.15 * 1.95);
-  // 5 links to the action block, then 6 (without the halving of W15): the sixth adds nothing.
-  difference("W13", "최대 깊이 6", chain(7) * 2 - chain(6), 0, "a 6th link still adds 0.15 x 0.95^5 = 0.116");
+  // The 5th link still adds its part; the 6th adds nothing (compared without the halving of W15).
+  row("W13", "점수는 연결 5개까지만 늘어남", chain(6) - chain(5), 0.15 * 0.95 ** 4);
+  row("W13", "점수는 연결 5개까지만 늘어남", chain(7) * 2 - chain(6), 0);
   const edge = mutation => under(mutation, [[1, "ember", 4, 0], [2, "armageddon", 4, 2]]).overlay.breathing.find(item => item.cell === "5,0").v;
   row("W13", "가장자리와 가운데 성질이 바뀜", edge("flipZones") / edge("looseCrowd"), 0.5 / 1.25);
   row("W13", "같은 증폭끼리 붙으면 다툼 대신 +2", rawRule(under("sameAmpBonus", [[1, "ember", 4, 6], [2, "ember", 5, 6]]), 1, "N3"), 2);
   row("W13", "장애물 칸 두 배", put([], [], loopWith({ mutation: "doubleObstacles" })).overlay.obstacles.length, 8);
   row("W13", "기운이 앞이 아니라 뒤와 양옆으로", breath(under("backwardFacing", amp)), "3,6 4,5 4,7");
-  const hot = [[1, "repeat", 4, 4], [2, "and", 5, 4], [3, "and", 5, 3], [4, "and", 5, 5], [5, "and", 3, 4], [6, "and", 4, 3], [7, "and", 4, 5]];
+  const hot = [[1, "repeat", 4, 4], [2, "and", 5, 4], [3, "and", 5, 3], [4, "and", 5, 5], [5, "and", 3, 4], [6, "and", 4, 3], [7, "and", 4, 5],
+    [8, "and", 3, 3], [9, "and", 3, 5]];
   const heated = (mutation) => {
     put(hot, [], loopWith({ mutation, notWeak: ["flow", "logic"], free: around(hot, 0) }));
     placement.noteFired(1, 999);
     const result = again();
     return hot.slice(1).map(([id]) => (factor(result, id, "heated") < 1 ? 1 : 0)).join("");
   };
-  // front, two front diagonals, back, two sides
-  row("W13", "열이 대각선 이웃에도 퍼짐", heated("diagHeat").slice(0, 3), "111");
-  difference("W13", "열이 대각선 이웃에도 퍼짐", heated("diagHeat").slice(3), "011", "not said: the two side cells get heat too");
-  row("W9", "열은 앞으로만 퍼집니다", `${heated("looseCrowd")} ${heated("backwardFacing")}`, "100000 100000");
+  // front, two front diagonals, back, two sides, two back diagonals
+  row("W13", "열이 대각선 이웃과 양옆 칸에도 퍼짐", heated("diagHeat"), "11101111");
+  row("W9", "열은 앞으로만 퍼집니다", `${heated("looseCrowd")} ${heated("backwardFacing")}`, "10000000 10000000");
 }
 
 // ---- W14 moving resonance cells ----
@@ -526,6 +518,5 @@ console.log(`${differences.length ? "FAIL" : "OK  "} engine value = hook = summa
 const missing = [...rows].filter(([, n]) => n === 0).map(([id]) => id);
 if (missing.length) failed++; else passed++;
 console.log(`${missing.length ? "FAIL" : "OK  "} every one of the ${rows.size} rules measured ${missing.join(" ")}`);
-console.log(`\n${known.length} known differences (${[...new Set(known)].join(" ")})`);
-console.log(`${passed} passed, ${failed} failed`);
+console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
