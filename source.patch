@@ -11185,10 +11185,10 @@ index 0000000000000000000000000000000000000000..949e1577cca56ba82468869b925d0db0
 +</style>
 diff --git a/src/components/own-game/OwnGameShell.vue b/src/components/own-game/OwnGameShell.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..9ffa87e06a30b2da212e5c1f4569e314f04e053c
+index 0000000000000000000000000000000000000000..b20f513daf0d33dea7b39152f12e19527a2ffa90
 --- /dev/null
 +++ b/src/components/own-game/OwnGameShell.vue
-@@ -0,0 +1,809 @@
+@@ -0,0 +1,810 @@
 +<script>
 +import { armOrRun } from "@/own-game/arm-confirm.mjs";
 +import OperationsPanel from "./OperationsPanel";
@@ -11213,6 +11213,7 @@ index 0000000000000000000000000000000000000000..9ffa87e06a30b2da212e5c1f4569e314
 +import OwnEndSequence from "./OwnEndSequence";
 +import OwnQuote from "./OwnQuote";
 +import OwnAwayProgress from "./OwnAwayProgress";
++import OwnOfflineProgress from "./OwnOfflineProgress";
 +import { endInteractivityOff, endingStage, endLabel, endTabHidden } from "@/own-game/end-sequence.mjs";
 +import { secondEndingProgress } from "@/own-game/ygg/ending.mjs";
 +import { yggLive } from "@/own-game/ygg/flag.mjs";
@@ -11262,7 +11263,8 @@ index 0000000000000000000000000000000000000000..9ffa87e06a30b2da212e5c1f4569e314
 +  components: {
 +    OperationsPanel, AutomationPanel, ShopTab, ExpansionPanels, SealPanels,
 +    ControlPanels, UtilityPanels, RegionFirstPanels, RegionFinalPanels, TimeOperations, RealityEntry, RunRecords, SaveSlots,
-+    InstallGame, StageProgress, YggdrasilReview, YggdrasilEnding, OwnEndSequence, OwnQuote, OwnAwayProgress
++    InstallGame, StageProgress, YggdrasilReview, YggdrasilEnding, OwnEndSequence, OwnQuote, OwnAwayProgress,
++    OwnOfflineProgress
 +  },
 +  beforeCreate() {
 +    // Non-reactive helpers for steady visuals (owner flicker report, 2026-12-21).
@@ -11285,7 +11287,7 @@ index 0000000000000000000000000000000000000000..9ffa87e06a30b2da212e5c1f4569e314
 +      lane, laneSpeed, energy: "–", escapePoints: "0", escaped: false,
 +      prestigeTiles: [], runStatus: "", sawEscapeTile: false, holeRow: null,
 +      yggLive, hasSaveError: false, production: "0", entryCount: "0", resources: [], pauseReason: "", continuum: false, continuumAvailable: false, nativeEnded: false, trialActive: false, activeAutoResets: "",
-+      lastPanels: {}, offline: false,
++      lastPanels: {},
 +      // The engine's ending drawn on our menus (end-sequence.mjs): endState, the second ending's restore progress.
 +      endStage: 0, endOff: false, restore: null,
 +    };
@@ -11729,7 +11731,6 @@ index 0000000000000000000000000000000000000000..9ffa87e06a30b2da212e5c1f4569e314
 +        this.gates = gates;
 +        if (!this.tabs.some(g => g.children.some(c => c.id === this.selectedSub))) this.selectPanel("operations");
 +      }
-+      this.offline = !!(ui.view.modal.progressBar && ui.view.modal.progressBar.progressName === "Ticks");
 +    },
 +    resetEndLatch() {
 +      this.sawEscapeTile = false;
@@ -11942,7 +11943,6 @@ index 0000000000000000000000000000000000000000..9ffa87e06a30b2da212e5c1f4569e314
 +        <p>{{ story }}</p>
 +        <button type="button" @click="closeStory">닫기</button>
 +      </section>
-+      <p v-if="offline && !yggdrasilActive" class="own-status">오프라인 계산 중…</p>
 +      <p v-if="hasSaveError && !yggdrasilActive" class="own-status" role="status">브라우저에 진행 상태를 저장할 수 없습니다.</p>
 +
 +      <YggdrasilReview v-if="yggdrasilActive" ref="yggdrasil" :panel="tab" @access="yggdrasilAccess = $event"
@@ -11994,10 +11994,97 @@ index 0000000000000000000000000000000000000000..9ffa87e06a30b2da212e5c1f4569e314
 +    </footer>
 +    <OwnQuote />
 +    <OwnAwayProgress />
++    <OwnOfflineProgress />
 +    <OwnEndSequence />
 +    <YggdrasilEnding v-if="yggLive" />
 +  </div>
 +</template>
+diff --git a/src/components/own-game/OwnOfflineProgress.vue b/src/components/own-game/OwnOfflineProgress.vue
+new file mode 100644
+index 0000000000000000000000000000000000000000..873e6d0beee8664527d93c07dec47d8fa6a67267
+--- /dev/null
++++ b/src/components/own-game/OwnOfflineProgress.vue
+@@ -0,0 +1,80 @@
++<script>
++// The engine's offline progress window (components/modals/ModalProgressBar.vue, filled by game.js simulateTime) in our
++// shell's dialog style: calculations done, time left, "Speed up" and "SKIP". The numbers, the buttons and the moment
++// it appears are the engine's own; as there, it covers the game and closes only when the calculation ends.
++import { timeText } from "@/own-game/achievement-tiers.mjs";
++
++const BUTTON_TEXT = { "Speed up": "빠르게", SKIP: "건너뛰기" };
++
++export default {
++  name: "OwnOfflineProgress",
++  computed: {
++    // Empty until the first batch is over (the engine sets {} first); other progress bars have other names.
++    progress() {
++      const bar = this.$viewModel.modal.progressBar;
++      return bar && bar.progressName === "Ticks" ? bar : null;
++    },
++    running() { return this.progress !== null; },
++    percent() { return this.progress.current / this.progress.max * 100; },
++    remainingTime() {
++      const { startTime, max, current } = this.progress;
++      const ms = (Date.now() - startTime) * (max - current) / current;
++      return timeText(Math.max(1, Math.ceil(ms / 1000)) * 1000);
++    },
++    buttons() {
++      return this.progress.buttons.map(button => ({ button, text: BUTTON_TEXT[button.text] ?? button.text,
++        ready: button.condition(this.progress.current, this.progress.max) }));
++    },
++  },
++  watch: {
++    running: { handler: "sync", immediate: true },
++  },
++  methods: {
++    int: value => formatInt(value),
++    sync() {
++      this.$nextTick(() => {
++        const dialog = this.$refs.dialog;
++        if (!dialog || dialog.open === this.running) return;
++        if (this.running) dialog.showModal();
++        else dialog.close();
++      });
++    },
++    press({ button, ready }) {
++      if (ready) button.click();
++    },
++  },
++};
++</script>
++
++<template>
++  <dialog ref="dialog" class="own-away own-offline" aria-labelledby="own-offline-title"
++          @cancel.prevent @keydown.esc.prevent @close="sync">
++    <template v-if="running">
++      <h2 id="own-offline-title">오프라인 진행 계산</h2>
++      <p>자리를 비운 동안 얻은 자원을 빨리 구하려고 정확도를 낮춰 계산합니다. '빠르게'는 남은 시간을 절반의 횟수로(최소 {{ int(500) }}번),
++        '건너뛰기'는 {{ int(10) }}번 만에 계산합니다.</p>
++      <div class="own-offline__state">
++        <span>계산 {{ int(progress.current) }} / {{ int(progress.max) }}</span>
++        <span>남은 시간 {{ remainingTime }}</span>
++        <div class="own-offline__bar" role="progressbar" aria-label="계산 진행" aria-valuemin="0" aria-valuemax="100"
++             :aria-valuenow="Math.floor(percent)"><i :style="{ width: percent + '%' }" /></div>
++      </div>
++      <div class="own-offline__buttons">
++        <button v-for="entry in buttons" :key="entry.button.text" type="button" class="own-away__ok"
++                :disabled="!entry.ready" @click="press(entry)">{{ entry.text }}</button>
++      </div>
++    </template>
++  </dialog>
++</template>
++
++<style>
++.own-offline[open] { grid-template-rows:none; gap:12px; }
++.own-offline p { margin:0; color:var(--sub,#d5cfd9); font-size:13px; line-height:1.5; word-break:keep-all; }
++.own-offline__state { display:grid; grid-template-columns:1fr auto; gap:6px 8px; font-size:13px; font-variant-numeric:tabular-nums; }
++.own-offline__bar { grid-column:1/-1; height:14px; background:#111115; border:1px solid var(--soft-rule,#38353e); border-radius:4px;
++  overflow:hidden; }
++.own-offline__bar i { display:block; height:100%; background:var(--patina,#79d695); }
++.own-offline__buttons { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
++.own-offline__buttons .own-away__ok { min-width:0; width:100%; min-height:44px; cursor:pointer; touch-action:manipulation; }
++.own-offline__buttons .own-away__ok:disabled { color:var(--muted,#b2afb7); border-color:var(--soft-rule,#38353e); cursor:default; }
++</style>
 diff --git a/src/components/own-game/OwnQuote.vue b/src/components/own-game/OwnQuote.vue
 new file mode 100644
 index 0000000000000000000000000000000000000000..4341b047b4b498095d67fd63ebf393e8a7980d1a
@@ -35956,10 +36043,17 @@ index 1ff3c1a98d15f12ecbfa194f46129c58831d0336..cf1b47b03b1d52838009cdcbb8e72c16
  
    // This is only ever called with amount = 1 or within buyMax under conditions that ensure the scaling doesn't
 diff --git a/src/core/math.js b/src/core/math.js
-index decc6c6235c13658887c22213e4622a44cf735cd..6470860f801a6b1215b84fc757aae7a3d4ebf632 100644
+index decc6c6235c13658887c22213e4622a44cf735cd..7d6e5c2c7c82743187c0229829e7f46842f94f99 100644
 --- a/src/core/math.js
 +++ b/src/core/math.js
-@@ -55,15 +55,19 @@ window.bulkBuyBinarySearch = function bulkBuyBinarySearch(money, costInfo, alrea
+@@ -52,18 +52,26 @@ window.bulkBuyBinarySearch = function bulkBuyBinarySearch(money, costInfo, alrea
+   // to figure out the upper limit
+   let cantBuy = 1;
+   let nextCost;
++  // A late Yggdrasil loop can pay for the last step of this search; prices only rise, so every step before it is
++  // affordable too. Asking for that step first saves the 52 steps, many times per tick.
++  const lastStep = 2 ** 52;
++  if (money.exponent >= 1e15 && money.gte(costFunction(alreadyBought + lastStep - 1))) cantBuy = lastStep;
    do {
      cantBuy *= 2;
      nextCost = costFunction(alreadyBought + cantBuy - 1);
@@ -35982,7 +36076,7 @@ index decc6c6235c13658887c22213e4622a44cf735cd..6470860f801a6b1215b84fc757aae7a3
    while (cantBuy - canBuy > 1) {
      const middle = Math.floor((canBuy + cantBuy) / 2);
      if (money.gte(costFunction(alreadyBought + middle - 1))) {
-@@ -84,7 +88,11 @@ window.bulkBuyBinarySearch = function bulkBuyBinarySearch(money, costInfo, alrea
+@@ -84,7 +92,11 @@ window.bulkBuyBinarySearch = function bulkBuyBinarySearch(money, costInfo, alrea
      const newCost = otherCost.plus(costFunction(alreadyBought + i - 1));
      if (newCost.eq(otherCost)) break;
      otherCost = newCost;
@@ -47518,10 +47612,10 @@ index 0000000000000000000000000000000000000000..8bf7153b471c014325aff173c77aacd1
 +}
 diff --git a/src/own-game/ygg/circuit.mjs b/src/own-game/ygg/circuit.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..4b50752947ca679c7cad52770c1335a0ea4fb33f
+index 0000000000000000000000000000000000000000..f496156b24f7aec83adc2ecf69d900cc77924b08
 --- /dev/null
 +++ b/src/own-game/ygg/circuit.mjs
-@@ -0,0 +1,500 @@
+@@ -0,0 +1,504 @@
 +// Root circuit runtime: a deterministic, bounded evaluator for the 43 blocks (design section 13).
 +// AD pattern: the automator runs one command per fixed interval (automator-backend.js:453, :741-743).
 +//
@@ -47994,8 +48088,12 @@ index 0000000000000000000000000000000000000000..4b50752947ca679c7cad52770c1335a0
 +    session.accumulator += seconds;
 +    let steps = 0;
 +    while (session.accumulator >= OFFLINE_STEP_SECONDS && steps < MAX_OFFLINE_STEPS_PER_TICK) {
++      if (session.offlineSteps >= MAX_OFFLINE_STEPS) {
++        // The budget of this absence is used up: the rest does nothing, so it is dropped at once.
++        session.accumulator = 0;
++        break;
++      }
 +      session.accumulator -= OFFLINE_STEP_SECONDS;
-+      if (session.offlineSteps >= MAX_OFFLINE_STEPS) continue;
 +      if (pausedFor(circuit, OFFLINE_STEP_SECONDS)) continue;
 +      session.offlineSteps++;
 +      substep(plan, runtime, circuit, env, OFFLINE_STEP_SECONDS);
@@ -53874,10 +53972,10 @@ index 0000000000000000000000000000000000000000..61d10340db56744371b2c2c9abe86e88
 +}
 diff --git a/src/own-game/ygg/research.mjs b/src/own-game/ygg/research.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..2b5c1ac3e1535ad5f132c1d290a029b3baa08f7f
+index 0000000000000000000000000000000000000000..5312b8d9bdacb350c960d03df0c0b59d7814b917
 --- /dev/null
 +++ b/src/own-game/ygg/research.mjs
-@@ -0,0 +1,213 @@
+@@ -0,0 +1,215 @@
 +// Research tree (60 nodes, 4 three-way splits) and 아르보르 정리 (AT).
 +// AD patterns: AT is bought with panel resources on separate price tracks, like time theorems with AM / IP / EP
 +// (time-theorems.js:79-107); a split locks the other two choices, like the dimension and pace paths
@@ -53896,13 +53994,15 @@ index 0000000000000000000000000000000000000000..2b5c1ac3e1535ad5f132c1d290a029b3
 +const MAX_AT_PER_CLICK = 10000;
 +const LOOP_AT_MAX = 50; // world-32: +1 AT per Yggdrasil reset, at most 50
 +
-+export const isReviewLane = () => {
++// Read once: the lane never changes without a page load, and this is asked many times per tick.
++const reviewLane = (() => {
 +  try {
 +    return typeof location !== "undefined" && new URLSearchParams(location.search).get("review") === "yggdrasil";
 +  } catch {
 +    return false;
 +  }
-+};
++})();
++export const isReviewLane = () => reviewLane;
 +const state = () => globalThis.player?.yggdrasil?.research;
 +const owns = id => state()?.bought?.includes(id) === true;
 +export const ownsResearch = owns;
@@ -54086,10 +54186,10 @@ index 0000000000000000000000000000000000000000..2b5c1ac3e1535ad5f132c1d290a029b3
 +  offlineEfficiency: ["offlineEfficiency", 100],
 +});
 +registerYggEffect("research", name => {
-+  if (!isResearchOpen()) return undefined;
 +  const bonus = BONUS_NAMES[name];
++  if (!(bonus || MULTIPLIERS[name]) || !isResearchOpen()) return undefined;
 +  if (bonus) return researchAdd(bonus[0]) * bonus[1];
-+  return MULTIPLIERS[name] ? researchMult(name) : undefined;
++  return researchMult(name);
 +});
 diff --git a/src/own-game/ygg/review-lanes.mjs b/src/own-game/ygg/review-lanes.mjs
 new file mode 100644
@@ -54249,10 +54349,10 @@ index 0000000000000000000000000000000000000000..dd3e8e83ff0bb59ae76e971feb0df244
 +}
 diff --git a/src/own-game/ygg/revive.mjs b/src/own-game/ygg/revive.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..dd1aed124d97d33d669db7aad2705b6e2c4a62a6
+index 0000000000000000000000000000000000000000..e9fc7e7de9cab475e1341f54025a6aab88bb8dac
 --- /dev/null
 +++ b/src/own-game/ygg/revive.mjs
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,61 @@
 +// Revives: Armageddon-disabled engine items that the panel milestones switch back on (design section 11).
 +// The engine's own disabled checks ask isRevived / revivedMechanic; with nothing revived both answer false at once,
 +// so every engine check gives exactly the answer it gave before (golden-checked on the Armageddon saves).
@@ -54262,6 +54362,8 @@ index 0000000000000000000000000000000000000000..dd1aed124d97d33d669db7aad2705b6e
 +
 +const ITEMS = REVIVE_PANELS.flatMap(panel => YGGDRASIL_REVIVES[panel].map(item => ({ ...item, panel })));
 +let active = new Set();
++// The "mechanic:" entries of active without the prefix: the engine asks for them hundreds of times per tick.
++let mechanics = new Set();
 +let activeIds = "";
 +// withoutRevived results per prefix (each Pelle list has its own prefix), rebuilt when the revived set changes: the
 +// engine asks these lists for every achievement, study and upgrade check, many times per tick.
@@ -54273,7 +54375,7 @@ index 0000000000000000000000000000000000000000..dd1aed124d97d33d669db7aad2705b6e
 +
 +export function refreshRevives() {
 +  if (!yggUnlocked()) {
-+    if (active.size !== 0) active = new Set();
++    if (active.size !== 0) active = mechanics = new Set();
 +    activeIds = "";
 +    filtered = new Map();
 +    return;
@@ -54283,6 +54385,7 @@ index 0000000000000000000000000000000000000000..dd1aed124d97d33d669db7aad2705b6e
 +  if (ids !== activeIds) {
 +    activeIds = ids;
 +    active = new Set(items.flatMap(item => item.engine));
++    mechanics = new Set([...active].filter(id => id.startsWith("mechanic:")).map(id => id.slice("mechanic:".length)));
 +    filtered = new Map();
 +    // eslint-disable-next-line no-undef
 +    const extras = player.yggdrasil.extras;
@@ -54298,7 +54401,7 @@ index 0000000000000000000000000000000000000000..dd1aed124d97d33d669db7aad2705b6e
 +}
 +
 +export function revivedMechanic(name) {
-+  return active.size !== 0 && active.has(`mechanic:${name}`);
++  return mechanics.size !== 0 && mechanics.has(name);
 +}
 +
 +// The engine's Pelle lists without the revived entries (the same array contents when nothing is revived). The result
