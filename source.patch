@@ -18270,13 +18270,13 @@ index 0000000000000000000000000000000000000000..8ab763a2a0da0fe8ebbc356836d6eb02
 +</style>
 diff --git a/src/components/own-game/YggdrasilCircuit.vue b/src/components/own-game/YggdrasilCircuit.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..2c9ba100e7f0579c7e87b004b5055c7a744a4a1a
+index 0000000000000000000000000000000000000000..9efdd45af668e3bc58b70af366dfc452ca82d044
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilCircuit.vue
-@@ -0,0 +1,1095 @@
+@@ -0,0 +1,1105 @@
 +<script>
 +import { YGGDRASIL_CIRCUIT, YGGDRASIL_RESEARCH } from "@/own-game/ygg/data.mjs";
-+import { circuitLimits, linkCap, planCircuit } from "@/own-game/ygg/circuit.mjs";
++import { amplifyText, circuitLimits, linkCap, planCircuit } from "@/own-game/ygg/circuit.mjs";
 +import { isCircuitOpen } from "@/own-game/ygg/research.mjs";
 +import { clampAmount, formatAmount } from "@/own-game/ygg/amount.mjs";
 +import { environment } from "@/own-game/ygg/circuit-tick.mjs";
@@ -18288,7 +18288,7 @@ index 0000000000000000000000000000000000000000..2c9ba100e7f0579c7e87b004b5055c7a
 +} from "@/own-game/ygg/placement.mjs";
 +import { facingToCentre } from "@/own-game/ygg/placement-state.mjs";
 +import { burstFrac, crossWords, seededRandom } from "@/own-game/ygg/glitch-text.mjs";
-+import { yggInt, yggNumber, yggPercent, yggText } from "@/own-game/ygg/format.mjs";
++import { yggInt, yggMult, yggNumber, yggPercent, yggText } from "@/own-game/ygg/format.mjs";
 +import YggdrasilPlacement from "./YggdrasilPlacement";
 +import YggdrasilCircuitGuide from "./YggdrasilCircuitGuide";
 +
@@ -18315,7 +18315,9 @@ index 0000000000000000000000000000000000000000..2c9ba100e7f0579c7e87b004b5055c7a
 +];
 +const ARROW = { N: "↑", E: "→", S: "↓", W: "←" };
 +const FACINGS = ["N", "E", "S", "W"];
-+const HINT_CHUNK_MS = 40; // one slice of the search (a fixed count froze a slow phone for 0.2 s per slice)
++// One slice of the search lasts as long as it waited for its turn, within these limits: a fixed count froze a slow phone
++// for 0.2 s per slice, and short slices there waited 3 times longer than they worked (the game's ticks came between).
++const HINT_SLICE_MS = { min: 16, max: 100 };
 +const BURST_MS = 3000;
 +// The glitch itself (both kinds) is a short burst; the hint's values stay for BURST_MS.
 +const FX_MS = 1200;
@@ -18488,8 +18490,9 @@ index 0000000000000000000000000000000000000000..2c9ba100e7f0579c7e87b004b5055c7a
 +    explainText() {
 +      if (this.explain) return `${this.explain.cell} · ${this.explain.text}`;
 +      const pb = this.selectedBlock && this.overlay !== "off" ? this.pv?.blocks[this.selectedId] : null;
-+      if (!pb) return "";
-+      return [`점수 ${yggNumber(pb.score, 1)}`, ...pb.icons.map(icon => `${icon.glyph} ${icon.label}`)].join(" · ");
++      const amplify = this.activeType ? amplifyText(this.activeType.id, environment, { mult: yggMult, int: yggInt }) : "";
++      if (!pb) return amplify;
++      return [amplify, `점수 ${yggNumber(pb.score, 1)}`, ...pb.icons.map(icon => `${icon.glyph} ${icon.label}`)].filter(Boolean).join(" · ");
 +    },
 +    modeHint() {
 +      if (this.mode === "rotate") return "방향을 바꿀 블록을 누르세요(시계 방향 90°).";
@@ -18702,8 +18705,10 @@ index 0000000000000000000000000000000000000000..2c9ba100e7f0579c7e87b004b5055c7a
 +      const board = this.circuit;
 +      let marks = null;
 +      this.searching = true;
++      let asked = performance.now();
 +      const step = () => {
-+        const until = performance.now() + HINT_CHUNK_MS;
++        const started = performance.now();
++        const until = started + Math.min(HINT_SLICE_MS.max, Math.max(HINT_SLICE_MS.min, started - asked));
 +        let next;
 +        do {
 +          if (cells && !marks) {
@@ -18712,7 +18717,11 @@ index 0000000000000000000000000000000000000000..2c9ba100e7f0579c7e87b004b5055c7a
 +            next = { done: false };
 +          } else next = job.steps.next();
 +        } while (!next.done && performance.now() < until);
-+        if (!next.done) { this.hintJob = window.setTimeout(step, 0); return; }
++        if (!next.done) {
++          asked = performance.now();
++          this.hintJob = window.setTimeout(step, 0);
++          return;
++        }
 +        this.hintJob = null;
 +        this.searching = false;
 +        if (marks && board === this.circuit && subject === `${this.mode}|${this.chosenType}|${this.selectedId}`) this.markBestCell(marks);
@@ -18969,6 +18978,7 @@ index 0000000000000000000000000000000000000000..2c9ba100e7f0579c7e87b004b5055c7a
 +      } else if (parameter.kind === "number") {
 +        value = input.valueAsNumber;
 +        if (!Number.isFinite(value)) value = this.selectedBlock.settings[parameter.id] ?? parameter.initial;
++        if (parameter.whole) value = Math.round(value);
 +        value = Math.min(parameter.max, Math.max(parameter.min, value));
 +        input.value = value;
 +      }
@@ -19074,7 +19084,7 @@ index 0000000000000000000000000000000000000000..2c9ba100e7f0579c7e87b004b5055c7a
 +              @pointerenter="explainCell(cell)" @focus="explainCell(cell)">
 +        <span v-if="!cell.block && previewText(cell)" class="yc-pv"
 +              :data-sign="previewPercent(cell) > 0 ? 'up' : 'down'" aria-hidden="true">{{ previewText(cell) }}</span>
-+        <span v-if="cell.block" class="yc-chip" :data-short="columns > 7 && cellValue(cell) ? 'true' : null">
++        <span v-if="cell.block" class="yc-chip" :data-short="columns > 7 && (cellValue(cell) || !unlocked(cell.type)) ? 'true' : null">
 +          <b :data-text="cellFx(cell) === 'glitch' ? displayName(cell) : null">{{ displayName(cell) }}</b>
 +          <small v-if="!unlocked(cell.type)">잠김</small>
 +          <small v-else-if="cellValue(cell)">{{ cellValue(cell) }}</small>
@@ -19125,7 +19135,7 @@ index 0000000000000000000000000000000000000000..2c9ba100e7f0579c7e87b004b5055c7a
 +          </select>
 +          <input v-else-if="isAmount(parameter)" type="text" inputmode="text" autocomplete="off" spellcheck="false"
 +                 :value="parameterValue(parameter)" @change="saveSetting(parameter, $event)">
-+          <input v-else type="number" inputmode="decimal" :min="parameter.min" :max="parameter.max" step="any"
++          <input v-else type="number" :inputmode="parameter.whole ? 'numeric' : 'decimal'" :min="parameter.min" :max="parameter.max" :step="parameter.whole ? 1 : 'any'"
 +                 :value="parameterValue(parameter)" @change="saveSetting(parameter, $event)">
 +        </label>
 +      </div>
@@ -19371,10 +19381,10 @@ index 0000000000000000000000000000000000000000..2c9ba100e7f0579c7e87b004b5055c7a
 +</style>
 diff --git a/src/components/own-game/YggdrasilCircuitGuide.vue b/src/components/own-game/YggdrasilCircuitGuide.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..0c606540267c23a45af0fcfb3f6edfbfa62573d0
+index 0000000000000000000000000000000000000000..c233c2debd0c20d7950f4b79510801a378ac0356
 --- /dev/null
 +++ b/src/components/own-game/YggdrasilCircuitGuide.vue
-@@ -0,0 +1,602 @@
+@@ -0,0 +1,606 @@
 +<script>
 +// Root circuit guide: the "?" (first-visit intro, replayable) and "설명" (rules panel) buttons, block tooltips for
 +// the palette, and the starter layouts. Every text and the example data live in own-game/ygg/circuit-guide.mjs.
@@ -19386,8 +19396,10 @@ index 0000000000000000000000000000000000000000..0c606540267c23a45af0fcfb3f6edfbf
 +  STARTER_BOARD, STARTER_LAYOUTS, STARTER_TEXT, starterBlocks, TOOLTIP_TEXT, WILD_BLOCK_GUIDE, WILD_BLOCK_NOTES,
 +  WILD_OVERVIEW, WILD_RULES, wildAvailable, wildState,
 +} from "@/own-game/ygg/circuit-guide.mjs";
++import { amplifyText } from "@/own-game/ygg/circuit.mjs";
++import { environment } from "@/own-game/ygg/circuit-tick.mjs";
 +import { isCircuitOpen } from "@/own-game/ygg/research.mjs";
-+import { yggInt, yggText } from "@/own-game/ygg/format.mjs";
++import { yggInt, yggMult, yggText } from "@/own-game/ygg/format.mjs";
 +
 +const FAMILY_LABEL = { sense: "감", logic: "판", flow: "흐", action: "실", boost: "증", record: "기" };
 +const unlockPanel = new Map(RULE_UNLOCKS.map(rule => [rule.id, rule.panel]));
@@ -19639,6 +19651,8 @@ index 0000000000000000000000000000000000000000..0c606540267c23a45af0fcfb3f6edfbf
 +      const rules = new Set(this.wild.on ? this.open : this.open.filter(id => !id.startsWith("W")));
 +      const tip = blockTooltip(option.dataset.type, rules);
 +      if (!tip) return;
++      const amplify = amplifyText(option.dataset.type, environment, { mult: yggMult, int: yggInt });
++      if (amplify) tip.behavior += ` 지금: ${amplify}.`;
 +      const rect = option.getBoundingClientRect();
 +      const width = Math.min(300, window.innerWidth - 16);
 +      const left = Math.min(Math.max(8, rect.left + rect.width / 2 - width / 2), window.innerWidth - width - 8);
@@ -47243,10 +47257,10 @@ index 0000000000000000000000000000000000000000..8bf7153b471c014325aff173c77aacd1
 +}
 diff --git a/src/own-game/ygg/circuit.mjs b/src/own-game/ygg/circuit.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..927217aa8f229ad67eda73885e2cb95d02fe95ea
+index 0000000000000000000000000000000000000000..4b50752947ca679c7cad52770c1335a0ea4fb33f
 --- /dev/null
 +++ b/src/own-game/ygg/circuit.mjs
-@@ -0,0 +1,469 @@
+@@ -0,0 +1,500 @@
 +// Root circuit runtime: a deterministic, bounded evaluator for the 43 blocks (design section 13).
 +// AD pattern: the automator runs one command per fixed interval (automator-backend.js:453, :741-743).
 +//
@@ -47304,6 +47318,7 @@ index 0000000000000000000000000000000000000000..927217aa8f229ad67eda73885e2cb95d
 +  const value = Number(settingOf(block, id));
 +  if (!Number.isFinite(value)) return parameter?.initial ?? 0;
 +  if (!parameter) return value;
++  if (parameter.whole) return Math.min(parameter.max, Math.max(parameter.min, Math.round(value)));
 +  return Math.min(parameter.max ?? Infinity, Math.max(parameter.min, value));
 +};
 +const amountSetting = block => parseAmount(settingOf(block, "amount")) ?? parseAmount(TYPES.get(block.type)?.parameters
@@ -47330,6 +47345,43 @@ index 0000000000000000000000000000000000000000..927217aa8f229ad67eda73885e2cb95d
 +
 +export const linkCap = (type, boost = {}) =>
 +  (type === "sequence" ? boost.sequenceOutputs ?? 4 : type === "parallel" ? 2 : hasOutput(type) ? 1 : 0);
++
++// What the amplify effects are worth: kinds = the effects a block receives. yr-46 adds 10% to the unrounded value.
++// Times stay fractional (the evaluation period too: every 2.73 substeps means after 3, 3, 2, ... of them); a distance and
++// an output count must be whole, so with yr-46 they go to the nearest whole number (5.5 -> 6, 6.6 -> 7).
++export function amplifyValues(kinds, env) {
++  const extra = env.owns("yr-46") ? 1.1 : 1;
++  const strength = kind => extra * (kind !== "seed" && kinds.has("seed") ? 1.5 : 1);
++  const whole = value => (extra > 1 ? Math.round(value) : Math.floor(value));
++  const boost = { period: SUBSTEPS, timeFactor: 1, distance: 3, repeatFactor: 1, sequenceOutputs: 4 };
++  if (kinds.has("ember")) boost.period = SUBSTEPS * 0.5 / strength("ember");
++  if (kinds.has("sap")) boost.timeFactor = 0.5 / strength("sap");
++  if (kinds.has("nutrient")) boost.distance = whole(5 * strength("nutrient"));
++  if (kinds.has("growth-ring")) {
++    boost.repeatFactor = 2 * strength("growth-ring");
++    boost.sequenceOutputs = whole(6 * strength("growth-ring"));
++  }
++  // Wild W3 (short links): link distance 2 (4 next to 라딕스 물질), sequence outputs 3 (4 next to 라무스 포인트).
++  if (env.wildRule?.("W3")) {
++    boost.distance = kinds.has("nutrient") ? 4 : 2;
++    boost.sequenceOutputs = kinds.has("growth-ring") ? 4 : 3;
++  }
++  return boost;
++}
++
++// The current numbers of one amplify block; "" for the other blocks. mult and int are the screen's formatters
++// (format.mjs; mult shows two digits, so the 10% of yr-46 is visible).
++export function amplifyText(type, env, { mult, int }) {
++  const base = amplifyValues(new Set(), env);
++  const boost = amplifyValues(new Set([type]), env);
++  switch (type) {
++    case "ember": return `실행 주기 ${mult(boost.period / SUBSTEPS)}`;
++    case "sap": return `대기 시간과 주기 ${mult(boost.timeFactor)}`;
++    case "nutrient": return `연결 거리 ${int(base.distance)}칸 → ${int(boost.distance)}칸`;
++    case "growth-ring": return `반복 ${mult(boost.repeatFactor)} · 순서대로 연결 ${int(base.sequenceOutputs)}개 → ${int(boost.sequenceOutputs)}개`;
++    default: return "";
++  }
++}
 +
 +// ---- Plan: which blocks run, their boosts, links and evaluation order ----
 +export function planCircuit(circuit, env) {
@@ -47376,24 +47428,9 @@ index 0000000000000000000000000000000000000000..927217aa8f229ad67eda73885e2cb95d
 +      if (kinds.length === 2) for (const other of neighbours(source, false)) for (const kind of kinds) received.get(other.id).add(kind);
 +    }
 +  }
-+  const amplify = env.owns("yr-46") ? 1.1 : 1;
-+  const boosts = new Map(active.map(block => {
++  const boosts = new Map(active.map((block) => {
 +    const kinds = received.get(block.id);
-+    const strength = kind => amplify * (kind !== "seed" && kinds.has("seed") ? 1.5 : 1);
-+    const boost = { kinds: [...kinds].sort(), period: SUBSTEPS, timeFactor: 1, distance: 3, repeatFactor: 1, sequenceOutputs: 4 };
-+    if (kinds.has("ember")) boost.period = Math.max(1, Math.round(SUBSTEPS * 0.5 / strength("ember")));
-+    if (kinds.has("sap")) boost.timeFactor = 0.5 / strength("sap");
-+    if (kinds.has("nutrient")) boost.distance = Math.floor(5 * strength("nutrient"));
-+    if (kinds.has("growth-ring")) {
-+      boost.repeatFactor = 2 * strength("growth-ring");
-+      boost.sequenceOutputs = Math.floor(6 * strength("growth-ring"));
-+    }
-+    // Wild W3 (short links): link distance 2 (4 next to 라딕스 물질), sequence outputs 3 (4 next to 라무스 포인트).
-+    if (env.wildRule?.("W3")) {
-+      boost.distance = kinds.has("nutrient") ? 4 : 2;
-+      boost.sequenceOutputs = kinds.has("growth-ring") ? 4 : 3;
-+    }
-+    return [block.id, boost];
++    return [block.id, { kinds: [...kinds].sort(), ...amplifyValues(kinds, env) }];
 +  }));
 +  // Links: per source, in saved order, within distance and the output cap; never into a boost block.
 +  const outputs = new Map(active.map(block => [block.id, []]));
@@ -47543,10 +47580,11 @@ index 0000000000000000000000000000000000000000..927217aa8f229ad67eda73885e2cb95d
 +      return level(0);
 +    }
 +    case "repeat": {
-+      const times = Math.floor(numberSetting(block) * boost.repeatFactor);
++      // A part of a run is kept for the next signals (3 x 2.2 = 6.6: 6 or 7 runs, 6.6 on average).
++      const times = numberSetting(block) * boost.repeatFactor;
 +      memory.pending = Math.min(MAX_PENDING, (memory.pending ?? 0) + triggerCount(inputs) * times);
-+      if (memory.pending > 0) {
-+        memory.pending--;
++      if (memory.pending >= 1 - 1e-9) {
++        memory.pending = Math.max(0, memory.pending - 1);
 +        level(1);
 +        return emit(plan, runtime, block, allLinks(plan, block), env);
 +      }
@@ -47589,8 +47627,12 @@ index 0000000000000000000000000000000000000000..927217aa8f229ad67eda73885e2cb95d
 +      return level(0);
 +    }
 +    case "wait-until": {
-+      if (first?.triggers) memory.held = 1;
-+      if (memory.held && second?.truthy) {
++      // The signal is the input that sends pulses, wherever its block stands; with two pulse inputs or none, the left one.
++      const pulses = inputs.filter(input => isPulseSource(input.from.type));
++      const signal = pulses.length === 1 ? pulses[0] : first;
++      const condition = inputs.find(input => input !== signal);
++      if (signal?.triggers) memory.held = 1;
++      if (memory.held && condition?.truthy) {
 +        memory.held = 0;
 +        level(1);
 +        return emit(plan, runtime, block, allLinks(plan, block), env);
@@ -47662,12 +47704,15 @@ index 0000000000000000000000000000000000000000..927217aa8f229ad67eda73885e2cb95d
 +    ? { ...other, facing: next(other.facing) } : other));
 +}
 +
++// True at the first substep at or after each multiple of the period (the period may be fractional).
++const dueAt = (step, period) => step === 0 || Math.floor(step / period + 1e-9) > Math.floor((step - 1) / period + 1e-9);
++
 +// One substep: blocks due this substep are evaluated in plan order. Offline every block is due.
 +export function substep(plan, runtime, circuit, env, seconds) {
 +  runtime.running = true;
 +  for (const block of plan.sequence) {
 +    const period = env.offline ? 1 : plan.boosts.get(block.id).period;
-+    if (runtime.substep % period !== 0) continue;
++    if (!dueAt(runtime.substep, period)) continue;
 +    const blockSeconds = env.offline ? seconds : seconds * period;
 +    evaluateBlock(plan, runtime, circuit, env, block, blockSeconds);
 +    if (circuit.paused > 0) break;
@@ -48727,10 +48772,10 @@ index 0000000000000000000000000000000000000000..739c3c9f7bede4499ba4840403763626
 +}
 diff --git a/src/own-game/ygg/data.mjs b/src/own-game/ygg/data.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..55793bfa6c00880f62a3df4fc5fd54ac00f2fda2
+index 0000000000000000000000000000000000000000..20465d20cb20af071a404310a6086100e7c2d79b
 --- /dev/null
 +++ b/src/own-game/ygg/data.mjs
-@@ -0,0 +1,1151 @@
+@@ -0,0 +1,1168 @@
 +// Copied from the final design (yggdrasil-data.mjs); circuit amount fields have no upper limit (research build). One source of truth for data.
 +// Yggdrasil design draft: data and formulas only (no Vue, no engine imports).
 +// Same exported names and record shapes as src/own-game/yggdrasil-mock.mjs (fd84f0b), so it can replace the mock.
@@ -49112,6 +49157,8 @@ index 0000000000000000000000000000000000000000..55793bfa6c00880f62a3df4fc5fd54ac
 +// exponent thresholds such as 9e15) and are entered as "9e15", "e1e20" or "1e1e20".
 +const number = (label, initial, unit = "", min = 0, max = null) =>
 +  ({ id: "amount", label, initial, unit, min, max, kind: "number" });
++// A count: whole numbers only (a decimal milestone number would never match).
++const wholeNumber = (...args) => ({ ...number(...args), whole: true });
 +const select = (id, label, choices) => ({ id, label, choices, initial: choices[0], kind: "select" });
 +const resourceChoices = ["파괴력 지수", "EX", "BP", "잔해", "현실 파편", "YG 획득량", "CN", "GM", "RX", "RU", "MD"];
 +const resource = select("resource", "자원", resourceChoices);
@@ -49130,11 +49177,11 @@ index 0000000000000000000000000000000000000000..55793bfa6c00880f62a3df4fc5fd54ac
 +      "현재 YG 획득량(묻기 감소 반영) ≥ 기준이면 참."],
 +    ["rift-charge", "균열 충전 ○%", "선택한 균열의 충전률이 기준 이상인 동안 참입니다.", [rift, number("충전률", 80, "%", 0, 100)], "",
 +      "균열 충전률(엔진 rifts.js의 fill 비율) ≥ 기준이면 참."],
-+    ["generator-stage", "은하 생성기 단계", "은하 생성기 단계가 기준 이상인 동안 참입니다.", [number("단계", 2, "", 0, 5)], "",
++    ["generator-stage", "은하 생성기 단계", "은하 생성기 단계가 기준 이상인 동안 참입니다.", [wholeNumber("단계", 2, "", 0, 5)], "",
 +      "은하 생성기 단계(희생한 균열 수, 0~5) ≥ 기준이면 참."],
 +    ["reopen", "앱 다시 켰을 때", "앱을 다시 열면 한 단계 동안 참입니다.", [], "",
 +      "오프라인 진행을 적용한 직후 첫 단계에만 참."],
-+    ["milestone", "이정표 달성", "선택한 이정표를 달성했으면 참입니다.", [panel, number("이정표 번호", 1, "", 1, 22)], "",
++    ["milestone", "이정표 달성", "선택한 이정표를 달성했으면 참입니다.", [panel, wholeNumber("이정표 번호", 1, "", 1, 22)], "",
 +      "선택한 패널의 해당 이정표를 달성했으면 계속 참."],
 +    ["can-upgrade", "업그레이드 살 수 있을 때", "선택한 패널에 살 수 있는 업그레이드가 있으면 참입니다.", [upgrade], "",
 +      "선택한 패널에서 지금 살 수 있는 업그레이드(상한 미도달)가 하나라도 있으면 참."],
@@ -49157,7 +49204,7 @@ index 0000000000000000000000000000000000000000..55793bfa6c00880f62a3df4fc5fd54ac
 +  { id: "flow", name: "흐름", blocks: [
 +    ["wait", "○초 대기", "받은 신호를 지정한 시간 뒤에 보냅니다.", [number("대기 시간", 2, "초", 0, 86400)], "",
 +      "입력이 참으로 바뀐 순간부터 N초 뒤에 한 번 신호(펄스)를 보냅니다."],
-+    ["repeat", "○번 반복", "신호를 받으면 지정한 횟수만큼 신호를 보냅니다.", [number("반복 횟수", 3, "회", 1, 1000)], "",
++    ["repeat", "○번 반복", "신호를 받으면 지정한 횟수만큼 신호를 보냅니다.", [wholeNumber("반복 횟수", 3, "회", 1, 1000)], "",
 +      "입력 펄스마다 N개의 펄스를 한 단계에 하나씩 보냅니다."],
 +    ["sequence", "순서대로", "연결된 다음 블록에 차례로 신호를 보냅니다.", [], "",
 +      "출력 연결 최대 4개. 입력 펄스마다 연결 순서대로 한 단계에 하나씩 보냅니다."],
@@ -49213,7 +49260,7 @@ index 0000000000000000000000000000000000000000..55793bfa6c00880f62a3df4fc5fd54ac
 +    ["remember", "숫자 기억", "펄스를 받을 때 값을 저장하고 계속 보냅니다.", [resource], "",
 +      "입력 펄스에 선택한 자원 값(또는 숫자 입력)을 저장하고 그 값을 출력합니다. 저장값은 이그드라실 초기화에도 남습니다."],
 +    ["count", "횟수 세기", "받은 펄스 수를 셉니다.", [], "",
-+      "입력 1의 펄스 수를 출력. 입력 2에 펄스가 오면 0으로."],
++      "입력 1의 펄스 수를 출력. 입력 2에 펄스가 오면 0으로. 입력 순서는 왼쪽 블록부터(같은 열이면 위부터)."],
 +    ["record", "최고 기록 저장", "선택한 값의 최고값을 저장해 보냅니다.", [resource], "",
 +      "매 단계 선택한 값이 저장값보다 크면 바꿉니다. 저장값을 출력."],
 +    ["notify", "알림 띄우기", "펄스를 받으면 알림을 띄웁니다.", [select("text", "문구", ["완료", "확인 필요", "초기화함"])], "",
@@ -49251,6 +49298,21 @@ index 0000000000000000000000000000000000000000..55793bfa6c00880f62a3df4fc5fd54ac
 +  ],
 +  max: { columns: 9, rows: 9, limit: 43 },
 +};
++
++// Whole-number settings of a block (count parameters), rounded to the nearest: old saves and shared layouts may hold
++// decimals. Returns the same object when nothing changes.
++const WHOLE_SETTINGS = new Map(YGGDRASIL_CIRCUIT.categories.flatMap(category => category.blocks)
++  .map(block => [block.id, block.parameters.filter(parameter => parameter.whole)]).filter(([, list]) => list.length));
++export function wholeSettings(type, settings) {
++  let out = settings;
++  for (const { id, initial, min, max } of WHOLE_SETTINGS.get(type) ?? []) {
++    if (settings[id] === undefined) continue;
++    const value = Number(settings[id]);
++    const whole = Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : initial;
++    if (whole !== settings[id]) out = { ...out, [id]: whole };
++  }
++  return out;
++}
 +
 +// ---------------------------------------------------------------------------------------------------------------
 +// Revive items: everything Armageddon disables (pelle.js lists and pelleDisabled / isDisabledInDoomed /
@@ -51181,10 +51243,10 @@ index 0000000000000000000000000000000000000000..caddd0b7a05ce6e4ceb6945ccde16135
 +}
 diff --git a/src/own-game/ygg/placement-data.mjs b/src/own-game/ygg/placement-data.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..5f17dd88bd40b87389eaa83b007d33d0cbabb8ed
+index 0000000000000000000000000000000000000000..c09bb55c19056e719ab18870f52c80a9791f53b5
 --- /dev/null
 +++ b/src/own-game/ygg/placement-data.mjs
-@@ -0,0 +1,1266 @@
+@@ -0,0 +1,1300 @@
 +// Root circuit placement effects: data and one pure evaluator (no Vue, no engine imports). The one copy of the
 +// placement data and evaluator in the game (ported from the design draft circuit-placement-data.mjs, 2026-12-21);
 +// placement.mjs connects it to the game. Design: circuit-placement-design.md. Same style as yggdrasil-data.mjs: compact rows, frozen tables, Korean UI text,
@@ -51400,7 +51462,7 @@ index 0000000000000000000000000000000000000000..5f17dd88bd40b87389eaa83b007d33d0
 +  draw: { sense: 1, logic: 1, flow: 1.5, action: 2, boost: 1.5, record: 1, relay: 2,
 +    cooler: 1, "power-cell": 0, rotator: 1, mirror: 1, breaker: 2, damper: 1 },
 +  supplyBase: 14, supplyPerSide: 3, supplyPerWiredEdge: 1, supplyPowerCell: 10, supplyHotPowerCell: 5, // W2
-+  wildLink: 2, wildNutrientLink: 4, wildSequenceOutputs: 3,        // W3 (automation)
++  wildLink: 2, wildNutrientLink: 4, wildSequenceOutputs: 3, wildGrowthOutputs: 4,        // W3 (automation)
 +  upkeepAtFull: 0.1,                                               // W4: a full board (stage block limit) costs 10% of the
 +                                                                   // normal cap, taken from the current panel resource after softcaps
 +  upkeepShareMax: 0.35,                                            // W4: never more than 35% of the total it is taken from
@@ -51590,6 +51652,19 @@ index 0000000000000000000000000000000000000000..5f17dd88bd40b87389eaa83b007d33d0
 +const back = f => ({ N: "S", S: "N", E: "W", W: "E" })[f];
 +const turnCW = f => ({ N: "E", E: "S", S: "W", W: "N" })[f];
 +
++// Neighbour cells (row * side + column) of every cell of a board, inside the board, built once per board size.
++const neighbourCache = new Map();
++function cellNeighbours(side, rows) {
++  const id = side * 100 + rows;
++  if (!neighbourCache.has(id)) {
++    const lists = directions => Array.from({ length: side * rows }, (_, i) => directions
++      .map(([dx, dy]) => [i % side + dx, Math.floor(i / side) + dy])
++      .filter(([c, r]) => c >= 0 && r >= 0 && c < side && r < rows).map(([c, r]) => r * side + c));
++    neighbourCache.set(id, { orth: lists(ORTH), ring: lists(RING8) });
++  }
++  return neighbourCache.get(id);
++}
++
 +export function evaluatePlacement(layout, ctx) {
 +  const R = RULE_NUMBERS;
 +  const rules = ctx.rules ?? new Set();
@@ -51621,10 +51696,21 @@ index 0000000000000000000000000000000000000000..5f17dd88bd40b87389eaa83b007d33d0
 +    }
 +    active.push({ ...b, facing: b.facing ?? "E", family: spec.family, channel: channelOf(b) });
 +  }
++  // Cells are looked up by number (row * side + column) in the inner loops; key() text only names cells in the result.
++  const { rows } = layout;
 +  const key = (c, r) => `${c},${r}`;
-+  const at = new Map(active.map(b => [key(b.column, b.row), b]));
-+  const inBoard = (c, r) => c >= 0 && r >= 0 && c < side && r < layout.rows;
-+  const blockAt = (c, r) => at.get(key(c, r));
++  const inBoard = (c, r) => c >= 0 && r >= 0 && c < side && r < rows;
++  const grid = new Array(side * rows).fill(null);
++  for (const b of active) grid[b.row * side + b.column] = b;
++  const blockAt = (c, r) => (c >= 0 && r >= 0 && c < side && r < rows ? grid[r * side + c] : null);
++  const { orth: orthCells, ring: ringCells } = cellNeighbours(side, rows);
++  const cellOf = b => b.row * side + b.column;
++  // How many of a block's 4 (or 8) neighbour cells hold a block.
++  const filledAround = (list) => {
++    let n = 0;
++    for (let i = 0; i < list.length; i++) if (grid[list[i]] !== null) n++;
++    return n;
++  };
 +
 +  // ---- obstacles (W8, minus breaker), zones (N8 with flips), resonance (N8, W14 rotation, Mors mirror) ----
 +  let obstacles = [];
@@ -51637,8 +51723,10 @@ index 0000000000000000000000000000000000000000..5f17dd88bd40b87389eaa83b007d33d0
 +      obstacles = obstacles.slice(1);
 +    }
 +  }
-+  const obstacleSet = new Set(obstacles.map(([c, r]) => key(c, r)));
-+  const stuck = new Set(active.filter(b => obstacleSet.has(key(b.column, b.row))).map(b => b.id));
++  const obstacleGrid = new Uint8Array(side * rows);
++  for (const [c, r] of obstacles) obstacleGrid[r * side + c] = 1;
++  const isObstacle = (c, r) => inBoard(c, r) && obstacleGrid[r * side + c] === 1;
++  const stuck = new Set(active.filter(b => obstacleGrid[cellOf(b)] === 1).map(b => b.id));
 +  const flip = (mutation === "flipZones") !== trialSet.has("flipZones");
 +  const mid = (side - 1) / 2;
 +  const isEdge = (c, r) => c === 0 || r === 0 || c === side - 1 || r === layout.rows - 1;
@@ -51667,7 +51755,7 @@ index 0000000000000000000000000000000000000000..5f17dd88bd40b87389eaa83b007d33d0
 +  const plague = trialSet.has("banFlowAct");
 +  const plagued = (c, r) => plague && RING8.some(([dx, dy]) => ["action", "flow"].includes(blockAt(c + dx, r + dy)?.family));
 +  const breathEmpty = (c, r) => {
-+    if (!inBoard(c, r) || obstacleSet.has(key(c, r)) || plagued(c, r)) return false;
++    if (!inBoard(c, r) || isObstacle(c, r) || plagued(c, r)) return false;
 +    const b = blockAt(c, r);
 +    if (!b) return true;
 +    return wild && b.type === "cooler"; // cooler: empty for breathing
@@ -51690,7 +51778,8 @@ index 0000000000000000000000000000000000000000..5f17dd88bd40b87389eaa83b007d33d0
 +  // ---- links: valid ones (distance, output cap), DAG order, chain values (N6, W15) ----
 +  const byId = new Map(active.map(b => [b.id, b]));
 +  const hasOutput = b => !["boost", "action", "wild"].includes(b.family) && b.type !== "notify";
-+  const linkCap = b => (b.type === "sequence" ? (wild && on("W3") ? R.wildSequenceOutputs : received.get(b.id).has("growth-ring") ? 6 : 4)
++  const sequenceCap = ring => (wild && on("W3") ? (ring ? R.wildGrowthOutputs : R.wildSequenceOutputs) : ring ? 6 : 4);
++  const linkCap = b => (b.type === "sequence" ? sequenceCap(received.get(b.id).has("growth-ring"))
 +    : b.type === "parallel" ? 2 : hasOutput(b) ? 1 : 0);
 +  const reach = b => {
 +    const nut = received.get(b.id).has("nutrient");
@@ -51716,11 +51805,10 @@ index 0000000000000000000000000000000000000000..5f17dd88bd40b87389eaa83b007d33d0
 +  for (const l of validLinks) inputs.get(l.to).push(l);
 +  const indeg = new Map(active.map(b => [b.id, inputs.get(b.id).length]));
 +  const seq = [];
-+  const done = new Set();
-+  const pending = active.filter(b => b.family !== "boost").sort(order);
-+  while (seq.length < pending.length) {
-+    const next = pending.find(b => !done.has(b.id) && indeg.get(b.id) === 0) ?? pending.find(b => !done.has(b.id));
-+    done.add(next.id);
++  const left = active.filter(b => b.family !== "boost").sort(order);
++  while (left.length) {
++    // The first block without open inputs; in a cycle, the first one left.
++    const [next] = left.splice(Math.max(0, left.findIndex(b => indeg.get(b.id) === 0)), 1);
 +    seq.push(next);
 +    for (const t of outputs.get(next.id)) indeg.set(t.id, indeg.get(t.id) - 1);
 +  }
@@ -51773,7 +51861,7 @@ index 0000000000000000000000000000000000000000..5f17dd88bd40b87389eaa83b007d33d0
 +
 +  // ---- points ----
 +  const pts = [];
-+  const add = (owner, channel, rule, v, extra) => { if (channel && v) pts.push({ owner, channel, rule, v, ...extra }); };
++  const add = (owner, channel, rule, v) => { if (channel && v) pts.push({ owner, channel, rule, v }); };
 +  const overlay = { breathing: [], mixed: [], pairs: [], shapes: [], chains: [], heat: [], power: null, lit: null,
 +    obstacles, resonance: [...resonance].map(([k, p]) => ({ cell: k, panel: p })), locks: [], zones: on("N8") };
 +
@@ -51807,7 +51895,7 @@ index 0000000000000000000000000000000000000000..5f17dd88bd40b87389eaa83b007d33d0
 +      if (!inBoard(c, r) || !projects(amp, Math.sign(dx), dy === 0 ? 0 : Math.sign(dy))) continue;
 +      if (invert) {
 +        const o = blockAt(c, r);
-+        if (o && !BASE_AMPS.includes(o.type) && !obstacleSet.has(key(c, r))) pushBreath(key(c, r), amp, w, amp.type);
++        if (o && !BASE_AMPS.includes(o.type) && !isObstacle(c, r)) pushBreath(key(c, r), amp, w, amp.type);
 +        else if (breathEmpty(c, r)) add(amp.id, amp.channel, "N11", R.omenPocket); // an empty pocket now drains
 +      } else if (breathEmpty(c, r)) pushBreath(key(c, r), amp, w, amp.type);
 +    }
@@ -51923,6 +52011,8 @@ index 0000000000000000000000000000000000000000..5f17dd88bd40b87389eaa83b007d33d0
 +    // squares
 +    const uses = new Map();
 +    for (let r = 0; r + 1 < layout.rows; r++) for (let c = 0; c + 1 < side; c++) {
++      const corner = r * side + c;
++      if (!grid[corner] || !grid[corner + 1] || !grid[corner + side] || !grid[corner + side + 1]) continue;
 +      const cells = [[c, r], [c + 1, r], [c, r + 1], [c + 1, r + 1]];
 +      if (!cells.every(([x, y]) => shapeFilled(x, y))) continue;
 +      const ids = cells.map(([x, y]) => blockAt(x, y).id);
@@ -51982,7 +52072,7 @@ index 0000000000000000000000000000000000000000..5f17dd88bd40b87389eaa83b007d33d0
 +    // ring (empty cell, all 8 around filled)
 +    if (on("N9.ring")) {
 +      for (let r = 1; r + 1 < layout.rows; r++) for (let c = 1; c + 1 < side; c++) {
-+        if (blockAt(c, r) || obstacleSet.has(key(c, r))) continue;
++        if (blockAt(c, r) || isObstacle(c, r) || filledAround(ringCells[r * side + c]) < 8) continue;
 +        const cells = RING8.map(([dx, dy]) => [c + dx, r + dy]);
 +        if (!cells.every(([x, y]) => shapeFilled(x, y))) continue;
 +        const ids = cells.map(([x, y]) => blockAt(x, y).id);
@@ -52072,8 +52162,8 @@ index 0000000000000000000000000000000000000000..5f17dd88bd40b87389eaa83b007d33d0
 +    const denseAt = (wild && on("W6") ? R.wildDenseAt : R.denseAt) + (mutation === "looseCrowd" ? 2 : 0) +
 +      (trialSet.has("flipZones") ? R.morsDense : 0);
 +    for (const b of active) {
-+      const orth = ORTH.filter(([dx, dy]) => blockAt(b.column + dx, b.row + dy)).length;
-+      const around = RING8.filter(([dx, dy]) => blockAt(b.column + dx, b.row + dy)).length;
++      const orth = filledAround(orthCells[cellOf(b)]);
++      const around = filledAround(ringCells[cellOf(b)]);
 +      if (orth === 4) add(b.id, b.channel ?? CURRENT_RESOURCE[ctx.stage], "N5", wild && on("W6") ? R.wildEnclosed : R.enclosed);
 +      if (around >= denseAt) dense.add(b.id);
 +    }
@@ -52083,18 +52173,19 @@ index 0000000000000000000000000000000000000000..5f17dd88bd40b87389eaa83b007d33d0
 +  if (wild && on("W17")) {
 +    for (const lock of COMBO_LOCKS) {
 +      let found = null;
++      const [ox, oy] = lock.cells[0]; // the anchor is the first cell, which need not be at 0,0
 +      for (const anchor of active.filter(b => b.type === lock.cells[0][2])) {
 +        for (let t = 0; t < 4 && !found; t++) {
 +          const rot = ([dx, dy]) => { let [x, y] = [dx, dy]; for (let i = 0; i < t; i++) [x, y] = [-y, x]; return [x, y]; };
 +          const turn = f => { let g = f; for (let i = 0; i < t; i++) g = turnCW(g); return g; };
 +          const ids = [];
 +          const ok = lock.cells.every(([dx, dy, type, facing]) => {
-+            const [x, y] = rot([dx, dy]);
++            const [x, y] = rot([dx - ox, dy - oy]);
 +            const b = blockAt(anchor.column + x, anchor.row + y);
 +            if (!b || b.type !== type || (facing && b.facing !== turn(facing))) return false;
 +            ids.push(b.id);
 +            return true;
-+          }) && lock.empty.every(([dx, dy]) => { const [x, y] = rot([dx, dy]); return !blockAt(anchor.column + x, anchor.row + y); });
++          }) && lock.empty.every(([dx, dy]) => { const [x, y] = rot([dx - ox, dy - oy]); return !blockAt(anchor.column + x, anchor.row + y); });
 +          if (ok) found = ids;
 +        }
 +        if (found) break;
@@ -52111,20 +52202,25 @@ index 0000000000000000000000000000000000000000..5f17dd88bd40b87389eaa83b007d33d0
 +  const overheated = new Set();
 +  if (wild && on("W1")) {
 +    const heat = new Map();
++    const coolers = active.filter(b => b.type === "cooler");
++    // An empty cell cools by 1; a cooler is not one (it cools by its own 2), nor is an obstacle.
++    const coolCell = (c, r) => inBoard(c, r) && !isObstacle(c, r) && !blockAt(c, r);
 +    for (const b of active) {
 +      if (!firing(b) || ONCE_PER_LOOP.has(b.type)) continue;
 +      const fires = ctx.fires?.[b.id] ?? 0;
 +      let h = Math.min(R.heatMax, Math.floor(Math.log10(1 + fires)) * R.heatPerFireDecade);
-+      h -= ORTH.filter(([dx, dy]) => breathEmpty(b.column + dx, b.row + dy)).length * R.coolEmpty;
++      h -= ORTH.filter(([dx, dy]) => coolCell(b.column + dx, b.row + dy)).length * R.coolEmpty;
 +      if (ORTH.some(([dx, dy]) => blockAt(b.column + dx, b.row + dy)?.family === "record")) h -= R.coolRecord;
-+      if (active.some(c => c.type === "cooler" && Math.max(Math.abs(c.column - b.column), Math.abs(c.row - b.row)) === 1)) h -= R.coolCooler;
++      if (coolers.some(c => Math.max(Math.abs(c.column - b.column), Math.abs(c.row - b.row)) === 1)) h -= R.coolCooler;
 +      h = Math.max(0, h);
 +      if (!h) continue;
 +      heat.set(b.id, h);
 +      if (h >= R.overheatAt) overheated.add(b.id);
 +      const spread = mutation === "diagHeat" ? RING8 : ORTH;
 +      for (const [dx, dy] of spread) {
-+        if (!projects(b, dx, dy) || (facingOn && !(DIRS[b.facing][0] === dx && DIRS[b.facing][1] === dy) && mutation !== "diagHeat")) continue;
++        // Heat goes forward only (W9), also while the breath goes backward (the backwardFacing mutation).
++        if (facingOn && (mutation === "diagHeat" ? !projects(b, dx, dy)
++          : !(DIRS[b.facing][0] === dx && DIRS[b.facing][1] === dy))) continue;
 +        const o = blockAt(b.column + dx, b.row + dy);
 +        if (!o || o.type === "cooler") continue;
 +        heatRecv.set(o.id, Math.max(R.heatFloor, heatRecv.get(o.id) * (1 - R.heatSpread * h)));
@@ -52142,7 +52238,7 @@ index 0000000000000000000000000000000000000000..5f17dd88bd40b87389eaa83b007d33d0
 +    let draw = active.reduce((s, b) => s + drawOf(b), 0);
 +    let wired = 0;
 +    for (let r = 0; r < layout.rows; r++) for (let c = 0; c < side; c++) {
-+      if (!isEdge(c, r) || blockAt(c, r) || obstacleSet.has(key(c, r))) continue;
++      if (!isEdge(c, r) || blockAt(c, r) || isObstacle(c, r)) continue;
 +      if (ORTH.some(([dx, dy]) => blockAt(c + dx, r + dy))) wired++;
 +    }
 +    let supply = R.supplyBase + R.supplyPerSide * side + R.supplyPerWiredEdge * wired;
@@ -52151,7 +52247,8 @@ index 0000000000000000000000000000000000000000..5f17dd88bd40b87389eaa83b007d33d0
 +    }
 +    const src = sources();
 +    const dist = b => Math.min(...src.map(([c, r]) => Math.abs(c - b.column) + Math.abs(r - b.row)));
-+    const byFar = [...active].sort((a, b) => dist(b) - dist(a) || b.row - a.row || b.column - a.column);
++    const far = new Map(active.map(b => [b.id, dist(b)]));
++    const byFar = [...active].sort((a, b) => far.get(b.id) - far.get(a.id) || b.row - a.row || b.column - a.column);
 +    for (const b of byFar) {
 +      if (draw <= supply) break;
 +      if (b.type === "power-cell") continue;
@@ -52363,8 +52460,7 @@ index 0000000000000000000000000000000000000000..5f17dd88bd40b87389eaa83b007d33d0
 +// The same search one evaluation per step (the screen runs it in chunks on idle frames). Returns hintSearch's result.
 +export function* hintSearchSteps(layout, ctx) {
 +  const base = evaluatePlacement(layout, ctx);
-+  const pointsOf = res => new Map(res.perBlock.map(p => [p.id, p.points]));
-+  const now = pointsOf(base);
++  const now = new Map(base.perBlock.map(p => [p.id, p.points]));
 +  const empties = [];
 +  const used = new Set(layout.blocks.map(b => `${b.column},${b.row}`));
 +  for (let r = 0; r < layout.rows; r++) for (let c = 0; c < layout.columns; c++) if (!used.has(`${c},${r}`)) empties.push([c, r]);
@@ -52378,7 +52474,7 @@ index 0000000000000000000000000000000000000000..5f17dd88bd40b87389eaa83b007d33d0
 +      evals++;
 +      const next = { ...layout, blocks: layout.blocks.map(x => (x.id === m.id ? { ...x, column: c, row: r } : x)) };
 +      const res = evaluatePlacement(next, ctx);
-+      const p = pointsOf(res).get(m.id) ?? 0;
++      const p = res.perBlock.find(q => q.id === m.id)?.points ?? 0;
 +      if (p > known.get(m.id)) known.set(m.id, p);
 +      if (res.ratio - base.ratio > best.gain) best = { gain: res.ratio - base.ratio, id: m.id, type: blk.type, to: [c, r] };
 +      yield evals;
@@ -52453,13 +52549,14 @@ index 0000000000000000000000000000000000000000..5f17dd88bd40b87389eaa83b007d33d0
 +};
 diff --git a/src/own-game/ygg/placement-state.mjs b/src/own-game/ygg/placement-state.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..c8fb6d9a9780aa41d3de262b1310a4bf94d866be
+index 0000000000000000000000000000000000000000..8935da1c7d07930af47d5766e6e513376e15b933
 --- /dev/null
 +++ b/src/own-game/ygg/placement-state.mjs
-@@ -0,0 +1,118 @@
+@@ -0,0 +1,119 @@
 +// Saved placement fields of the root circuit (circuit-placement-design.md 13.4): firing record, presets, wild mode,
 +// codex, hint timing, the glitch setting and each block's facing. placementDefaults() is spread into the circuit
 +// defaults; cleanPlacement(saved) repairs an old or damaged save (a save without these fields gets the defaults).
++import { wholeSettings } from "./data.mjs";
 +import { COMBO_LOCKS, PLACEMENT_CLUES, PLACEMENT_PRESETS, PLACEMENT_STAGES, WILD_BLOCKS, WILD_BLOCK_SLOTS } from "./placement-data.mjs";
 +
 +export const FACINGS = ["N", "E", "S", "W"];
@@ -52521,7 +52618,7 @@ index 0000000000000000000000000000000000000000..c8fb6d9a9780aa41d3de262b1310a4bf
 +    if (out.some(item => item.id === block.id || (item.column === block.column && item.row === block.row))) continue;
 +    if (isWild ? wild >= WILD_BLOCK_SLOTS : normal >= maxNormal) continue;
 +    if (isWild) wild++; else normal++;
-+    const settings = block.settings && typeof block.settings === "object" ? { ...block.settings } : {};
++    const settings = wholeSettings(block.type, block.settings && typeof block.settings === "object" ? { ...block.settings } : {});
 +    const entry = { id: block.id, type: block.type, column: block.column, row: block.row, settings };
 +    if (FACINGS.includes(block.facing)) entry.facing = block.facing;
 +    if (block.facingLocked === true) entry.facingLocked = true;

@@ -138,7 +138,7 @@ git -C engine diff --cached --binary --full-index --output=../source.patch
 - 효과 이름 합치기: 연구/부가 기능 이름 `ipPow`→`ipExponent`, `ramusBranch`→`branchEffect`, `dt`→`dilatedTime`, `panelResources`→cn·gm·rx·ru·md(`effects.mjs ALIASES`). `antimatterExponent`, `riftEffect`(균열 효과, `hooks.mjs yggRiftEffect`), `generatorPrice`, `repeatPrice.<패널>`, `branchEffect.<자원>`, `burialRx`, `riftCharge:<균열>`. 더하기 이름은 `yggBonus`(연구는 매장·오프라인을 %p로 넘김).
 - 도전 제한: IC 모양 도전은 `infinity-challenges.js isRunning`에 `yggRestriction("icN")`을 더해 엔진의 IC 규칙을 그대로 쓴다(cinis-c1 IC8, germen-c1 IC3, germen-c2 IC5, radix-c1 IC4, ramus-c2 IC1, arbor-c1 IC6, arbor-c2 IC2). radix-c2는 균열 충전, 균열 효과(`RiftState.canBeApplied`), 균열 이정표(`isEffectActive`)를 끈다.
 - 화면: Radix RM 붓기(누르고 있는 동안), Ramus 단계 올리기, 세계수 자동화(world-14 자동 Armageddon: 잔해 획득 기준, world-19 자동 초기화: YG 기준, world-34 평균 기준). 검토 레인에만 "검토용: 기록 복원"(기록을 e9e15로, `escape-review.js restoreYggdrasilReviewRecords`, 레인 밖에서는 거부).
-- 검사: `node tools/ygg-core-check.mjs`, `ygg-research-check.mjs`, `ygg-circuit-check.mjs`, `ygg-circuit-live-check.mjs`, `ygg-extras-check.mjs`, `ygg-placement-check.mjs`, `ygg-guide-check.mjs`, `ygg-autobuyer-check.mjs`(머리 없는 엔진: 업적 188 + 이그드라실 열림이면 시간이 흐르고 1번 연산기 자동 구매가 2초 안에 산다, 잠김이면 AD처럼 멈춤), e9e15 너머 진행은 `ygg-past-end-loops.mjs`(아래 절).
+- 검사: `node tools/ygg-core-check.mjs`, `ygg-research-check.mjs`, `ygg-circuit-check.mjs`, `ygg-circuit-live-check.mjs`, `ygg-wild-rules-check.mjs`, `ygg-extras-check.mjs`, `ygg-placement-check.mjs`, `ygg-guide-check.mjs`, `ygg-autobuyer-check.mjs`(머리 없는 엔진: 업적 188 + 이그드라실 열림이면 시간이 흐르고 1번 연산기 자동 구매가 2초 안에 산다, 잠김이면 AD처럼 멈춤), e9e15 너머 진행은 `ygg-past-end-loops.mjs`(아래 절).
 
 ## 이그드라실 숫자 표기 (브랜치 ygg-format, 2026-12-21)
 - 이그드라실 화면의 모든 수는 AD 자체 표기 함수(`core/format.js`)를 값의 종류별로 쓴다: `own-game/ygg/format.mjs` 한 곳. 보유·획득·누적·상한·목표량 `yggAmount` = format(x, 2), 가격 `yggCost` = format(x, 2)(AD Pelle 강화 formatCost; 둘 다 0이 아닌 1 미만 값은 소수 둘째 자리), 초당 `yggRate` = format(x, 2, 2), 배율 `yggMult` = formatX(x, 2, 2)("×16.78 → ×26.84", AD처럼 × 앞), 지수 배율 `yggPow`, 횟수·레벨·단계 `yggInt` = formatInt, 점수·전력 `yggNumber` = format(x, 2, 자리), 비율 `yggPercent` = formatPercents, log10으로 든 값(부은 RM, 기록, 도전·시련 목표 파괴력) `yggPow10` = format(10^x, 2). 그래서 1e8 미만은 쉼표 정수(1,603), 그 위는 표기 설정(기본 Scientific)을 따른다.
@@ -230,6 +230,11 @@ git -C engine diff --cached --binary --full-index --output=../source.patch
 - `env.act`가 `HELD`를 돌려주면 블록은 신호 하나를 들고 있다가 다음 평가 때 다시 시도한다(오프라인 초기화 한도). 버리면 값이 계속 참이라 회로가 멈춘다.
 - 입력의 이전 값(`memory.last`)은 연결별("보낸 블록:출력")로 둔다. 순서로 두면 입력을 더할 때 헛신호가 난다.
 - `riftOrder`는 틱마다 실제로 켜진 균열과 맞춘다(`syncRiftOrder`). 고른 균열을 켤 수 없으면 켜져 있던 균열을 끄지 않는다.
-- 분석 칸 숫자(`previewForSteps`, `movePreviewSteps`)는 화면이 실제로 만들 판으로 계산한다: 새 블록은 가운데를 보고 방금 실행한 것으로, 옮기는 블록은 id·연결·방향 그대로. 분석 계산은 40ms씩 나눈다.
+- 분석 칸 숫자(`previewForSteps`, `movePreviewSteps`)는 화면이 실제로 만들 판으로 계산한다: 새 블록은 가운데를 보고 방금 실행한 것으로, 옮기는 블록은 id·연결·방향 그대로. 분석 계산은 조각으로 나누고, 한 조각은 방금 기다린 시간만큼(16~100ms) 일한다. 느린 휴대폰에서는 조각 사이에 게임 틱이 끼어 짧은 조각이 일보다 기다림이 길었다.
 - 판 화면: 칩 위에 표시 줄(`--mark`)을 따로 두어 점수·방향·표시가 이름을 가리지 않는다. 표시의 뜻은 블록을 고르면 상자 두 번째 줄에 나온다. 신호가 가지 않는 연결은 흐린 점선.
 - 메뉴 이름은 굵기 700. 900이면 Windows 대체 글꼴에 결합 문자가 없어 엔딩의 섞인 이름이 네모로 나온다.
+- 증폭 값은 `circuit.mjs amplifyValues` 한 곳에서 나온다. yr-46의 +10%는 반올림 전 값에 곱한다: 실행 주기는 소수(2.73칸마다)로 돌고, 반복은 남은 소수를 다음 신호로 넘기고, 거리와 출력 개수만 가까운 정수로 맞춘다(5.5 → 6, 6.6 → 7). 화면 숫자는 `amplifyText`.
+- 개수 설정(이정표 번호, 은하 생성기 단계, 반복 횟수)은 `whole` 매개변수로 정수만 받는다. 옛 저장과 가져온 배치는 `wholeSettings`가 반올림한다.
+- "조건이 될 때까지 기다리기"의 신호는 펄스를 보내는 입력이다(위치와 무관). 둘 다 펄스이거나 둘 다 아니면 왼쪽 입력.
+- 광폭 규칙 17개: `node tools/ygg-wild-rules-check.mjs`가 규칙마다 가장 작은 판을 진짜 엔진에서 재고 글의 숫자, 엔진 값, 요약 글자와 비교한다. "DIFF" 줄은 글과 다르지만 소유자 결정을 기다리는 것(W4 광폭 블록 유지비, W6 붐빔 0.3 바닥, W13 사슬 깊이와 대각선 열).
+- 고친 광폭 규칙: 조합 자물쇠 3(첫 칸이 0,0이 아닌 배열을 못 찾음), W3 라무스 옆 순서대로 출력 4개(배치 점수는 3개만 셈), W13 "뒤로" 변이에서 열이 사라짐, W1 냉각기가 바로 옆이면 3을 식힘(글은 2).

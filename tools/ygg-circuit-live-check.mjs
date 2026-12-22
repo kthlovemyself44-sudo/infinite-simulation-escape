@@ -128,6 +128,47 @@ loops = player.yggdrasil.loops;
 online(300);
 check("online again: the same circuit still resets", player.yggdrasil.loops > loops, `(${player.yggdrasil.loops - loops})`);
 
+// ---- 순서대로 and 조건이 될 때까지 기다리기 ----
+start();
+online(1);
+// Order in which the counters got their first pulse.
+const arrivals = (ids, seconds) => {
+  const seen = [];
+  for (let i = 0; i < seconds * 20; i++) {
+    online(0.05);
+    for (const id of ids) if (counted(id) > 0 && !seen.includes(id)) seen.push(id);
+  }
+  return seen.join();
+};
+const ring = [[2, "sequence", 1, 2], [3, "count", 1, 1], [4, "count", 2, 2], [5, "count", 1, 3], [6, "count", 2, 1]];
+board([[1, "cycle-time", 0, 2, { amount: 0 }], ...ring], [[1, 2], [2, 5], [2, 3], [2, 6], [2, 4]]);
+check("sequence: one signal goes through the links in their order, one each", arrivals([3, 4, 5, 6], 8) === "5,3,6,4" &&
+  [3, 4, 5, 6].every(id => counted(id) === 1));
+board([[1, "every", 0, 2, { amount: 1 }], [7, "repeat", 0, 3, { amount: 3 }], ...ring], [[1, 7], [7, 2], [2, 3], [2, 4], [2, 5], [2, 6]]);
+online(80);
+check("sequence: three quick signals make three full passes", [3, 4, 5, 6].every(id => counted(id) === 3),
+  `(${[3, 4, 5, 6].map(counted)})`);
+board([[1, "every", 0, 2, { amount: 1 }], ...ring], [[1, 2], [2, 3], [2, 4], [2, 5], [2, 6]]);
+markCircuitLoad(0);
+offline(1800, 10000);
+check("sequence offline: every link is served, 30 passes in 30 minutes", [3, 4, 5, 6].every(id => Math.abs(counted(id) - 30) <= 1),
+  `(${[3, 4, 5, 6].map(counted)})`);
+for (const [where, signal, condition] of [["left", 1, 0], ["right", 0, 1]]) {
+  const cn = value => { player.yggdrasil.panels.cinis.amount = new Decimal(value); };
+  cn(0);
+  board([[1, "every", signal, 0, { amount: 1 }], [3, "resource", condition, 1, { resource: "CN", amount: "1e30" }],
+    [2, "wait-until", 2, 0], [4, "count", 3, 0]], [[1, 2], [3, 2], [2, 4]]);
+  online(130);
+  const held = counted(4);
+  cn("1e40");
+  online(3);
+  const sent = counted(4);
+  online(60);
+  check(`wait-until: holds one signal, sends it when the condition (block on the ${where}) turns true, then at once`,
+    held === 0 && sent === 1 && counted(4) === 2, `(${held},${sent},${counted(4)})`);
+  cn(0);
+}
+
 // ---- Rifts ----
 start();
 online(1);
