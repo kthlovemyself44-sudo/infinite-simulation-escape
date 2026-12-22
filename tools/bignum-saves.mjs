@@ -6,9 +6,10 @@
 //    mantissa and exponent, the legacy yggdrasilUnlocked field left out).
 // 2. A save exported by the new engine below e9e15 (ticked for a minute) loads on the old engine to the same state.
 // 3. A save past e9e15 (--big, from tools/bignum-range.mjs --out): the new engine exports and imports it with the
-//    same values; the old engine cannot decode it and its import refuses it with its "Could not load the save"
-//    message; in local storage it lives under "<key>:bignum", so the old engine's key keeps the last save below
-//    e9e15 and the old engine never reads or overwrites the big one.
+//    same values; in local storage it lives under "<key>:bignum", the main key keeps the last save below e9e15.
+//    An old engine from before that format (before 2026-12-21, no GameStorage.bignumStorageKey) cannot decode it: its
+//    import refuses it with its "Could not load the save" message and it never reads or overwrites the big key. An old
+//    engine that has the format (every version since) must import it and start from the big key with the same values.
 // 4. A save with the old bignum-lane flag (top-level yggdrasilUnlocked) loads with player.yggdrasil.unlocked set
 //    and the old field removed.
 import { spawn } from "node:child_process";
@@ -80,6 +81,7 @@ if (mode) {
   } else if (mode === "big-old") {
     // The old engine: decode, import, then a start with the new engine's local storage.
     boot();
+    result.knowsFormat = GameStorage.bignumStorageKey !== undefined;
     result.decoded = GameSaveSerializer.deserialize(input.save) !== undefined;
     let message = null;
     const show = Modal.message.show;
@@ -87,10 +89,14 @@ if (mode) {
     GameStorage.import(input.save);
     Modal.message.show = show;
     result.importMessage = message;
+    result.importedAm = player.antimatter.toString();
     for (const [k, v] of Object.entries(input.storage)) localStorage.setItem(k, v);
     GameStorage.load();
     result.loadedAm = player.antimatter.toString();
     GameStorage.save(true);
+    const kept = GameSaveSerializer.deserialize(localStorage.getItem(`${GameStorage.localStorageKey}:bignum`));
+    // Local storage holds every save slot; an export holds one player.
+    result.bigKeyAm = kept?.saves ? String(kept.saves[kept.current]?.antimatter) : null;
     result.bigKeyIntact = localStorage.getItem(`${GameStorage.localStorageKey}:bignum`) ===
       input.storage[`${GameStorage.localStorageKey}:bignum`];
   }
@@ -155,7 +161,15 @@ const lf = await child(NEW, "legacy-flag", { save: big });
 report(lf.unlocked === true && lf.legacyGone && lf.am === bn.am,
   `old flag yggdrasilUnlocked moves to player.yggdrasil.unlocked once (${lf.unlocked}, old field gone: ${lf.legacyGone})`);
 const bo = await child(OLD, "big-old", { save: big, storage: bn.storage });
-report(!bo.decoded && /Could not load the save/u.test(bo.importMessage ?? ""),
-  `old engine refuses the big save on import: "${bo.importMessage}"`);
-report(bo.bigKeyIntact, `old engine start with that storage: loads ${bo.loadedAm} from its own key, big save untouched`);
+if (bo.knowsFormat) {
+  report(bo.decoded && bo.importMessage === null && bo.importedAm === bn.am,
+    `old engine (knows the format) imports the big save: ${bo.importedAm}`);
+  report(bo.loadedAm === bn.am && bo.bigKeyAm === bn.am,
+    `old engine (knows the format) starts from the big save and keeps it: ${bo.loadedAm} / ${bo.bigKeyAm}`);
+} else {
+  report(!bo.decoded && /Could not load the save/u.test(bo.importMessage ?? ""),
+    `old engine (before the format) refuses the big save on import: "${bo.importMessage}"`);
+  report(bo.loadedAm !== bn.am && bo.bigKeyIntact,
+    `old engine (before the format) starts from its own key: loads ${bo.loadedAm}, big save untouched`);
+}
 process.exit(failed ? 1 : 0);

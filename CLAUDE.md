@@ -169,6 +169,10 @@ git -C engine diff --cached --binary --full-index --output=../source.patch
 - 검사 도구(저장소 `tools/`, 엔진을 Node에서 화면 없이 돌림, `tools/headless/`): `bignum-golden.mjs`(예전/새 엔진 같은 시드·시계로 진행, 주요 자원·연산기 양·player 전체 해시 비교), `bignum-past-end.mjs`(플래그 켜고 e9e15 넘어 생산), `bignum-range.mjs`(e1e16~e1e25 AM, IP e1e22, EP e1e20 상태 편집 후 진행·표기·저장 왕복), `bignum-saves.mjs`(저장 호환), `bignum-offline.mjs`(8시간 오프라인), `bignum-perf.mjs`(Chrome DevTools 프로토콜로 4배 CPU 제한 틱 시간, `--scan bignum-ui-scan.js`로 360px 넘침·깜빡임·표기 검사). 새 의존성 없음(Node 내장 WebSocket과 설치된 Chrome 사용).
 - ygg-core에 합침(2026-12-21): 검사 도구는 합친 트리에서 통과(`bignum-saves.mjs`에 4번 검사 추가: 예전 플래그 `yggdrasilUnlocked`가 든 저장을 불러오면 `player.yggdrasil.unlocked`가 켜지고 예전 필드가 없어짐). `bignum-golden.mjs`/`bignum-saves.mjs`의 `--old`는 비교할 예전 엔진 폴더(5409e32 + 비교할 `source.patch`, node_modules 연결)다.
 
+- `bignum-range.mjs`는 넣은 파괴력에 맞는 파괴력 지수 배율도 함께 넣는다. 생산 소프트캡(7a66a03)이 생긴 뒤로 배율 없이 넣은 값은 상한보다 높아 늘지 않는다. 플레이어가 실제로 닿는 상태에서 계속 느는지는 `ygg-past-end-loops.mjs --panel-states`가 본다(`ygg-core-check`가 부른다). 바퀴 중간에 CN을 쓰거나 가지 단계를 올려 배율이 내려가면 보유량이 상한 위에 있는 동안 파괴력이 잠시 멈춘다. 바퀴 기록과 YG 획득은 줄지 않는다.
+- `bignum-saves.mjs --old`가 큰 수 저장 형식을 아는 엔진(c38675f부터)이면 그 저장을 읽고 지키는지, 모르는 엔진이면 거절하는지 본다.
+- 자원 서랍("자원 +N")의 "RM + iM" 칸은 365 px부터 두 칸을 쓰고, `data-fit`으로 글자 맞춤을 받는다(`fit-numbers.mjs`는 자식 요소가 있는 칸을 건너뛴다). 검사: `bignum-perf.mjs --scan summary-scan.js`(가장 긴 숫자로 요약과 서랍의 넘침, 잘림, 겹침).
+
 ## 이그드라실 e9e15 너머 실제 진행 (2026-12-21)
 - 파괴력 지수(`antimatterExponent`)는 반물질 차원 배율과 함께 반물질 차원 생산의 틱 속도 몫에도 걸린다(`antimatter-dimension.js productionPerSecond`의 `yggPow(Tickspeed.perSecond, "antimatterExponent")`). 둠 끝 상태에서 반물질 지수는 거의 다 틱 속도에서 온다(틱 속도 log 약 1.1e15 × 8단계, 차원 배율 log 약 1.2e9): 배율에만 걸면 world-2 레벨 8에서도 지수가 그대로였다. 잠김이면 같은 객체를 돌려주므로 일반 플레이는 그대로(골든 확인).
 - `revive.mjs withoutRevived`는 접두사별 결과를 되살린 목록이 바뀔 때까지 재사용한다(엔진이 업적·연구·업그레이드 검사마다 Pelle 목록을 물어서, 되살린 것이 생긴 뒤 틱 시간의 30%가 이 필터였다).

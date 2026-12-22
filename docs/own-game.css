@@ -287,6 +287,9 @@ html:has(.own-shell),body:has(.own-shell){background:#19191c}
 .own-wallet-drawer summary::before{display:none}
 .own-shell .own-wallet-drawer .own-resource-ledger{position:absolute;right:0;top:100%;z-index:30;background:#131216;border:1px solid #554c5c;
   width:min(360px,calc(100vw - 24px));padding:10px;max-height:55svh;overflow:auto;box-shadow:0 4px 12px #0006}
+/* "<RM> + <iM>i" is twice as long as any other balance: two of the 3 or 4 narrow columns (at 2 columns it fits one). */
+.own-shell .own-wallet-drawer .own-resource-ledger{grid-auto-flow:dense}
+@media (min-width:365px){.own-shell .own-wallet-drawer .own-resource-ledger>div[data-wide="true"]{grid-column:span 2}}
 .own-shell .own-resources{padding:6px 0;gap:4px;border:0;border-bottom:1px solid #464049}
 .own-shell .own-balance{display:grid;grid-template-columns:minmax(0,1.17fr) minmax(0,1fr);grid-template-rows:42px;gap:12px;align-items:center}
 .own-shell .own-bit-balance,.own-shell .own-status-strip{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:13px 25px;align-items:center;

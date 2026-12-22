@@ -2162,10 +2162,10 @@ index 0000000000000000000000000000000000000000..3ac7938ce80f369fcd3c520c365d7558
 +}
 diff --git a/public/own-game.css b/public/own-game.css
 new file mode 100644
-index 0000000000000000000000000000000000000000..5e9b56e0638481f22299da2fe4984e471fe482ef
+index 0000000000000000000000000000000000000000..f7c448372b1e42ec0757a44fdf5a83d48d9081ff
 --- /dev/null
 +++ b/public/own-game.css
-@@ -0,0 +1,561 @@
+@@ -0,0 +1,564 @@
 +/* 무한 비트 · process console. No dependency on legacy game themes. */
 +html:has(.own-shell), body:has(.own-shell) { margin:0; padding:0; width:100%; min-width:0; height:auto; min-height:100%; background:#14191a; overflow:visible; color-scheme:dark; }
 +html:has(.own-shell) { scrollbar-gutter:stable; }
@@ -2455,6 +2455,9 @@ index 0000000000000000000000000000000000000000..5e9b56e0638481f22299da2fe4984e47
 +.own-wallet-drawer summary::before{display:none}
 +.own-shell .own-wallet-drawer .own-resource-ledger{position:absolute;right:0;top:100%;z-index:30;background:#131216;border:1px solid #554c5c;
 +  width:min(360px,calc(100vw - 24px));padding:10px;max-height:55svh;overflow:auto;box-shadow:0 4px 12px #0006}
++/* "<RM> + <iM>i" is twice as long as any other balance: two of the 3 or 4 narrow columns (at 2 columns it fits one). */
++.own-shell .own-wallet-drawer .own-resource-ledger{grid-auto-flow:dense}
++@media (min-width:365px){.own-shell .own-wallet-drawer .own-resource-ledger>div[data-wide="true"]{grid-column:span 2}}
 +.own-shell .own-resources{padding:6px 0;gap:4px;border:0;border-bottom:1px solid #464049}
 +.own-shell .own-balance{display:grid;grid-template-columns:minmax(0,1.17fr) minmax(0,1fr);grid-template-rows:42px;gap:12px;align-items:center}
 +.own-shell .own-bit-balance,.own-shell .own-status-strip{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:13px 25px;align-items:center;
@@ -11185,7 +11188,7 @@ index 0000000000000000000000000000000000000000..a17e01121ba232c65132e2c4adfed51a
 +</style>
 diff --git a/src/components/own-game/OwnGameShell.vue b/src/components/own-game/OwnGameShell.vue
 new file mode 100644
-index 0000000000000000000000000000000000000000..b20f513daf0d33dea7b39152f12e19527a2ffa90
+index 0000000000000000000000000000000000000000..c79c4b28843f91ed7722c6929f37fcd786c8601b
 --- /dev/null
 +++ b/src/components/own-game/OwnGameShell.vue
 @@ -0,0 +1,810 @@
@@ -11864,8 +11867,8 @@ index 0000000000000000000000000000000000000000..b20f513daf0d33dea7b39152f12e1952
 +      <details v-if="walletSummary.extra.length" class="own-resources-more own-wallet-drawer" @keyup.esc="$event.currentTarget.open = false">
 +        <summary aria-label="전체 자원">자원 <small>+{{ walletSummary.extra.length }}</small></summary>
 +        <dl class="own-resource-ledger own-resource-ledger--extra" aria-label="나머지 해금 자원">
-+          <div v-for="resource in walletSummary.extra" :key="resource.id" :data-resource="resource.id">
-+            <dt>{{ resource.label }}</dt><dd :title="resource.value">{{ compact(resource.value) }}<span
++          <div v-for="resource in walletSummary.extra" :key="resource.id" :data-resource="resource.id" :data-wide="Boolean(resource.imag)">
++            <dt>{{ resource.label }}</dt><dd data-fit :title="resource.imag ? `${resource.value} + ${resource.imag}i` : resource.value">{{ compact(resource.value) }}<span
 +              v-if="resource.imag" class="own-summary__imag"> + {{ compact(resource.imag) }}i</span></dd>
 +            <dd class="own-resource-flow" :data-trend="resource.trend" :title="resource.source">{{ resource.flow }}</dd>
 +          </div>
@@ -44071,12 +44074,13 @@ index 0000000000000000000000000000000000000000..73211a52e146f041c58efe3306de667f
 +export const unitProgress = value => (Number.isFinite(value) ? Math.max(0, Math.min(100, value * 100)) : 0);
 diff --git a/src/own-game/fit-numbers.mjs b/src/own-game/fit-numbers.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..9523a81f63dbd03233267c95ab678be4a1c4ab63
+index 0000000000000000000000000000000000000000..a3cc7718d986fe74705983aaffcb25e9b4b08754
 --- /dev/null
 +++ b/src/own-game/fit-numbers.mjs
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,73 @@
 +// Numbers are never cut off. A few times a second this shrinks the font of any number element that is wider
 +// than its box (down to MIN of its own size); if it still does not fit, the element may wrap instead of clipping.
++// Elements marked data-fit are fitted as a whole although they hold a child element ("<RM> + <iM>i").
 +// Elements marked data-fit-manual size themselves (the summary, whose reserved widths are in ch).
 +const MIN = 0.55;
 +const DIGIT = /\d/u;
@@ -44084,7 +44088,7 @@ index 0000000000000000000000000000000000000000..9523a81f63dbd03233267c95ab678be4
 +function candidates(root) {
 +  const out = [];
 +  for (const el of root.querySelectorAll("*")) {
-+    if (el.childElementCount || el.closest("[data-fit-manual],svg")) continue;
++    if ((el.childElementCount && el.dataset.fit === undefined) || el.closest("[data-fit-manual],svg")) continue;
 +    const text = el.textContent;
 +    if (text && DIGIT.test(text)) out.push(el);
 +  }
